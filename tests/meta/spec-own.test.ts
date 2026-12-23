@@ -24,6 +24,11 @@ function played(g: Game, i: number, delay: number | null = null): number {
   g.dispatch({ type: 'policy', hh: 0, policy: WHOLE_HOUSE });
   seat(g, 0, plan);
   const house = g.houses[0]!;
+  /** To the next event of the house and no further, or 2 s: so no draft comes unseen, and its answer is not late. */
+  const toEvent = () => {
+    const { t, h, rate } = g.s.households[0]!.clock;
+    g.advanceTo(Math.max(g.s.t, Math.min(t + (house.next - h) / rate, g.s.t + 2)));
+  };
   let left = 0; // drafts that stay on the table, because the hand is full
   for (let n = 0; !house.s.done && n < (delay === null ? 100_000 : 1_000_000); n++) {
     if (house.s.drafts.length > left) {
@@ -31,7 +36,8 @@ function played(g: Game, i: number, delay: number | null = null): number {
       while (house.s.drafts.length && g.dispatch({ type: 'habit', hh: 0, card: 0 }).ok);
       left = house.s.drafts.length;
     }
-    g.advance(2, delay === null ? Infinity : 1); // 1 = stop after every event, so no draft comes unseen
+    if (delay === null) g.advance(2);
+    else if (!house.s.done) toEvent();
   }
   expect(house.s.done).toBe(true);
   return house.s.at * house.spec.pace;

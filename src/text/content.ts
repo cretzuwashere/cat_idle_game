@@ -7,7 +7,7 @@
 //
 // Paths: a field of the row; `BALANCE.x`, `RUNS.x`, `JOBS.x` for global numbers; an array counts as its length.
 // Formats: |pct 0.004 -> 0.4%   |more 1.15 -> 15%   |less 0.7 -> 30%   |abs -1 -> 1
-//          |s house seconds, times Pace if known   |sec real seconds
+//          |s house seconds, times Pace if known   |sec real seconds   |lean when the Lean starts, and when it does without this
 // Powers are shown as a before and after, with nothing else in play (GDD 3 writes them as exponents, players do not think in them):
 //          |first |fifth  what ×10 rubble on that shelf becomes when this is added to its exponent
 //          |stare  the same for a cat next to one Stare   |pow ×10 to this power   |leaves ×10 of a shelf as rubble   |share a part of a Sweep
@@ -60,7 +60,7 @@ const RAW: Record<string, Entry> = {
   cat_biscuit: { name: 'Biscuit', rule: 'His Knead steps take ×{temper.mul.kneadEvery} the time.', text: 'Bakes under pressure.' },
   cat_noodle: { name: 'Noodle', rule: 'Her Stare also reaches two shelves away, at ×{temper.max.reach2}.', text: 'Longer than expected.' },
   cat_duchess: { name: 'Duchess', rule: 'Without neighbours her bonus is ×{temper.mul.alone}.', text: 'Does not do "together".' },
-  cat_tank: { name: 'Tank', rule: 'He counts as {temper.add.items} more items on his shelf.', text: 'Load-bearing.' },
+  cat_tank: { name: 'Tank', rule: 'His Shove and Knead count {temper.add.items} more items on his shelf.', text: 'Load-bearing.' },
   cat_socks: { name: 'Socks', rule: 'He keeps {temper.max.kneadKeep|pct} of his Knead steps when his shelf is swept.', text: 'Moves on quickly.' },
   cat_moonpie: { name: 'Moonpie', rule: 'On the top two shelves her bonus is ×{temper.mul.topTwo}.', text: 'Looks up a lot.' },
   cat_olive: { name: 'Olive', rule: 'Her Knead steps are ×{temper.mul.kneadStep} as strong.', text: 'Small. Dense.' },
@@ -76,7 +76,7 @@ const RAW: Record<string, Entry> = {
   qk_morning: { name: 'Morning Person', rule: 'Bonus ×{temper.mul.early} in the first {earlySec|s} of a loop.', text: 'Five o\'clock is a shared hour.' },
   qk_tidy: { name: 'Tidy Paws', rule: 'Sweeping this shelf gives back {temper.add.sweepRefund} Zoomies.', text: 'Leaves no mug half fallen.' },
   qk_treat: { name: 'Treat Motivated', rule: 'Items on this shelf cost {temper.mul.priceCut} times less.', text: 'Will negotiate. Has already eaten the terms.' },
-  qk_heavy: { name: 'Heavy Sleeper', rule: 'Counts as {temper.add.items} more items on the shelf.', text: 'The shelf has formed an opinion.' },
+  qk_heavy: { name: 'Heavy Sleeper', rule: 'Shove and Knead count {temper.add.items} more items on the shelf.', text: 'The shelf has formed an opinion.' },
   qk_friends: { name: 'Best Friends', rule: 'Stronger next to a cat in the same posture: {temper.add.friends|plus}.', text: 'They planned the same outfit.' },
   qk_owl: { name: 'Night Owl', rule: 'Bonus ×{temper.mul.bonus} in Towers.', text: 'Has been awake since you went to bed.' },
   qk_home: { name: 'Homebody', rule: 'Bonus ×{temper.mul.bonus} in side households.', text: 'Has seen outside. Fine, thanks.' },
@@ -119,17 +119,17 @@ const RAW: Record<string, Entry> = {
   hb_st3: { name: 'Supervisor', rule: 'A Stare cat pushes {mods.add.stareSelf|pct} more per neighbour.', text: 'Delegation.' },
   hb_na6: { name: 'One Eye Open', rule: 'A Nap also Stares a little: next to it, {mods.max.napStare|plus}.', text: 'Fast asleep. Sees everything.' },
   hb_kn6: { name: 'Air Kneading', rule: 'Knead steps no longer need items on the shelf.', text: 'There is no blanket.' },
-  hb_mx1: { name: 'Full House', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'Every surface, used.' },
-  hb_mx2: { name: 'On a Roll', rule: 'Each Sweep of this loop pushes {mods.add.perSweep|pct} more.', text: 'Why stop.' },
+  hb_mx1: { name: 'Full House', rule: 'Push +{mods.add.perItem|pct} for every standing item.', text: 'Every surface, used.' },
+  hb_mx2: { name: 'On a Roll', rule: 'Push +{mods.add.perSweep|pct} for every Sweep of this loop that raised its rubble.', text: 'Why stop.' },
   hb_mx3: { name: 'Full Cast', rule: 'With all four postures at work, push is ×{mods.mul.quartet}.', text: 'Everyone has a job. One of them is asleep.' },
   hb_mx4: { name: 'Personal Space', rule: 'Cats without neighbours have a bonus of ×{mods.mul.alone}.', text: 'Not you.' },
   hb_mx5: { name: 'Clearance', rule: 'The top shelf costs {mods.mul.topCut} times less.', text: 'Everything must go.' },
   hb_mx6: { name: 'Old Dust', rule: 'Boxes keep more rubble: {mods.max.pack|box} instead of {BALANCE.boxExponent|share0}.', text: 'Heritage.' },
   hb_mx7: { name: 'Morning Rush', rule: 'Push ×{mods.mul.dawn} in the first {mods.max.dawnSec|s} of a loop.', text: 'First paw, first served.' },
-  hb_mx8: { name: 'Tall Pile', rule: 'Every cat counts as {mods.add.catItems} more items.', text: 'It is structural.' },
+  hb_mx8: { name: 'Tall Pile', rule: 'Every Shove and Knead counts {mods.add.catItems} more items on its shelf.', text: 'It is structural.' },
   hb_mx9: { name: 'Side Door', rule: 'The van needs {mods.mul.vanSec|less} less time.', text: 'The driver has been befriended.' },
-  hb_mx10: { name: 'Restless Paws', rule: 'Each new item charges {mods.add.zoomPerBuy} Zoomies.', text: 'New thing. New thing. New thing.' },
-  hb_mx11: { name: 'Lean On Me', rule: 'The Lean starts after {mods.min.leanAfter|s} of a loop.', text: 'Weight, applied with affection.' },
+  hb_mx10: { name: 'Restless Paws', rule: 'Each item above a shelf\'s highest count of this loop charges {mods.add.zoomPerBuy} Zoomies.', text: 'New thing. New thing. New thing.' },
+  hb_mx11: { name: 'Lean On Me', rule: 'The Lean starts after {mods.min.leanAfter|lean}.', text: 'Weight, applied with affection.' },
 
   // ---------------------------------------------------------------- majors
   tr_heatwave: {
@@ -181,7 +181,7 @@ const RAW: Record<string, Entry> = {
     hint: 'Sweep everything at every dawn; no Naps.', star: 'Sweep three shelves in one dawn, {starNeed} times.', text: 'Normal cat hours.',
   },
   tr_carpet: {
-    name: 'Thick Carpet', rule: 'Items push less: {mods.mul.vExp|pow}, rubble less so. Another Sweep of the same shelf multiplies its rubble.',
+    name: 'Thick Carpet', rule: 'Items push less: {mods.mul.vExp|pow}; rubble is almost as strong. Another Sweep of the same shelf multiplies its rubble.',
     hint: 'Naps; sweep the same shelf again and again.', star: 'Sweep the same shelf {starNeed} times in one loop.',
     text: 'Things land with a disappointing thup.',
   },
@@ -207,47 +207,47 @@ const RAW: Record<string, Entry> = {
   key_t8: { name: 'House Hunter', rule: '{meta.add.offerRerolls} more reroll of the house offers per lot.', text: 'Viewed it. Sat in it. Next.' },
   key_t9: { name: 'Third Step', rule: 'Houses start with {meta.add.startShelves} more shelf.', text: 'From here you can see the fridge.' },
   key_t10: { name: 'Longer Shelf', rule: 'Souvenir capacity +{meta.add.souvenirCap}.', text: 'For things that must not fall. Yet.' },
-  key_t11: { name: 'Cat Flap', rule: 'Time away counts {meta.add.offlineCredit|pct} more. Permanent.', text: 'Business hours: all of them.' },
+  key_t11: { name: 'Cat Flap', rule: 'Another {meta.add.offlineCredit|pct} of your time away counts. Permanent.', text: 'Business hours: all of them.' },
   key_t12: { name: 'Master Key', rule: 'Also opens the first node of both closed branches.', text: 'It was never locked. We just stared.' },
-  key_a1: { name: 'Collector', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'Bottle caps count. We counted.' },
-  key_a2: { name: 'Sit On It', rule: 'Every cat adds +{mods.add.catItems} to the item count of its shelf.', text: 'Possession is nine tenths.' },
+  key_a1: { name: 'Collector', rule: 'Push +{mods.add.perItem|pct} for every standing item.', text: 'Bottle caps count. We counted.' },
+  key_a2: { name: 'Sit On It', rule: 'Every Shove and Knead counts {mods.add.catItems} more item on its shelf.', text: 'Possession is nine tenths.' },
   key_a3: { name: 'Overflow', rule: 'Shove counts up to {mods.add.shoveCap} more items.', text: 'The shelf is full. Keep going.' },
   key_a4: { name: 'Guarding', rule: 'Stare is stronger: next to it, a cat with {mods.add.stare|stare}.', text: 'Nobody touches this. Except us.' },
   key_a5: { name: 'Nesting', rule: 'Knead goes {mods.add.kneadCap} steps further; steps take ×{mods.mul.kneadEvery} the time.', text: 'Your good jumper was available.' },
-  key_a6: { name: 'Museum', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'Please touch.' },
-  key_b1: { name: 'Momentum', rule: 'Each Sweep of this loop pushes {mods.add.perSweep|pct} more.', text: 'An object in motion was helped.' },
+  key_a6: { name: 'Museum', rule: 'Push +{mods.add.perItem|pct} for every standing item.', text: 'Please touch.' },
+  key_b1: { name: 'Momentum', rule: 'Push +{mods.add.perSweep|pct} for every Sweep of this loop that raised its rubble.', text: 'An object in motion was helped.' },
   key_b2: { name: 'Thorough', rule: 'Sweeps leave more rubble: on the first shelf, {mods.add.sAdd|first}.', text: 'Checked behind it too.' },
   key_b3: { name: 'Zoom Zoom', rule: 'Zoomies charge time ×{mods.mul.zoomSec}.', text: 'Hallway, sofa, wall, hallway.' },
   key_b4: { name: 'High Jinks', rule: 'Sweeps leave more rubble from the fifth shelf up: there, {mods.add.sHigh|fifth}.', text: 'Everything is a floor from high enough.' },
   key_b5: { name: 'Deep Breath', rule: 'Zoomies bank +{mods.add.zoomBank}.', text: 'Hold. Hold. Now.' },
-  key_b6: { name: 'Unstoppable', rule: 'Each Sweep of this loop pushes {mods.add.perSweep|pct} more.', text: 'A door was tried. It was a door.' },
+  key_b6: { name: 'Unstoppable', rule: 'Push +{mods.add.perSweep|pct} for every Sweep of this loop that raised its rubble.', text: 'A door was tried. It was a door.' },
   key_c1: { name: 'Favourite Spot', rule: 'Knead starts {mods.add.kneadStart} steps higher.', text: 'The dent is ours. So is the sofa.' },
   key_c2: { name: 'Sunday', rule: 'Naps charge ×{mods.mul.napRate} as fast.', text: 'Also available on weekdays.' },
   key_c3: { name: 'Window Seat', rule: 'Stare also reaches two shelves away, at ×{mods.max.stareFar}.', text: 'The street has been informed.' },
   key_d1: { name: 'Swagger', rule: 'Shove is ×{mods.mul.shove} as strong.', text: 'Walks in like the rent is paid.' },
-  key_d2: { name: 'Restocking', rule: 'Each new item charges {mods.add.zoomPerBuy} Zoomies.', text: 'Nothing is as exciting as a delivery.' },
+  key_d2: { name: 'Restocking', rule: 'Each item above a shelf\'s highest count of this loop charges {mods.add.zoomPerBuy} Zoomies.', text: 'Nothing is as exciting as a delivery.' },
   key_d3: { name: 'Early Riser', rule: 'Push ×{mods.mul.dawn} in the first {mods.max.dawnSec|s} of a loop.', text: 'Four in the morning. Everybody up.' },
 
   // ---------------------------------------------------------------- souvenirs
   sv_glass: { name: 'Magnifying Glass', rule: 'Sweeps leave more rubble: on the first shelf, {mods.add.sAdd|first}.', text: 'Makes small damage look intentional.' },
-  sv_vacuum: { name: 'Spare Hose', rule: 'Each new item charges {mods.add.zoomPerBuy} Zoomies.', text: 'It cannot hurt us now. Probably.' },
+  sv_vacuum: { name: 'Spare Hose', rule: 'Each item above a shelf\'s highest count of this loop charges {mods.add.zoomPerBuy} Zoomies.', text: 'It cannot hurt us now. Probably.' },
   sv_library: { name: 'Library Card', rule: 'Each Knead step adds {mods.add.kneadStep} more.', text: 'Overdue since kittenhood.' },
   sv_studio: { name: 'Rug', rule: 'Sweeps leave more rubble on the first shelf: {mods.add.sFirst|first}.', text: 'It really tied the flat together.' },
   sv_restless: { name: 'Wind-up Mouse', rule: 'Shove is ×{mods.mul.shove} as strong.', text: 'Still runs. Not far.' },
   sv_heatwave: { name: 'Desk Fan', rule: 'Zoomies charge time ×{mods.mul.zoomSec}.', text: 'Best seat in the house: in front.' },
-  sv_clingy: { name: 'Lint Roller', rule: 'Every cat counts as {mods.add.catItems} more items.', text: 'By now it is mostly cat.' },
+  sv_clingy: { name: 'Lint Roller', rule: 'Every Shove and Knead counts {mods.add.catItems} more items on its shelf.', text: 'By now it is mostly cat.' },
   sv_watched: { name: 'Googly Eyes', rule: 'Stare is stronger: next to it, a cat with {mods.add.stare|stare}.', text: 'On the teapot. The teapot knows.' },
   sv_night: { name: 'Moon Lamp', rule: 'Each loop starts with +{mods.add.zoomStart} Zoomies; bank +{mods.add.zoomBank}.', text: 'Practice.' },
   sv_carpet: { name: 'Loft Bed', rule: 'Sweeps leave more rubble from the fifth shelf up: there, {mods.add.sHigh|fifth}.', text: 'You sleep below. That is the arrangement.' },
   sv_topheavy: { name: 'Plumb Line', rule: 'The top shelf costs {mods.mul.topCut} times less.', text: 'Shows exactly which way is down.' },
-  sv_doors: { name: 'Doorstop', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'No door shall ever close again.' },
+  sv_doors: { name: 'Doorstop', rule: 'Push +{mods.add.perItem|pct} for every standing item.', text: 'No door shall ever close again.' },
 
   // ---------------------------------------------------------------- Instincts
   in_copy: { name: 'Copycat', rule: 'A Sweep also leaves rubble on both neighbours: {mods.max.splashUp|share}. The Zoomies bank holds {mods.add.zoomBank|abs} less.', text: 'Saw it once. Did it better.' },
-  in_heavy: { name: 'Gravity', rule: 'Every cat counts as {mods.add.catItems} more items.', text: 'Not a law. A friend.' },
+  in_heavy: { name: 'Gravity', rule: 'Every Shove and Knead counts {mods.add.catItems} more items on its shelf.', text: 'Not a law. A friend.' },
   in_quartet: { name: 'Quartet', rule: 'With all four postures at work, push is ×{mods.mul.quartet}.', text: 'One of them only hums.' },
   in_avalanche: { name: 'Avalanche', rule: 'Rubble is stronger: {mods.mul.sMul|pow}. Zoomies charge time ×{mods.mul.zoomSec}.', text: 'Worth the wait. Stand back.' },
-  in_busy: { name: 'Busy Paws', rule: 'Each new item charges {mods.add.zoomPerBuy} Zoomies.', text: 'Unpacking is the fun part.' },
+  in_busy: { name: 'Busy Paws', rule: 'Each item above a shelf\'s highest count of this loop charges {mods.add.zoomPerBuy} Zoomies.', text: 'Unpacking is the fun part.' },
   in_dawn: { name: 'Crack of Dawn', rule: 'Push ×{mods.mul.dawn} in the first {mods.max.dawnSec|s} of a loop.', text: 'The day is new. The vase is not.' },
   in_drop: { name: 'Long Drop', rule: 'More rubble from the fifth shelf up: there, {mods.add.sHigh|fifth}. Less on the first: {mods.add.sFirst|first}.', text: 'Listen. Wait for it. There.' },
   in_dream: { name: 'Lucid', rule: 'Naps also Stare at ×{mods.max.napStare}.', text: 'One eye is open. It is that one.' },
@@ -324,7 +324,7 @@ const RAW: Record<string, Entry> = {
   lm_station: { name: 'Station', rule: 'Treats last {meta.mul.treatMinutes|more} longer per level.', text: 'Mind the gap. We sat in it.' },
   lm_theatre: { name: 'Theatre', rule: 'The first Habit draft of a house shows {meta.add.firstDraftCards} more card per level.', text: 'Red velvet, floor to ceiling. Climbed.' },
   lm_school: { name: 'School', rule: 'Windowsill learning is {meta.mul.sillSpeed|more} faster per level.', text: 'Subjects: birds.' },
-  lm_lighthouse: { name: 'Lighthouse', rule: 'Time away counts {meta.add.offlineCredit|pct} more per level.', text: 'The largest red dot. Uncatchable.' },
+  lm_lighthouse: { name: 'Lighthouse', rule: 'Another {meta.add.offlineCredit|pct} of your time away counts per level.', text: 'The largest red dot. Uncatchable.' },
   lm_observatory: { name: 'Observatory', rule: 'Push +{meta.mul.push|more} per level.', text: 'For measuring how far it will fall.' },
 
   // ---------------------------------------------------------------- countries, stamps, capitals
@@ -424,7 +424,7 @@ const RAW: Record<string, Entry> = {
   ba_max: { name: 'Buy Max', rule: 'Buys as many items as you can pay for.', text: 'All of it. Up there. Thank you.' },
   ba_zoom: { name: 'Zoomies', rule: 'They charge with time and pay for Sweeps.', text: 'Three in the morning, at any hour.' },
   ba_sweep: { name: 'Sweep', rule: 'Clears a shelf; its rubble keeps pushing until the Topple.', text: 'One long, satisfying arm.' },
-  ba_topple: { name: 'Topple', rule: 'Everything falls: one more shelf, push ×{BALANCE.tau}, and a Habit.', text: 'The wall was load-bearing. Was.' },
+  ba_topple: { name: 'Topple', rule: 'Everything falls: one more shelf, a stronger push, and a Habit.', text: 'The wall was load-bearing. Was.' },
   ba_nap: { name: 'Nap', rule: 'Charges Zoomies, best on a shelf with few items.', text: 'Working from home.' },
   ba_van: { name: 'The Van', rule: 'The items of the top shelf are delivered one at a time.', text: 'Between eight and six, they said.' },
   ba_stare: { name: 'Stare', rule: 'Makes the neighbours stronger.', text: 'They can feel it.' },
@@ -437,7 +437,7 @@ const RAW: Record<string, Entry> = {
   sy_topple: { name: 'Topple, Sweep and Habits', rule: 'Fill the top shelf, take everything down, learn something.', text: 'Education, basically.' },
   sy_houses: { name: 'Move House', rule: 'Each house has a trait of its own and pays Keys.', text: 'The old one had nothing left standing.' },
   sy_packing: { name: 'Packing', rule: 'After the first top item a Sweep also packs a box: the next loop starts with some of that rubble.', text: 'Label: misc. All of them.' },
-  sy_dares: { name: 'Dares', rule: 'Small houses with one restriction; the first win pays an automation and {BALANCE.keys.dare} Key.', text: 'Somebody said we could not.' },
+  sy_dares: { name: 'Dares', rule: 'Small houses with one restriction; the first win pays {BALANCE.keys.dare} Key, and an automation or Treats.', text: 'Somebody said we could not.' },
   sy_stars: { name: 'House stars', rule: 'Finish, finish in time, and meet the condition of the trait.', text: 'We would have done it for nothing.' },
   sy_replays: { name: 'Rematch and Stroll', rule: 'Play finished houses again: weighed anew for stars, or with all your strength for fun.', text: 'They have put everything back. Sweet.' },
   sy_souvenirs: { name: 'Souvenirs', rule: 'Each mastered major leaves one; wear as many as you can carry.', text: 'Carried home in the mouth.' },
@@ -475,7 +475,7 @@ const RAW: Record<string, Entry> = {
   sc_7: { name: 'Dusk', text: 'The street at dusk, kittens on the fence.' },
   sc_8: { name: 'Rooftops', text: 'Rooftops, washing lines, chimney smoke.' },
   sc_9: { name: 'The town', text: 'The town map, unlit.' },
-  sc_10: { name: 'Half a town', text: 'Half a town, lamps, a clock tower.' },
+  sc_10: { name: 'The first streets', text: 'The first streets of a town, lamps, a clock tower.' },
   sc_11: { name: 'The night train', text: 'A night train, the town behind.' },
   sc_12: { name: 'The coast', text: 'A coast from the air, a passport on the seat.' },
   sc_13: { name: 'Darkness', text: 'Darkness; the Moon behind the Earth; one window lit.' },
@@ -494,7 +494,7 @@ const RAW: Record<string, Entry> = {
   ac_8: { name: 'Minimalist', rule: 'Sweep {need.1} times.' },
   ac_9: { name: 'Nothing on the shelf', rule: 'Sweep every shelf below the top in one loop.' },
   ac_10: { name: 'Patient paws', rule: 'Finish a loop without a Sweep in a house of {limit} or more shelves.' },
-  ac_11: { name: 'Eleven at once', rule: 'Own {need.1} items on one shelf.' },
+  ac_11: { name: 'A hundred at once', rule: 'Own {need.1} items on one shelf.' },
   ac_12: { name: 'Clutter', rule: 'Own {need.1} items at once.' },
   ac_13: { name: 'Warehouse', rule: 'Own {need.1} items at once.' },
   ac_14: { name: 'Biscuits', rule: 'Have a Knead at step {need.1}.' },
@@ -590,12 +590,13 @@ const LETTERS = [
   'Rope one. The Moon has not noticed.', 'It noticed.', 'It is heavier on Thursdays.', 'The rope smells of tuna. Morale is high.',
   'From here the town is a saucer.', 'Someone waved. We pushed the wave.', 'The Moon hums. Dumpling hums back.', 'Half the rope is Noodle.',
   'We have found the edge. It is round.', 'The Professor says it is mostly cheese. Peer review pending.', 'Tank leaned. It moved.',
-  'Put it back? No.', 'The tide came in to watch.', 'The human is holding a ladder. Nobody asked.', 'One more rope. Then no more ropes.',
+  'Put it back? No.', 'The tide came in to watch.', 'The human is holding a ladder. Nobody asked.',
   'Boo pulled too. Officially, nobody did.', 'The knot is a cat.', 'Duchess supervises the rope.', 'Three ropes hum the same note.',
   'We are on the news. Asleep, but on.', 'The Moon left a ring on the sky. Coaster next time.', 'It smells of old fireworks up here.',
   'Mittens tied a bow. It holds.', 'A comet went past. We let it. Busy.', 'Clouds are not load-bearing. Noted.',
   'The far side is where the lost socks are.', 'We counted the ropes. Then we slept on the count.', 'An owl asked for a permit. We showed it the Moon.',
   'Down there, every light is on for us. Or for breakfast.', 'It leaned back. Rude.',
+  'One more rope. Then no more ropes.',
   'The rope is shorter. The Moon is not smaller.', 'Paws only from here.',
 ];
 const FRAMES = [
@@ -633,6 +634,8 @@ export const time = (sec: number) => (sec >= 600 ? `${num(Math.round(sec / 60))}
 
 /** BASE_STATS.stare: how much one Stare adds to the exponent of a neighbour. Texts do not load the engine; a test compares them. */
 export const STARE = 0.5;
+/** BASE_STATS.leanAfter, s: when the Lean starts. Tested like STARE. */
+export const LEAN = 420;
 const three = (v: number) => num(Number(v.toPrecision(v < 100 ? 2 : 3)));
 const became = (power: number) => `×10 becomes ×${three(10 ** power)}`;
 
@@ -653,6 +656,7 @@ const FORMATS: Record<string, (v: number, pace: number) => string> = {
   share: (v) => `×${three(100 ** v)} where a full one leaves ×100`,
   s: (v, pace) => time(v * pace),
   sec: time,
+  lean: (v, pace) => `${time(v * pace)} of a loop instead of ${time(LEAN * pace)}`,
 };
 
 /** An unknown path or format stays visible as {path} and fails the tests. */

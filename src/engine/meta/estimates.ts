@@ -17,13 +17,12 @@ const LIMIT = 400_000;
 interface Answer { sec: number; finished: boolean }
 
 /**
- * Plans tried where none is given: in the first loop, and later besides the seats of the loop before. ROUGH = how often a try buys (s).
- * Against 85 houses of the active bot: 12 plans that buy every second are right within a factor of 1.5 for 98%, these for 96%, at an eighth
- * of the work. The next cheaper step (6 plans in every second loop) comes to 87%.
+ * Plans tried where none is given: in the first loop, and later besides the seats of the loop before. A try buys as often as the house itself:
+ * with a coarser step the wrong seats win. Against the best of 12 in every loop, 224 cards of all milestones (sim/card-times.ts): one is
+ * outside 0.85-1.25 (1.28). With 8 and 4 plans that bought every 20 s it was 17, up to 1.83, at under half of the work; with 12 and 6 plans four.
  */
-const PLANS = 8;
-const LATER = 4;
-const ROUGH = 20;
+const PLANS = 12;
+const LATER = 8;
 
 /**
  * Plays the house to its end, with a pause after every event: late in the game one event may hold two hundred purchases. The same moves as estimateHouse in house/view.ts, which cannot
@@ -82,12 +81,12 @@ function* tryLoop(h: House, plan: Plan, policy: Policy, limit = 6000): Generator
 
 /** The best seats for the loop that begins. A try stops as soon as it is slower than the best one. */
 function* bestSeats(h: House, last: Plan | null = null): Generator<void, Plan> {
-  const policy = { ...h.s.policy, stockEvery: ROUGH };
   let best: Plan | null = null;
   let least: number | undefined;
   const found = yield* searchPlans(h, last ? LATER : PLANS);
-  for (const plan of [...(last ? [last] : []), ...found]) {
-    const { sec, finished } = yield* tryLoop(h, plan, policy, least);
+  const before = JSON.stringify(last);
+  for (const plan of [...(last ? [last] : []), ...found.filter((p) => JSON.stringify(p) !== before)]) {
+    const { sec, finished } = yield* tryLoop(h, plan, h.s.policy, least);
     if (!best || (finished && (least === undefined || sec < least))) {
       best = plan;
       if (finished) least = sec;

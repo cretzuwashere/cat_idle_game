@@ -97,7 +97,7 @@ export const BOONS: Table<BoonId, EffectDef> = {
   bn_dough: { mods: { add: { kneadCap: 5 } } },
 };
 
-/** 95 Moonlight together; three more are sold after the third Eclipse, the Ladder after the last. Moon dust is no star: BALANCE.dust. */
+/** 95 Moonlight together; three more are sold later (M:107, M:113, M:133), the Ladder after the last Eclipse. Moon dust is no star: BALANCE.dust. */
 export const STARS: Table<StarId, StarDef> = {
   ml_van: { cost: 4, mods: { mul: { vanSec: 0.9 } } },
   ml_post: { cost: 4, meta: { add: { souvenirCapPerMastery: 1 } }, masteredAbove: 6 },

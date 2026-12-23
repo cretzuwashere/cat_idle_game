@@ -1,26 +1,26 @@
 # Push the Moon: Game Design Document
 2026-12-23. Implementable spec. Numbers live in [ECONOMY.md](ECONOMY.md) (cited as E-n); rules and content live here. If the two disagree, ECONOMY wins for numbers and this file wins for rules.
 Binding inputs: 00-direction.md (concept), 01-ten-days.md (length), DECISIONS D-011 and D-012 (design review applied). This file is edited by hand. The shipped data in `src/content` becomes the source of truth for numbers; `proto/` is a frozen measurement tool and still contains the old rules.
-**TBM** = to be re-measured with the real engine. No hour figure of the old projection is valid any more, so none is repeated here. Conditions (`H:3`, `V:1`...) are rules; days are targets.
+**Times.** "Measured" = whole games of the simulator, seeds 1-7, active player unless it says otherwise, a day = 24 h of game time. They were played before the last changes (D-036, D-038, the last move of the unlock places), so they show the order of size and prove nothing about the present numbers; the 102 confirmation games are not finished (reports/W4.md). "Goal" = wanted, not shown. The goal for the whole game: at least 240 h (10 days) for every optimizer (D-034); measured 256-286 h, active player 295-339 h (median 322 h, 13.4 days). Conditions (`H:3`, `V:1`...) are rules.
 
 ## 1. The game in one page
 You are a household of cats who believe that everything is on a shelf and can be pushed off. Saucer first, the Moon last. The Moon is visible from the first second.
 
 Income multiplies across shelves. Cats sit on shelves in postures. Sweeping a shelf destroys its items and leaves permanent-for-this-loop Rubble. When the top shelf's order is complete the house Topples and grows.
 
-| # | Layer | Target | Resets | Player thinks about |
+| # | Layer | Starts (measured, active) | Resets | Player thinks about |
 |---|---|---|---|---|
-| 1 | Topple | 6-7 min | items, rubble | which shelf to sweep, which boxes to pack, where cats sit |
-| 2 | Move House | under 1 h | the house, its Habits | which house, which build |
+| 1 | Topple | after 4.4 min (24 seeds, present numbers) | items, rubble | which shelf to sweep, which boxes to pack, where cats sit |
+| 2 | Move House | after 30 min (24 seeds, present numbers) | the house, its Habits | which house, which build |
 | 3 | New Litter | day 1 | Street, Keys spent, Instincts | building around one engine edit |
-| 4 | Town Meeting | day 2 | as 3, once per district | which household takes which job, where to build |
-| 5 | Grand Tour | day 4-5 | as 3; landmarks do not work abroad | what to pack: one kit for a whole country under a foreign rule |
-| 6 | Eclipse | day 8-9 | as 3; landmarks and stamps go dark until relit | inverted laws, self-made exams, programming the automation |
-| 7 | New Moon | day 12-13 | as 3, once per phase | which tool to give up next |
-| - | Finale | day 14 | - | everything, with bare paws |
+| 4 | Town Meeting | after 17 h, day 1 | as 3, once per district | which household takes which job, where to build |
+| 5 | Grand Tour | after 129 h, day 6 | as 3; landmarks do not work abroad | what to pack: one kit for a whole country under a foreign rule |
+| 6 | Eclipse | after 227 h, day 10 | as 3; landmarks and stamps go dark until relit | inverted laws, self-made exams, programming the automation |
+| 7 | New Moon | after 283 h, day 12 | as 3, once per phase | which tool to give up next |
+| - | Finale | after 319 h, day 14 | - | everything, with bare paws |
 
 **Attention model.** Bigger places run on slower clocks (Pace, E-4) and have two floors (3.9) while more households run side by side. Decisions per hour of play stay roughly constant; decisions per loop are taken over by automation. Three time scales always run together:
-- short: Quick Calls (3-8 min), the current loop by hand;
+- short: Quick Calls (1.5-4 min, two of them about 8 in the Eclipses; measured), the current loop by hand;
 - medium: the front house and side households, Rematches (8.5);
 - long: Towers and cat levels (6-14 h, overnight).
 
@@ -66,8 +66,8 @@ Income multiplies across shelves. Cats sit on shelves in postures. Sweeping a sh
 
 **What counts as a Sweep.** A Sweep counts for "per Sweep" effects, stars and achievements only if it raises the rubble of that shelf. Sweeps caused by a rule (Domino, Echo) are free, need no turn, never start a chain of their own, and count under the same condition.
 
-**The Van** (one sentence): the last shelf's order arrives over at least 100 s, later 150 or 180 s, x Pace (E-3). It stops strong builds from skipping a loop.
-**The Lean** (one sentence): after 10 min x Pace in one loop (7 min in house 1), push doubles every minute x Pace. It stops weak builds from getting stuck. Together they bound every loop to about 0.4-3 times its target.
+**The Van** (one sentence): the last shelf's order arrives over at least 60 s x Pace, everywhere (E-3). It stops strong builds from skipping a loop.
+**The Lean** (one sentence): after 7 min x Pace in one loop push doubles again and again, quickly at first, then ever more slowly; after 12 min x Pace the tower falls and push doubles every 2 s x Pace (E-1.1). **Only in house 1 it starts after 9 min** (D-038), because there a good or a bad Sweep has to be felt; the tower falls at 12 min there too. It stops weak builds from getting stuck: no loop lasts much longer than 13 min x Pace.
 
 ### 3.4 Order of operations
 At every event time, in this order: (1) add `income x dt` and Zoomies for the elapsed interval; (2) end buffs, pauses, Van wait; (3) Knead steps; (4) Lean step; (5) trait, custom and law timers; (6) automation: Sweep, then Stock, then top shelf, then Topple; (7) recompute income. Player actions happen between events and are followed by step 7. Ties inside one step go by lowest shelf.
@@ -91,7 +91,7 @@ Rate `min(1/20, (1 + naps) / 150)` per second / Pace. Bank 2. House 1 starts wit
 - **"Zoomies never charge"** (Winterland, Always Landing, Early Night) stops every source: the clock, Naps, purchases, refunds, Fresh Start. Only "each loop starts with +n" and the rule's own gift still work. "+n at loop start" may go one above the bank.
 
 ### 3.7 Topple
-Resets: Smithereens, items, rubble, highest, sweptItems, closed, Knead steps, all loop, trait, custom and law timers, sweep counter. The cats return to the player's plan. Keeps: Habits, Zoomies, rubble of boxes (3.8) and of carry effects. Gives: one more shelf (up to the house's maximum), push x3 x the house's Topple bonus (E-5), a Habit draft (1 of 3). The house ends when the loop with the maximum number of shelves is complete, on the upper floor if there is one (3.9).
+Resets: Smithereens, items, rubble, highest, sweptItems, closed, Knead steps, all loop, trait, custom and law timers, sweep counter. The cats return to the player's plan. Keeps: Habits, Zoomies, rubble of boxes (3.8) and of carry effects. Gives: one more shelf (up to the house's maximum), push x the bonus that the card shows (E-5; the x3 is inside it), a Habit draft (1 of 3). The house ends when the loop with the maximum number of shelves is complete, on the upper floor if there is one (3.9).
 
 A house that starts with more than 2 shelves gives the skipped Habit drafts at the door, one after the other. A house holds at most 8 Habits. With 8, a draft offers a **swap**: take a card and drop one Habit of your choice, or keep all. Taste List swaps only if the card ranks above the lowest-ranked Habit held; without it nothing is swapped.
 
@@ -115,6 +115,7 @@ A house that starts with more than 2 shelves gives the skipped Habit drafts at t
 - What else happens at the stairs: open shelves = start, `tp = start - 2`. Shelves above the new number are gone with their rubble and boxes. Posts stay the same; a cat on a shelf that no longer exists takes the highest free shelf and keeps its posture; if none is free it waits and returns when a shelf opens. Saved plans apply again.
 - Habits: all stay. There are no door drafts upstairs; at 8 Habits the swap of 3.7 applies.
 - Topple bonus: the same rows of E-5 upstairs, less for the Habits already held (E-1).
+- **The shown bonus is the true effect** (D-033): at least x1.5. Where a Topple is worth less than that, the rest makes the house heavier for the next loop, and the card says so: "push x1.5, taller house: 5x heavier". Nothing that was promised is taken back silently. In house 1 every Topple is x3.
 - Studio Flat and The Plateau: the count of extra top items starts again upstairs.
 - "Last loop" (stars, Plateau stamp, achievements) = the last loop of the upper floor. "Every loop" = the loops of both floors. Par and leaving Keys count both floors.
 - The Topple card of the stairs reads "Upstairs: empty shelves, same Habits".
@@ -155,9 +156,9 @@ Each cat has one temperament. Temperaments stack with everything.
 | cat_moonpie | L:6 | Moonpie | bonus x2 on the top two shelves | Looks up a lot. |
 | cat_olive | V:1 | Olive | Knead step strength x1.25 | Small. Dense. |
 | cat_captain | V:3 | Captain | Shove counts 1.5 shelves higher | Retired. From what, unclear. |
-| cat_mittens | V:6 | Mittens | sweeping her shelf costs 0.7 Zoomies | Extra toes, extra reach. |
-| cat_boo | H:119 | Boo | ignores the major trait | Officially, there is no such cat. |
-| cat_ditto | E:1 | Ditto | uses the temperament of the nearest cat below | Ditto. |
+| cat_mittens | H:90 | Mittens | sweeping her shelf costs 0.7 Zoomies | Extra toes, extra reach. |
+| cat_boo | H:124 | Boo | ignores the major trait | Officially, there is no such cat. |
+| cat_ditto | M:80 | Ditto | uses the temperament of the nearest cat below | Ditto. |
 - **Boo**: her own effect ignores the major; the shelf she sits on does not. She works beside nobody under Stage Fright and Shoves in the Library, but a painted or closed shelf keeps its rule, the music moves her too, and house-wide gates (Heatwave) still apply.
 - **Ditto**: nearest cat on a lower place. Without one: no temperament.
 
@@ -208,13 +209,13 @@ At each Topple draft 1 of 3 (seeded; no repeats inside a house; a dropped Habit 
 | hb_sw2 | H:15 | Domino | a Sweep also sweeps the shelf below for free | It was like that when I got here. |
 | hb_kn1 | H:21 | Stubborn | sweeping does not reset Knead; cap uses the highest item count this loop | No. |
 | hb_st5 | H:28 | Judgement | rubble exponent +0.08 next to a Stare | You did that. On purpose. Good. |
-| hb_na4 | H:160 | Cuddle Puddle | neighbouring Naps charge 150% more | Limbs: shared. |
-| hb_sh2 | H:48 | Weight Behind It | Shove also counts 60% of the items one shelf up | Physics is on your side. |
-| hb_kn5 | H:68 | Purr Engine | each Knead at step 10+ charges Zoomies like half a Nap | Runs on warmth. |
-| hb_na2 | H:82 | Dream Pushing | a Nap cat pushes x(1 + stored Zoomies) | The paws twitch. Something falls. |
-| hb_st3 | H:89 | Supervisor | a Stare cat pushes +20% per neighbour | Delegation. |
-| hb_kn6 | H:103 | Air Kneading | Knead ignores the item cap (only offered with 5 or more posts) | There is no blanket. |
-| hb_na6 | H:132 | One Eye Open | a Nap stares at its neighbours with exponent +0.3 | Fast asleep. Sees everything. |
+| hb_na4 | H:198 | Cuddle Puddle | neighbouring Naps charge 150% more | Limbs: shared. |
+| hb_sh2 | H:71 | Weight Behind It | Shove also counts 60% of the items one shelf up | Physics is on your side. |
+| hb_kn5 | H:94 | Purr Engine | each Knead at step 10+ charges Zoomies like half a Nap | Runs on warmth. |
+| hb_na2 | H:105 | Dream Pushing | a Nap cat pushes x(1 + stored Zoomies) | The paws twitch. Something falls. |
+| hb_st3 | H:109 | Supervisor | a Stare cat pushes +20% per neighbour | Delegation. |
+| hb_kn6 | H:118 | Air Kneading | Knead ignores the item cap (only offered with 5 or more posts) | There is no blanket. |
+| hb_na6 | H:162 | One Eye Open | a Nap stares at its neighbours with exponent +0.3 | Fast asleep. Sees everything. |
 | hb_mx1 | V:1 | Full House | each standing item +0.3% push | Every surface, used. |
 | hb_mx2 | V:2 | On a Roll | each Sweep this loop +8% push | Why stop. |
 | hb_mx3 | V:4 | Full Cast | all four postures present: push x1.5 | Everyone has a job. One of them is asleep. |
@@ -225,7 +226,7 @@ At each Topple draft 1 of 3 (seeded; no repeats inside a house; a dropped Habit 
 | hb_mx8 | ST:5.3 | Tall Pile | every cat counts as +3 items | It is structural. |
 | hb_mx9 | ST:6.3 | Side Door | the van needs 30% less time | The driver has been befriended. |
 | hb_mx10 | ST:7.3 | Restless Paws | each new item charges 0.012 Zoomies (3.6) | New thing. New thing. New thing. |
-| hb_mx11 | ST:8.3 | Lean On Me | the Lean starts at 4 min x pace instead of 10 | Weight, applied with affection. |
+| hb_mx11 | ST:8.3 | Lean On Me | the Lean starts at 5.5 min x pace instead of 7 | Weight, applied with affection. |
 Edge cases: `Splash`, `Domino` and `Copycat` never touch the top shelf's items; shelves "above" and "below" mean the order of goods (matters under Things Fall Up). `Chain Reaction` gives one discount per full-price Sweep. "Shelves 5 and up" means goods 5 and up.
 
 ## 7. Houses
@@ -244,7 +245,7 @@ Each house has one major trait (two in Corner Houses, Old Quarter, where a card 
 | tr_vacuum | H:6 | Vacuum Day | each purchase action is 1 Noise (-1 per 3 s); at 12 all rubble is lost, Kneads reset, no push for 8 s; then it rests until 30 s after it came | few, large batches | It has eyes. |
 | tr_watched | H:7 | Stage Fright, Reversed | a cat works only next to a Stare cat; a Stare cat works only next to another Stare cat | paired Stares in the middle | No audience, no show. |
 | tr_night | H:10 | Night Shift | 30 s day: no pushing, Sweeps free, each shelf at most once per day; 90 s night: no Sweeps. Each loop starts with a day | sweep everything at every dawn; no Naps | Normal cat hours. |
-| tr_carpet | H:13 | Thick Carpet | items count ^0.6; rubble exponent x1.3 and rubble stacks | Naps; sweep the same shelf again and again | Things land with a disappointing thup. |
+| tr_carpet | H:13 | Thick Carpet | items count ^0.6; rubble exponent x1.6 (together 0.96 of the usual rubble) and rubble stacks | Naps; sweep the same shelf again and again | Things land with a disappointing thup. |
 Pips are the difficulty: Heatwave and Musical Shelves 1; Closed Doors and Wet Paint 3; all others 2. Trait timers are multiplied by Pace.
 **Order of Sweeps** (Wobbly Tower, Pilgrim Road): only the shelf whose turn it is can be swept; its turn passes only when it is swept. An empty shelf needs an item first; a flooded or closed one makes the others wait. The order starts again at every Topple. Sweeps caused by a rule need no turn and do not move the order. The next shelf is marked.
 Star condition (third star):
@@ -270,10 +271,10 @@ Star condition (third star):
 | mi_dusty | H:8 | Dusty | rubble exponent +0.04 | -1 |
 | mi_ceiling | H:11 | High Ceilings | shelves 5+ cost 30 times more | +2 |
 | mi_radiator | H:13 | Warm Radiators | Nap rate x1.5 | -1 |
-| mi_slick | H:42 | Polished Floors | rubble exponent -0.04 | +2 |
-| mi_mirror | H:54 | Mirrors | Stare exponent +0.15 | -1 |
-| mi_drowsy | H:75 | Drowsy | Zoomies charge time x1.4 | +1 |
-| mi_tom | H:96 | Rival Tom | every 75 s he takes your biggest rubble | +2 |
+| mi_slick | H:68 | Polished Floors | rubble exponent -0.04 | +2 |
+| mi_mirror | H:83 | Mirrors | Stare exponent +0.15 | -1 |
+| mi_drowsy | H:98 | Drowsy | Zoomies charge time x1.4 | +1 |
+| mi_tom | H:114 | Rival Tom | every 75 s he takes your biggest rubble | +2 |
 
 ### 7.3 Order of the goods
 The goods always stand in the order of section 4. The only exception is the law Things Fall Up. There is no other layout.
@@ -288,7 +289,7 @@ Cards show trait, rule, pips, minors, counter hint, estimated time for your save
 A major is first offered in the run after its unlock, alone, with no harmful minor.
 
 ### 7.5 Incompatible
-Within a house: Glass House + Thick Carpet; Glass House + Night Shift; Wet Paint + Closed Doors; Library Below + Night Shift; Musical Shelves + Closed Doors; Studio Flat + Closed Doors; Wobbly Tower + Glass House; Musical Shelves + Stage Fright, Reversed; Wobbly Tower + Wet Paint; Night Shift + Thick Carpet. Wobbly Tower never on Pilgrim Road (stops, capital, commissions). Small Basket never with Heatwave. Rival Tom never with Glass House (he takes rubble that cannot come again). Under laws: Nothing Breaks excludes Glass House, Thick Carpet, Night Shift, Wobbly Tower; Always Landing excludes Heatwave, Thick Carpet, Wobbly Tower, Glass House; Fresh Dough excludes Glass House. Two laws at once: never Nothing Breaks with Always Landing. Endless: Nothing Breaks excludes Echo Valley and Pilgrim Road; Hand Luggage excludes The Plateau; Winterland excludes Ferry Coast and Always Landing. Majors that take turns (Duplex) may be any two.
+Within a house: Glass House + Thick Carpet; Glass House + Night Shift; Wet Paint + Closed Doors; Library Below + Night Shift; Musical Shelves + Closed Doors; Studio Flat + Closed Doors; Wobbly Tower + Glass House; Musical Shelves + Stage Fright, Reversed; Wobbly Tower + Wet Paint; Night Shift + Thick Carpet; Library Below + Thick Carpet (D-036: together they made the longest loops of the game). Wobbly Tower never on Pilgrim Road (stops, capital, commissions). Small Basket never with Heatwave. Rival Tom never with Glass House (he takes rubble that cannot come again). Under laws: Nothing Breaks excludes Glass House, Thick Carpet, Night Shift, Wobbly Tower; Always Landing excludes Heatwave, Thick Carpet, Wobbly Tower, Glass House; Fresh Dough excludes Glass House. Two laws at once: never Nothing Breaks with Always Landing. Endless: Nothing Breaks excludes Echo Valley and Pilgrim Road; Hand Luggage excludes The Plateau; Winterland excludes Ferry Coast and Always Landing. Majors that take turns (Duplex) may be any two.
 
 ### 7.6 Special houses
 | Kind | Shelves | Floors | Traits | Where |
@@ -316,9 +317,9 @@ Within a house: Glass House + Thick Carpet; Glass House + Night Shift; Wet Paint
 Floors: 3.9; both floors of a house have the same first and last number. Before the Eclipse, shelves 9 to 12 are drawn as Attic, Roof, Chimney and Flagpole, stocked with old Boxes. They use the numbers of rows 9 to 12 in E-2. The sky goods replace them, one per Eclipse.
 
 ### 7.7 Stars and mastery
-Star 1: finish. Star 2: finish within par: 0.7 of the nominal time (E-4) where the Van takes 100 s, 0.8 at 150 s, 0.9 at 180 s. Star 3: the trait's condition. With two majors every condition must hold; the result goes to each of them. Where majors take turns, a condition is checked only in the loops its major rules.
+Star 1: finish. Star 2: finish within par: 0.7 of the nominal time (E-4), everywhere. Star 3: the trait's condition. With two majors every condition must hold; the result goes to each of them. Where majors take turns, a condition is checked only in the loops its major rules.
 
-**Star sheet.** Stars are kept as the best result per major and era: Street, Town, Tour, Eclipse (phases count as Eclipse) = 12 x 4 x 3 = 144 stars. They are won by front houses, exams and Rematches (era of the lot that is replayed). The first 60 stars push +1% each; more are for the sheet and achievements.
+**Star sheet.** Stars are kept as the best result per major and era: Street, Town, Tour, Eclipse (phases count as Eclipse) = 12 x 4 x 3 = 144 stars. They are won by front houses, exams and Rematches (era of the lot that is replayed). The first 60 stars push +10% each; more are for the sheet and achievements.
 
 A major is **mastered** by one 3-star house or by finishing it three times. Only frontier lots, exams and Rematches count, not Commissions, Dares, Quick Calls, Strolls or Old Address. Mastery gives its Souvenir (8.3) and its Trait Card (12).
 
@@ -327,7 +328,7 @@ A major is **mastered** by one 3-star house or by finishing it three times. Only
 Finishing a house fills the next lot. Each lot multiplies push by the era's lot value (E-6) and the next house is heavier by the same factor and a little more. Each different major on the current street: push +4%. First street 9 lots, later streets 6. From house 2 on, the moving queue holds the next 3 houses (offer and plan chosen in advance), so the night is used from day 1. The next run (Instinct) can be chosen in advance too. Finished lots can be played again: 8.5.
 
 ### 8.2 Keys tree
-Free respec between houses. Take one of Hoarder / Hooligan and one of Homebody / Wanderer; the other closes. Nodes of a branch are bought top down; trunk nodes in any order. Keys: E-7. **Helpful Human, Reflex and Cat Flap, once bought, stay for good**: they survive every reset and cost no Keys in later runs.
+Free respec between houses. Take one of Hoarder / Hooligan and one of Homebody / Wanderer; the other closes. Nodes of a branch are bought top down; trunk nodes in any order. The four branches are fitted to take the same time (0-4% apart on average, up to 10% on the Tour for the active player; measured, D-035). Keys: E-7. **Helpful Human, Reflex and Cat Flap, once bought, stay for good**: they survive every reset and cost no Keys in later runs.
 | id | branch | cost | name | effect |
 |---|---|---|---|---|
 | key_t1 | trunk | 1 | Spare Key | houses start with 3 shelves |
@@ -343,22 +344,22 @@ Free respec between houses. Take one of Hoarder / Hooligan and one of Homebody /
 | key_t11 | trunk | 2 | Cat Flap | offline credit +10 points; permanent |
 | key_t12 | trunk | 5 | Master Key | also open the first node of both closed branches |
 | key_a1 | hoarder | 2 | Collector | each standing item +0.4% push |
-| key_a2 | hoarder | 2 | Sit On It | every cat counts +3 items |
+| key_a2 | hoarder | 2 | Sit On It | every cat counts +1 item (Shove and Knead) |
 | key_a3 | hoarder | 3 | Overflow | Shove item cap +30 |
-| key_a4 | hoarder | 3 | Guarding | Stare exponent +0.1 |
+| key_a4 | hoarder | 3 | Guarding | Stare exponent +0.03 |
 | key_a5 | hoarder | 3 | Nesting | Knead cap +5, step time x0.9 |
-| key_a6 | hoarder | 5 | Museum | each standing item +0.6% push |
-| key_b1 | hooligan | 2 | Momentum | each Sweep this loop +15% push |
+| key_a6 | hoarder | 5 | Museum | each standing item +0.3% push |
+| key_b1 | hooligan | 2 | Momentum | each Sweep this loop +20% push |
 | key_b2 | hooligan | 2 | Thorough | rubble exponent +0.02 |
 | key_b3 | hooligan | 3 | Zoom Zoom | Zoomies charge time x0.85 |
 | key_b4 | hooligan | 3 | High Jinks | rubble exponent +0.1 on shelves 5+ |
 | key_b5 | hooligan | 3 | Deep Breath | Zoomies bank +1 |
-| key_b6 | hooligan | 5 | Unstoppable | each Sweep this loop +25% push |
+| key_b6 | hooligan | 5 | Unstoppable | each Sweep this loop +35% push |
 | key_c1 | homebody | 2 | Favourite Spot | Knead starts 6 steps higher |
 | key_c2 | homebody | 3 | Sunday | Nap rate x1.8 |
 | key_c3 | homebody | 4 | Window Seat | Stare reaches 2 shelves at +0.6 |
-| key_d1 | wanderer | 2 | Swagger | Shove strength x1.15 |
-| key_d2 | wanderer | 3 | Restocking | each new item charges 0.006 Zoomies (3.6) |
+| key_d1 | wanderer | 2 | Swagger | Shove strength x1.25 |
+| key_d2 | wanderer | 3 | Restocking | each new item charges 0.01 Zoomies (3.6) |
 | key_d3 | wanderer | 4 | Early Riser | push x4 in the first 60 s x pace of a loop |
 
 ### 8.3 Souvenirs
@@ -381,7 +382,7 @@ Total weight at most the capacity: 2 at first, 4 from litter 3, 6 from Town, 8 f
 **Worn luggage** (from the first full page, `C:44`): "The four postcards of a country make a page. A full page makes one Souvenir of your choice weigh 1 less." Eight pages, so eight choices. Each Souvenir once, minimum weight 1. The choice is permanent and can wait; the default is the heaviest Souvenir worn.
 
 ### 8.4 Dares
-A Dare is a small house (start 4, up to 6 shelves, Pace 1, no major trait unless stated) with one restriction. Try any time, leave any time, no cost. The front house waits meanwhile. First clear pays an automation and 1 Key; the last two Dares, when every automation is given away, pay 3 Treats and 1 Key. The card says so before the start. Post counts are fixed per Dare. No Upstairs, no Van change: V = 100 s.
+A Dare is a small house (start 4, up to 6 shelves, Pace 1, no major trait unless stated) with one restriction. Try any time, leave any time, no cost. The front house waits meanwhile. First clear pays an automation and 1 Key; the last two Dares, when every automation is given away, pay 3 Treats and 1 Key. The card says so before the start. Post counts are fixed per Dare. No Upstairs. Van 60 s.
 | id | from | name | posts | restriction | reward |
 |---|---|---|---|---|---|
 | da_butter | H:3 | Butterfingers | 4 | each purchase action stops pushing for 4 s | Auto-Stock (au_stock) |
@@ -394,12 +395,12 @@ A Dare is a small house (start 4, up to 6 shelves, Pace 1, no major trait unless
 | da_early | L:4 | Early Night | 5 | Zoomies never charge; 3 per loop | Sweep Conditions (au_sweep2) |
 | da_twice | L:5 | Double Trouble | 5 | two random compatible majors | House Hunter's List (au_house) |
 | da_tall | L:6 | Vertigo | 5 | 10 shelves, start with 3 | Auto-Move (au_move) |
-| da_blind | V:3 | Eyes Shut | 5 | no Stare | Night Porter (au_tower) |
-| da_swap | V:6 | Fidget | 5 | no cat may repeat last loop's posture on the same shelf | Packed Bags (au_kits) |
-| da_border | H:125 | Travel Light | 6 | at most 13 items per open shelf in total | Standing Orders (au_orders) |
-| da_law | E:2 | Night School | 6 | a random law and a random major | Autopilot (au_runs) |
-| da_sunday | E:3 | Sunday | 6 | 4 to 7 shelves; push x0.01 unless every cat Naps | 3 Treats |
-| da_count | E:4 | Measure Twice | 6 | 5 to 8 shelves; exactly 3 Sweeps in every loop, the Topple waits for them | 3 Treats |
+| da_blind | H:57 | Eyes Shut | 5 | no Stare | Night Porter (au_tower) |
+| da_swap | H:78 | Fidget | 5 | no cat may repeat last loop's posture on the same shelf | Packed Bags (au_kits) |
+| da_border | H:136 | Travel Light | 6 | at most 13 items per open shelf in total | Standing Orders (au_orders) |
+| da_law | M:38 | Night School | 6 | a random law and a random major | Autopilot (au_runs) |
+| da_sunday | M:83 | Sunday | 6 | 4 to 7 shelves; push x0.01 unless every cat Naps | 3 Treats |
+| da_count | M:117 | Measure Twice | 6 | 5 to 8 shelves; exactly 3 Sweeps in every loop, the Topple waits for them | 3 Treats |
 
 ### 8.5 Replays: Rematch, Stroll, Old Address
 Finished front lots stay on the map with their offer. A replay is played by the front household while its house waits (like a Dare), or by a side household. It uses the ground floor only, Pace 1, the original majors, minors, bylaw, custom and law, your present posts and kit.
@@ -407,7 +408,7 @@ Finished front lots stay on the map with their offer. A replay is played by the 
 |---|---|---|---|
 | In one sentence | an old house, weighed again | an old house with all your present strength | every new run opens with your last house |
 | Weight | hardness m 0.55 (E-6); house 1: 1 | original weight, present push (E-6) | as Stroll |
-| Van | 100 s | none | none |
+| Van | 60 s | none | none |
 | Pays | stars, mastery | nothing | one Treat |
 | Never pays | Keys, Moonlight, lots, Night Log cells | the same, and no stars, no mastery | the same as Stroll |
 - **Old Address** is an extra lot in front of lot 1 of every litter from 2, District, Country and Eclipse. It falls in minutes. It can be skipped (no Treat) and does not count as a lot, a finished house or a major played. New Moon has none. Treats earned before the call board opens (`L:4`) are kept.
@@ -439,7 +440,7 @@ Instinct slots: 1; 2 from Town; 3 from the Tour; 4 with the Fourth Instinct star
 | in_keepsake | Keepsake | Topple keeps rubble^0.5 (carry effect, 3.7) |
 
 ### 9.1 Quick Calls (from litter 4)
-The board gets one call per 90 min of game time and stores 4. A call is one loop at Pace 1 with a fixed setup: 6 shelves, 4 posts, a full bank and no Habits unless the table says otherwise. 3-8 minutes by hand, optional, never expires; the front house waits meanwhile. Reward: one **Treat**: any household runs at double speed for 12 minutes. Two Treats on one household add their minutes. That is the whole advantage of playing attentively: at most about 13%, more with Station and Jar of Treats.
+The board gets one call per 90 min of game time and stores 4. A call is one loop at Pace 1 with a fixed setup: 6 shelves, 4 posts, a full bank and no Habits unless the table says otherwise. 1.5 to 4 minutes by hand, two of them about 8 in the Eclipses (measured; the goal of 3-8 was missed, D-035), optional, never expires; the front house waits meanwhile. Reward: one **Treat**: any household runs at double speed for 12 minutes. Two Treats on one household add their minutes. That is the whole advantage of playing attentively: at most about 13%, more with Station and Jar of Treats.
 Treats cannot be given to a phase house or the finale. No Quick Calls during the finale.
 
 | id | after calls | name | setup |
@@ -451,30 +452,30 @@ Treats cannot be given to a phase house or the finale. No Quick Calls during the
 | qc_noisy | Q:11 | Shh | 1 loop, Vacuum Day, 6 shelves |
 | qc_swap | Q:15 | Wrong Order | 1 loop, Things Fall Up, 6 shelves |
 | qc_short | Q:20 | Before Lunch | 1 loop, no Lean, 5 min |
-| qc_lucky | H:139 | Mystery Box | random major, random Habits, 7 shelves |
-| qc_dawn | H:146 | Up Already | 1 loop, Night Shift, starting at night, 7 shelves |
-| qc_mirror | H:153 | Copy the Neighbour | use exactly the plan shown |
+| qc_lucky | H:171 | Mystery Box | random major, random Habits, 7 shelves |
+| qc_dawn | H:179 | Up Already | 1 loop, Night Shift, starting at night, 7 shelves |
+| qc_mirror | H:188 | Copy the Neighbour | use exactly the plan shown |
 
 ## 10. Town Meeting (layer 4)
 Trigger: 6 streets finished. From now on each run is a **District**.
 - **Map**: 12 plots, 4 x 3. Eight plots carry one bylaw each, four are Quiet Plots (no bylaw, only 2 landmark choices). **At most 3 of your 10 districts may be Quiet Plots.** Positions come from the save seed; the eight bylaw plots always form one connected group. Pick any plot; from the second on it must touch a filled one.
-- **District** = 10 jobs: 6 lots and 4 **Commissions** (houses with a requested major; each pays a Favour for the album). All are under the plot's bylaw. **Any household may take any job**, several at once. When all 10 are done, choose 1 of 3 landmarks for the plot.
+- **District** = 12 or 13 jobs: **8 lots in districts 1-3, 9 from the fourth on** (the last one is the Corner House), and 4 **Commissions** (houses with a requested major; each pays a Favour for the album). All are under the plot's bylaw. **Any household may take any job**, several at once. When all are done, choose 1 of 3 landmarks for the plot.
 - Scheduling rules: lots start in order (lot number, address and hardness go by the order of starting; the Corner House starts last), Commissions at any time. A job runs with the posts of its household; side households need 1.5 times the Pace (E-4). A lot pays its Keys whoever builds it. The default plan sends lots to the front household and Commissions to the others.
 - The Town is complete with 10 districts; the other plots stay parks.
 | id | name | rule |
 |---|---|---|
 | by_tall | Tall Order | houses have 2 more shelves |
 | by_cupboard | Shared Cupboard | Habits are kept for the whole district; one draft per house at its door, no other drafts |
-| by_uniform | Uniform Street | you choose one major trait for all six houses |
+| by_uniform | Uniform Street | you choose one major trait for all houses |
 | by_union | Union Rules | a cat that worked one loop rests the next |
-| by_terrace | Terraced Row | 9 lots; houses have 2 fewer shelves |
+| by_terrace | Terraced Row | 3 more lots; houses have 2 fewer shelves |
 | by_duplex | Duplex | every house has two majors, but only one rules at a time; they change at every Topple |
 | by_guest | Guest Room | one more post; Zoomies bank -1 |
 | by_flea | Flea Market | every draft: take 2 of 4 Habits; keep at most 4 |
 - Shared Cupboard: cancels the door drafts of 3.7 and the draft of the stairs; each household keeps its own cupboard for the district; with 8 Habits the draft is a swap. Extra drafts (Pilgrim stamp) still come.
 - Uniform Street ignores the "no repeat" rule. The second major of its Corner House is drawn. Commissions ask for other majors as usual.
 - Union Rules: a cat sent back to work too early counts as an empty post.
-- Terraced Row: 13 jobs, 9 lots and 4 Commissions.
+- Terraced Row: 11 or 12 lots and 4 Commissions, 15 or 16 jobs.
 - Duplex: the first major rules loops 1, 3, 5... counted through both floors. Its Corner House has both at once, so there they must be compatible.
 - Flea Market: the swap of 3.7 starts at 4 Habits.
 
@@ -500,13 +501,13 @@ Landmark levels come from Towers: each finished Tower raises one landmark of you
 Second household from the first district, third from the fourth. Each has 3 posts, its own plan, Habit list and moving queue, and runs the full engine. The queue holds 4 next houses (3 before the first Town Meeting). With House Hunter's List a free household picks its next work itself inside the current run (never the last open lot for a side household); the queue holds only the orders of the player. The next run (plot, country, Instinct) can be chosen in advance: 1 run, 3 with Packed Bags, +2 with Long Van.
 
 ### 10.3 Towers (from district 2)
-One side household at a time may build a Tower instead of a job: 10 shelves on one floor at Pace 16, a whole night, no attention needed. Pays a landmark level in Town, afterwards an extra album frame every 4th Tower, and +0.4% push each (max 40).
+One side household at a time may build a Tower instead of a job: 10 shelves on one floor at Pace 16, a whole night, no attention needed. Pays a landmark level in Town, afterwards an extra album frame every 4th Tower, and +4% push each (max 40).
 
 ## 11. Grand Tour (layer 5)
 Trigger: Town complete. Each run is now a **Country**. The Town stays at home and keeps working for the side households; the front household travels.
 - **Passport**: eight countries. The first two can be chosen from three, afterwards from all that are left.
 - **Luggage**: choose 6 cats, souvenirs, Keys tree and Instincts before departure. They are locked until you come home, except for **one free repack at stop 3**; plans and Habits stay free. The other cats work at home. Going home early keeps filled stops.
-- **Country** = 5 stops + capital by the front household + 4 commissions under the same custom by side households (each pays a Postcard; four make a page, 8.3). Front and side households do not swap jobs here.
+- **Country** = 8 stops + capital by the front household, in every one of the eight, + 4 commissions under the same custom by side households (each pays a Postcard; four make a page, 8.3). Front and side households do not swap jobs here.
 - Stop 3 teaches a **local Habit** that joins the pool for good.
 - Finishing gives the country's **Stamp**, a permanent small version of its custom.
 | id | country | custom | local Habit | Stamp |
@@ -527,7 +528,7 @@ Trigger: Town complete. Each run is now a **Country**. The Town stays at home an
 - **The Plateau**: with s starting shelves, a floor has the usual number of loops; a loop that would open shelf 7 or more keeps 6 shelves and needs that many more top items (E-3).
 
 ### 11.1 Combined Tickets (after 4 stamps)
-Travel to two countries in one trip with both customs at once: 10 stops, one merged capital with both rules, 8 commissions (two postcard pages). Gives both stamps, both local Habits and +1 Key per stop. Harder houses (E-6), one capital less: about as long as two separate trips. Not combinable: Hand Luggage with The Plateau; Winterland with Ferry Coast.
+Travel to two countries in one trip with both customs at once: 16 stops, one merged capital with both rules, 8 commissions (two postcard pages). Gives both stamps, both local Habits and +1 Key per stop. Harder houses (E-6), one capital less: about as long as two separate trips. Not combinable: Hand Luggage with The Plateau; Winterland with Ferry Coast.
 
 ### 11.2 What travelling does to the numbers
 Landmarks do not work for the front household abroad. Stamps work everywhere.
@@ -567,10 +568,10 @@ Each Eclipse: choose one of the remaining **laws**; it applies to every househol
 | hands-off bonus of an exam | +1 if it finishes within star-2 par without any player action after the start |
 - The first six lots of an Eclipse are ordinary offers; then every lot can be an offer or an exam.
 - **Hands-off**: placing a cat, buying, sweeping, choosing a Habit, giving a Treat or changing a setting of that household is a player action. Everything automation does is not, Standing Orders and Taste List included. Time away counts.
-- An Eclipse ends when 24 Moonlight were earned in it and its lamps are lit; then the next one may start. Moonlight above 24 is kept.
+- An Eclipse ends when 34 Moonlight were earned in it and its lamps are lit; then the next one may start. Moonlight above 34 is kept.
 - **Law Cards** (from the third Eclipse): a law whose Boon you own is a card for exams. It counts as two cards, for the size of the exam and for its pay, and as one used card. Its rule applies on top of the running law. Never Nothing Breaks with Always Landing; the majors excluded by either law are excluded. An exam needs at least one major.
 On ending an Eclipse you keep its **Boon** (last column).
-**Night Log**: 12 majors x 4 laws = 48 cells; the first finish of each allowed pair fills a cell: push +0.5%. An exam fills the cell of each of its majors, under the running law. Nine cells are closed by incompatibility (7.5) and stay grey: 39 can be filled.
+**Night Log**: 12 majors x 4 laws = 48 cells; the first finish of each allowed pair fills a cell: push +5%. An exam fills the cell of each of its majors, under the running law. Nine cells are closed by incompatibility (7.5) and stay grey: 39 can be filled.
 | id | cost | name | effect |
 |---|---|---|---|
 | ml_van | 4 | Night Shift Driver | the van needs 10% less time |
@@ -588,12 +589,12 @@ On ending an Eclipse you keep its **Boon** (last column).
 | ml_quirk | 5 | Old Friends | quirk bonuses x1.25 |
 | ml_inst | 7 | Fourth Instinct | one more Instinct slot |
 | ml_tower | 6 | Night Express | Tower pace 16 becomes 12 |
-| ml_fickle | 5 | Fickle Star | two more Habit rerolls per house, one more reroll of the offers; sold after 76 Moonlight in all |
-| ml_sill | 5 | Early Bird | Windowsill learning x1.5; sold after 84 Moonlight in all |
-| ml_party | 5 | Fish Supper | Treats +50%, queues hold 3 more houses; sold after 92 Moonlight in all |
+| ml_fickle | 5 | Fickle Star | two more Habit rerolls per house, one more reroll of the offers; sold after 107 Moonlight in all |
+| ml_sill | 5 | Early Bird | Windowsill learning x1.5; sold after 113 Moonlight in all |
+| ml_party | 5 | Fish Supper | Treats +50%, queues hold 3 more houses; sold after 133 Moonlight in all |
 | ml_ladder | 6 | The Ladder | opens New Moon; sold only after the fourth Eclipse has ended |
-**The end of the fourth Eclipse**: with 24 Moonlight and 3 lamps it ends, you get its Boon, and the Ladder goes on sale. Until you buy it the street stays open under that law and keeps paying, so nobody can run out of Moonlight.
-Moon dust: 3 Moonlight, push +5%, ten times; sold after all other stars are bought (the Ladder too). The stars cost 95 together, four Eclipses pay at least 96. No respec needed: everything can be bought in the end, the order is the choice.
+**The end of the fourth Eclipse**: with 34 Moonlight and 3 lamps (5 in the others) it ends, you get its Boon, and the Ladder goes on sale. Until you buy it the street stays open under that law and keeps paying, so nobody can run out of Moonlight.
+Moon dust: 3 Moonlight, push +20%, fourteen times; sold after all other stars are bought (the Ladder too). The stars cost 95 together, four Eclipses pay at least 136. The three late stars open in the fourth Eclipse; none may ask for more than the 136 that everybody gets (D-031). No respec needed: everything can be bought in the end, the order is the choice.
 
 ### 13.1 Automation of runs
 Autopilot (Night School) plays a list of Rematches (8.5), one after the other, in one household of your choice: for stars, mastery and achievements. Standing Orders switch kits and plans by trait, law, custom, loop number or time.
@@ -604,19 +605,19 @@ Order: choose the next phase, its cards and the tool; haul its 4 **ropes**; the 
 **Ropes** are Commissions built by the side households under the contract of the chosen phase: same laws, customs, cards, Studio rule and Lean rule, but 5 to 8 shelves and 3 posts. So they are training for it. Each pays a Letter. The first phase needs none; every later phase, and the finale, needs its 4 ropes (32 in all). The ropes of the finale have no trait.
 | id | phase | contract |
 |---|---|---|
-| ph_1 | New Moon | 12 shelves, no trait |
+| ph_1 | Thread Moon | 12 shelves, no trait |
 | ph_2 | Thin Crescent | three cards of your choice, 9 shelves |
 | ph_3 | First Quarter | two laws at once (Things Fall Up, Fresh Dough), 10 shelves |
 | ph_4 | Fat Crescent | two houses at once, no trait, 3 posts and 5 to 8 shelves each; both must finish |
 | ph_5 | Full Moon | two customs at once (Winterland, Hand Luggage), 10 shelves |
-| ph_6 | Leaning Moon | no Lean, one card, 11 shelves, at most 4 posts |
+| ph_6 | Leaning Moon | the Lean comes late: from 10 min x pace, the tower falls at 20; one card, 11 shelves, at most 4 posts |
 | ph_7 | Last Quarter | Studio Flat; each floor goes on to the loop that would open shelf 12, which needs 8 more top items |
 | ph_8 | Dark Moon | one law, three cards, 12 shelves |
 Tools: Keys (every node except the three permanent ones) (tl_keys), Souvenirs (tl_souvenirs), Instincts (tl_instincts), Landmarks (tl_landmarks), Stamps (tl_stamps), Quirks (tl_quirks), Moonlight stars (tl_stars), Auto-Sweep and Auto-Stock conditions (tl_autos).
 Edge cases: phases start with 5 shelves whatever the kit says. In Fat Crescent the front household splits its 6 cats 3 + 3, the houses run side by side and one plan is saved for each. With automation conditions put away, Auto-Stock and Auto-Sweep still work, with their default settings.
 
 ## 15. The Last Push (finale)
-The coffee table from minute 0. No tools, no traits, Pace 1.2, start with 3 shelves, all twelve open one by one: saucer, mug, books, ... cloud, satellite, Moon's Shelf. One floor, Van 60 s. Six cats, postures, Habits, Zoomies, Packing, automation off. About one hour, only by hand. Every cat pushes once, in the order they joined, then you push the Moon.
+The coffee table from minute 0. No tools, no traits, Pace 1.2, start with 3 shelves, all twelve open one by one: saucer, mug, books, ... cloud, satellite, Moon's Shelf. One floor, Van 60 s. Six cats, postures, Habits, Zoomies, Packing, automation off. About 80 min (58-87, measured), only by hand. Every cat pushes once, in the order they joined, then you push the Moon.
 It lands on the coffee table. The human puts it back.
 
 ## 16. After the Moon
@@ -656,25 +657,26 @@ Settings of Auto-Sweep: minimum gain x (default 1.4), keep z Zoomies, per shelf 
 A tab in the background counts as online: the engine jumps over the missed time at full rate. **A silence of more than 10 minutes between two ticks counts as away**, also with the page open (computer asleep, tab frozen); the whole silence is then credited as in point 1.
 
 ## 19. First 10 minutes
+The order is the rule, the times are goals. Measured with the present numbers (24 seeds, active): first purchase after 4 s, first Topple after 4.4 min (casual 5.1), the six loops 4.4, 2.7, 5.3, 4.5, 6.8 and 6.2 min, the house 30.1 min (casual 46.5).
 | Time | On screen | Teaches |
 |---|---|---|
 | 0:00 | One coffee table, one saucer, one cat, the Moon in the window. A button: Push | - |
 | 0:03 | The saucer falls. +1. The cat starts pushing by itself (1/s) | income |
-| 0:05 | First Stock (5 Smithereens) | buying |
+| 0:04 | First Stock (4 Smithereens) | buying |
 | 0:30 | Pudding can sit on a shelf: Shove | posts |
 | 1:30 | First item on shelf 2: the number visibly multiplies, once with a line under it | product |
-| 4:00 | Panel "Why this number": push x table x side table x Pudding; ETA of the next item | breakdown |
-| 5:00 | Topple card: "3 mugs on the Side Table. Reward: Bookcase, push x3, a Habit" | goal and reward |
-| 6:30 | **First Topple.** Furniture slides, a bookcase comes in. First Habit, 1 of 3 | prestige |
-| 6:40 | Zoomies meter and the Sweep button with a before/after preview; Nap | core decision |
-| 8:30 | Old peak passed again. Buy Max | growth |
-| 9:30 | First full Zoomies: sweep the table now, or after two more items? | timing |
-| 10:00 | Outline of a second cat at the door | next goal |
+| 2:30 | Panel "Why this number": push x table x side table x Pudding; ETA of the next item | breakdown |
+| 3:00 | Topple card: "5 mugs on the Side Table. Reward: Bookcase, push x3, a Habit" | goal and reward |
+| 4:30 | **First Topple.** Furniture slides, a bookcase comes in. First Habit, 1 of 3 | prestige |
+| 4:40 | Zoomies meter and the Sweep button with a before/after preview; Nap | core decision |
+| 6:00 | Old peak passed again. Buy Max | growth |
+| 6:30 | First full Zoomies: sweep the table now, or after two more items? | timing |
+| 7:00 | Outline of a second cat at the door | next goal |
 No text box blocks play. Each hint is one line, shown once, near the thing it explains.
 
 ## 20. Progressive disclosure
-Nothing below is visible before its condition, except one silhouette of the next system. The condition is the rule; the day is the target for the "active" profile (hours: TBM).
-| id | condition | target day | appears |
+Nothing below is visible before its condition, except one silhouette of the next system. The condition is the rule. The day is worked out from the measured length of the stretches (section 21) for the active player, not measured for each system.
+| id | condition | day, about | appears |
 |---|---|---|---|
 | sy_shelves | X:0 | 1 | Shelves and Stock |
 | sy_topple | T:1 | 1 | Topple, Sweep and Habits |
@@ -689,50 +691,50 @@ Nothing below is visible before its condition, except one silhouette of the next
 | sy_corner | L:3 | 1 | Corner Houses (two majors, 10 shelves) |
 | sy_sill | L:3 | 1 | Windowsill: cat levels and quirks |
 | sy_calls | L:4 | 1 | Quick Calls and Treats |
-| sy_town | V:1 | 2 | Town Meeting: map, bylaws, second household, jobs |
-| sy_upstairs | V:1 | 2 | Upstairs: houses with two floors (3.9) |
+| sy_town | V:1 | 1 | Town Meeting: map, bylaws, second household, jobs |
+| sy_upstairs | V:1 | 1 | Upstairs: houses with two floors (3.9) |
 | sy_towers | V:2 | 2 | Towers (overnight houses) |
-| sy_levels | W:1 | 3 | Landmark levels |
+| sy_levels | W:1 | 2 | Landmark levels |
 | sy_house3 | V:4 | 3 | Third household |
-| sy_table | V:6 | 3 | Drafting Table: your own houses from trait cards |
-| sy_world | G:1 | 5 | Grand Tour: countries, customs, luggage |
-| sy_luggage | C:44 | 5 | Worn luggage: postcard pages (8.3) |
-| sy_stampuse | K:1 | 5 | Stamps |
-| sy_ticket | K:4 | 7 | Combined Tickets: two customs in one trip |
-| sy_eclipse | E:1 | 8 | Eclipse: laws, sky shelves, Moonlight |
-| sy_lamps | E:1 | 8 | Lamplighting: side households relight landmarks and stamps |
-| sy_log | E:1 | 8 | Night Log: every major under every law |
-| sy_stars2 | M:4 | 9 | Moonlight stars |
-| sy_exams | EX:1 | 9 | Exams: self-made houses for Moonlight |
-| sy_lawcards | E:3 | 10 | Law Cards (13) |
+| sy_table | V:6 | 4 | Drafting Table: your own houses from trait cards |
+| sy_world | G:1 | 6 | Grand Tour: countries, customs, luggage |
+| sy_luggage | C:44 | 6 | Worn luggage: postcard pages (8.3) |
+| sy_stampuse | K:1 | 6 | Stamps |
+| sy_ticket | K:4 | 8 | Combined Tickets: two customs in one trip |
+| sy_eclipse | E:1 | 10 | Eclipse: laws, sky shelves, Moonlight |
+| sy_lamps | E:1 | 10 | Lamplighting: side households relight landmarks and stamps |
+| sy_log | E:1 | 10 | Night Log: every major under every law |
+| sy_stars2 | M:4 | 10 | Moonlight stars |
+| sy_exams | EX:1 | 10 | Exams: self-made houses for Moonlight |
+| sy_lawcards | E:3 | 11 | Law Cards (13) |
 | sy_moon | P:0 | 12 | New Moon: phases and farewells |
 | sy_finale | P:8 | 14 | The Last Push |
 Shelves, Habits, majors, minors, cats, Dares and calls show their own condition in their tables. At most two systems open with the same trigger, except at a new layer.
 Condition letters: `T` Topples in house 1, `X` minutes in house 1, `H` front houses and lots finished (by any household; no Dares, calls or replays), `D` Dares cleared, `L` litter number, `V` districts started, `B` districts finished, `C` Commissions finished, `W` Towers, `G` countries started, `K` stamps, `ST:a.3` stop 3 of the country in row a of section 11, `E` Eclipses started, `EX` exams possible (after the sixth lot of the first Eclipse), `M` Moonlight earned, `P` phases finished (0 = New Moon started), `Q` Quick Calls answered, `S` cat levels.
 
-## 21. Day by day (target plan, active profile)
-Planned order and content. Hours, number of events and decisions, longest gap and peak number per day: **TBM** (E-10 to E-12). The table must be regenerated from the first full playthrough of the bot.
-| Day | Stage | New systems | New content | Overnight plan |
-|---|---|---|---|---|
-| 1 | House 1, litters 1-5 | Shelves; Topple, Sweep, Habits; Houses, Keys; Packing; Dares; Stars, Replays; Souvenirs; New Litter, Old Address; Corner Houses; Windowsill; Quick Calls | 25 Habits, 12 majors, 7 minors, 10 Dares, 5 Instincts, 12 souvenirs, 30 Keys nodes, 9 cats | front house stocks and Topples alone; 3 houses queued |
-| 2 | litter 6, districts 1-3 | Town Meeting; Upstairs; Towers | 5 Habits, 1 minor, 1 Dare, 3 Instincts, 3 bylaws, 2 landmarks, 2 cats, 2 quirk choices | first Tower; 4 houses queued |
-| 3 | districts 4-6 | Landmark levels; Third household; Drafting Table | 1 Habit, 3 Instincts, 3 bylaws, 3 landmarks, 1 landmark level, 1 cat, 6 quirk choices | Tower for a landmark level; two side households share the jobs |
-| 4 | districts 7-10 | - | 1 Dare, 1 Instinct, 2 bylaws, 2 landmarks, 2 landmark levels, 3 quirk choices | Tower; first country chosen in advance |
-| 5 | countries 1-2 | Grand Tour; Worn luggage; Stamps | 2 customs, 2 Habits, 1 capital, 1 stamp, 2 postcard pages, 1 landmark, 2 landmark levels, 1 cat | Tower; packed stops queued |
-| 6 | countries 3-4 | - | 2 customs, 2 Habits, 2 capitals, 2 stamps, 2 postcard pages, 1 Dare, 2 landmark levels | Tower; postcards by side households |
-| 7 | countries 5-6 | Combined Tickets | 2 customs, 2 Habits, 2 capitals, 2 stamps, 2 postcard pages, 2 landmark levels | full queue under the custom; Tower |
-| 8 | countries 7-8, first Eclipse opens | Eclipse; Lamplighting; Night Log | 2 customs, 2 Habits, 3 capitals, 3 stamps, 2 postcard pages, 2 landmark levels, 1 law, 1 sky shelf, 1 cat | last capital; cat levels to 5 |
-| 9 | Eclipses 1-2 | Moonlight stars; Exams | 1 law, 1 Boon, 1 sky shelf, 4 stars, 5 lamps, about 8 Night Log cells | law houses queued; lamps by side households |
-| 10 | Eclipses 2-3 | Law Cards | 1 law, 1 Boon, 1 sky shelf, 1 Dare, 5 stars, 4 lamps, about 9 cells | exam queue for the hands-off bonus; lamps |
-| 11 | Eclipses 3-4 | - | 1 law, 1 Boon, 1 sky shelf, 4 stars, 4 lamps, about 6 cells, new law pairs | exam queue; Tower records |
-| 12 | Eclipse 4 | New Moon | 1 Boon, last stars and the Ladder, 3 lamps, about 6 cells | last exams; Tower |
-| 13 | phases 1-4 | - | 4 phases, 4 farewells, 12 ropes with the contract of the next phase | a phase house; ropes |
-| 14 | phases 5-8, finale | The Last Push | 4 phases, 4 farewells, 20 ropes, the finale | none: the finale is played by hand |
-**What each stretch is made of.** Days 1-3: new systems. Days 4-8: a new rule per country (Tide, Echo, Step by step are met nowhere else), one luggage choice and one local Habit each. Days 9-12: exams that must run without hands, law pairs, the order of the stars. Days 13-14: one tool given up per phase, ropes as training.
-**Thin parts to watch**: days 4, 6 and 11 have no new system. Day 12 is recombination only. If a stretch misses the limits of E-11, add lots, Moonlight or content there; never raise Pace (E-15).
+## 21. Day by day (active player)
+**Measured** (seven games, see the top of this file): Street 17.2 h, Town 111.6, Tour 97.7, Eclipses 56.5, New Moon 36.1, finale 1.3; the optimizer 14.3 / 100.1 / 83.5 / 44.1 / 31.4 / 1.1. 17 to 21 decisions an hour. Gaps, decisions and peaks: E-10 to E-12. **Worked out from these**, not measured: which day a run falls on (about 11 h a district, 12 h a country, 14 h an Eclipse, 4.5 h a phase).
+| Day | Stage | New systems | Overnight |
+|---|---|---|---|
+| 1 | House 1, streets 1-6, district 1 opens | Shelves; Topple, Sweep, Habits; Houses, Keys; Packing; Dares; Stars, Replays; Souvenirs; New Litter, Old Address; Corner Houses; Windowsill; Quick Calls; Town Meeting; Upstairs | front house stocks and Topples alone; 3 houses queued |
+| 2 | districts 1-3 | Towers; Landmark levels | first Tower; 4 houses queued |
+| 3 | districts 3-5 | Third household | Tower; two side households share the jobs |
+| 4 | districts 5-8 | Drafting Table | Tower |
+| 5 | districts 8-10 | - | Tower; first country chosen in advance |
+| 6 | district 10, countries 1-2 | Grand Tour; Worn luggage; Stamps | Tower; packed stops queued |
+| 7 | countries 2-4 | - | Tower; postcards by side households |
+| 8 | countries 4-6 | Combined Tickets | full queue under the custom; Tower |
+| 9 | countries 6-8 | - | full queue; Tower |
+| 10 | country 8, Eclipse 1 | Eclipse; Lamplighting; Night Log; Moonlight stars; Exams | law houses queued; lamps by side households |
+| 11 | Eclipses 1-3 | Law Cards | exam queue for the hands-off bonus; lamps |
+| 12 | Eclipses 3-4, phase 1 | New Moon | last exams; ropes |
+| 13 | phases 2-7 | - | a phase house; ropes with the contract of the next phase |
+| 14 | phases 7-8, finale | The Last Push | none: the finale is played by hand |
+**What each stretch is made of.** Street: new systems. Town: a bylaw and a landmark per district, unlocks in the middle of the runs. Tour: a new rule per country (Tide, Echo, Step by step are met nowhere else), one luggage choice and one local Habit each. Eclipses: exams that must run without hands, law pairs, the order of the stars. New Moon: one tool given up per phase, 4 ropes each as training (32 in all).
+**Thin parts to watch**: days 5, 7, 9 and 13 have no new system. If a stretch misses the limits of E-11, add lots, Moonlight or content there; never raise Pace (E-15).
 
 ## 22. Event list by trigger
-Everything that appears by itself, in the order of play. A test can compare it with the content tables. Hours and gaps: TBM.
+Everything that appears by itself, in the order of play (rows with `H` stand where the houses of streets, districts and countries add up to that number). Gaps between unlocks: E-11.
 | trigger | events |
 |---|---|
 | `X:0` | **Shelves and Stock** `sy_shelves`; Coffee Table `sh_1`; Side Table `sh_2`; Push `ba_push`; Stock `ba_stock`; Shove `ba_shove`; Posts `ba_post`; Pudding `cat_pudding`; a coffee table, one cat, the Moon in the window `sc_1` |
@@ -765,47 +767,54 @@ Everything that appears by itself, in the order of play. A test can compare it w
 | `H:28` | Judgement `hb_st5` |
 | `L:6` | Moonpie `cat_moonpie`; Dare: Vertigo `da_tall` |
 | `V:1` | **Town Meeting** `sy_town`; **Upstairs** `sy_upstairs`; Olive `cat_olive`; Full House `hb_mx1`; the town map, unlit `sc_9` |
-| `H:42` | Polished Floors `mi_slick` |
 | `V:2` | **Towers** `sy_towers`; On a Roll `hb_mx2` |
-| `H:48` | Weight Behind It `hb_sh2` |
-| `V:3` | Captain `cat_captain`; Dare: Eyes Shut `da_blind` |
-| `H:54` | Mirrors `mi_mirror` |
+| `V:3` | Captain `cat_captain` |
+| `H:57` | Dare: Eyes Shut `da_blind` |
 | `W:1` | **Landmark levels** `sy_levels` |
 | `V:4` | **Third household** `sy_house3`; Full Cast `hb_mx3` |
-| `B:4` | half a town, lamps, a clock tower `sc_10` |
-| `V:6` | **Drafting Table** `sy_table`; Mittens `cat_mittens`; Dare: Fidget `da_swap` |
-| `H:68` | Purr Engine `hb_kn5` |
-| `H:75` | Drowsy `mi_drowsy` |
-| `H:82` | Dream Pushing `hb_na2` |
-| `H:89` | Supervisor `hb_st3` |
-| `H:96` | Rival Tom `mi_tom` |
-| `H:103` | Air Kneading `hb_kn6` |
+| `H:68` | Polished Floors `mi_slick` |
+| `H:71` | Weight Behind It `hb_sh2` |
+| `B:4` | the first streets of a town, lamps, a clock tower `sc_10` |
+| `H:78` | Dare: Fidget `da_swap` |
+| `V:6` | **Drafting Table** `sy_table` |
+| `H:83` | Mirrors `mi_mirror` |
+| `H:90` | Mittens `cat_mittens` |
+| `H:94` | Purr Engine `hb_kn5` |
+| `H:98` | Drowsy `mi_drowsy` |
+| `H:105` | Dream Pushing `hb_na2` |
+| `H:109` | Supervisor `hb_st3` |
+| `H:114` | Rival Tom `mi_tom` |
+| `H:118` | Air Kneading `hb_kn6` |
+| `H:124` | Boo `cat_boo` |
 | `G:1` | **Grand Tour** `sy_world`; a night train, the town behind `sc_11` |
-| `K:1` | **Stamps** `sy_stampuse` |
-| `C:44` | **Worn luggage** `sy_luggage` |
 | `ST:1.3` | Personal Space `hb_mx4` |
+| `C:44` | **Worn luggage** `sy_luggage` |
+| `K:1` | **Stamps** `sy_stampuse` |
+| `H:136` | Dare: Travel Light `da_border` |
 | `ST:2.3` | Clearance `hb_mx5` |
-| `H:119` | Boo `cat_boo` |
 | `ST:3.3` | Morning Rush `hb_mx7` |
-| `H:125` | Dare: Travel Light `da_border` |
 | `K:3` | a coast from the air, a passport on the seat `sc_12` |
-| `K:4` | **Combined Tickets** `sy_ticket` |
 | `ST:4.3` | Old Dust `hb_mx6` |
-| `H:132` | One Eye Open `hb_na6` |
+| `H:162` | One Eye Open `hb_na6` |
+| `K:4` | **Combined Tickets** `sy_ticket` |
 | `ST:5.3` | Tall Pile `hb_mx8` |
-| `H:139` | Mystery Box `qc_lucky` |
+| `H:171` | Mystery Box `qc_lucky` |
 | `ST:6.3` | Side Door `hb_mx9` |
-| `H:146` | Up Already `qc_dawn` |
+| `H:179` | Up Already `qc_dawn` |
 | `ST:7.3` | Restless Paws `hb_mx10` |
-| `H:153` | Copy the Neighbour `qc_mirror` |
+| `H:188` | Copy the Neighbour `qc_mirror` |
 | `ST:8.3` | Lean On Me `hb_mx11` |
-| `H:160` | Cuddle Puddle `hb_na4` |
-| `E:1` | **Eclipse** `sy_eclipse`; **Lamplighting** `sy_lamps`; **Night Log** `sy_log`; Low Cloud `sh_9`; Ditto `cat_ditto`; darkness; the Moon behind the Earth; one window lit `sc_13` |
+| `H:198` | Cuddle Puddle `hb_na4` |
+| `E:1` | **Eclipse** `sy_eclipse`; **Lamplighting** `sy_lamps`; **Night Log** `sy_log`; Low Cloud `sh_9`; one window lit `sc_13` |
 | `M:4` | **Moonlight stars** `sy_stars2` |
 | `EX:1` | **Exams** `sy_exams` |
-| `E:2` | Weather Balloon `sh_10`; Dare: Night School `da_law` |
-| `E:3` | **Law Cards** `sy_lawcards`; Old Satellite `sh_11`; Dare: Sunday `da_sunday`; a satellite, a very small town far below `sc_14` |
-| `E:4` | The Moon's Shelf `sh_12`; Dare: Measure Twice `da_count` |
+| `E:2` | Weather Balloon `sh_10` |
+| `M:38` | Dare: Night School `da_law` |
+| `E:3` | **Law Cards** `sy_lawcards`; Old Satellite `sh_11`; a satellite, a very small town far below `sc_14` |
+| `M:80` | Ditto `cat_ditto`; darkness; the Moon behind the Earth |
+| `M:83` | Dare: Sunday `da_sunday` |
+| `E:4` | The Moon's Shelf `sh_12` |
+| `M:117` | Dare: Measure Twice `da_count` |
 | `P:0` | **New Moon** `sy_moon` |
 | `P:1` | the Moon, close, with a rim like a saucer `sc_15` |
 | `P:8` | **The Last Push** `sy_finale`; the coffee table again; the Moon on it `sc_16` |
@@ -854,7 +863,7 @@ The scene is always one zoom step back from the running house. Finished houses s
 | sc_7 | L:2 | the street at dusk, kittens on the fence |
 | sc_8 | L:4 | rooftops, washing lines, chimney smoke |
 | sc_9 | V:1 | the town map, unlit |
-| sc_10 | B:4 | half a town, lamps, a clock tower |
+| sc_10 | B:4 | the first streets of a town, lamps, a clock tower |
 | sc_11 | G:1 | a night train, the town behind |
 | sc_12 | K:3 | a coast from the air, a passport on the seat |
 | sc_13 | E:1 | darkness; the Moon behind the Earth; one window lit |
@@ -864,7 +873,7 @@ The scene is always one zoom step back from the running house. Finished houses s
 Rubble stays drawn on its shelf until the Topple. A height gauge maps log10 of the best peak to real heights (saucer 0.4 m ... Moon 384,000 km).
 
 ## 24. Achievements
-72 achievements, each +1% push (additive), shown in the Reputation bar (8.6). None can be missed for good. Hidden ones show "?" until 50% done.
+72 achievements, each +10% push (additive), shown in the Reputation bar (8.6). None can be missed for good. Hidden ones show "?" until 50% done.
 | id | name | condition | id | name | condition |
 |---|---|---|---|---|---|
 | ac_1 | First, a saucer | push 1 item | ac_2 | Gravity works | first Topple |
@@ -872,7 +881,7 @@ Rubble stays drawn on its shelf until the Topple. A height gauge maps log10 of t
 | ac_5 | House trained, quickly | finish house 1 in under 40 min (a Rematch counts) | ac_6 | Clean sweep | 25 Sweeps |
 | ac_7 | Spring cleaning | 250 Sweeps | ac_8 | Minimalist | 2,500 Sweeps |
 | ac_9 | Nothing on the shelf | sweep every sweepable shelf in one loop | ac_10 | Patient paws | a loop without a Sweep in a house of 7+ shelves |
-| ac_11 | Eleven at once | own 100 items on one shelf | ac_12 | Clutter | own 300 items at once |
+| ac_11 | A hundred at once | own 100 items on one shelf | ac_12 | Clutter | own 300 items at once |
 | ac_13 | Warehouse | own 600 items at once | ac_14 | Biscuits | a Knead at step 20 |
 | ac_15 | Bakery hours | three Kneads at the cap together | ac_16 | Stare down | a Shove cat between two Stares |
 | ac_17 | Everybody asleep | all posts on Nap for 1 min | ac_18 | Eye contact | all posts on Stare for 1 min |
@@ -905,10 +914,10 @@ Rubble stays drawn on its shelf until the Topple. A height gauge maps log10 of t
 | ac_71 | Overnight success | a Tower finished while you were away | ac_72 | Did nothing, as planned | 6 Rematches in a row finished by Autopilot |
 
 ## 25. Album
-88 items, +0.4% push each (additive), one line of text each, one source each. The four postcards of a country are one page; a full page gives a Worn luggage choice (8.3).
+104 items, +0.4% push each (additive), one line of text each, one source each. The four postcards of a country are one page; a full page gives a Worn luggage choice (8.3).
 **Favours** (Town commissions, in order): 1. Mrs Pell wants her chimney looked at. It was looked at. 2. The baker had too many plates. 3. A piano, second floor, unloved. 4. The postman dropped nothing today. Help him. 5. Number 12 collects bells. Collected. 6. A chess game nobody was winning. 7. The twins built a tower of blocks. Rivals. 8. The florist asked for less vase. 9. A model ship reached the floor. 10. The tailor lost a button. Found forty. 11. The clockmaker would like it to be later. 12. Somebody alphabetised the spices. 13. A trophy for second place. 14. The librarian looked away on purpose. 15. A very expensive egg. 16. The mayor has a snow globe. Had. 17. Jam, eleven jars, one shelf. 18. The dentist keeps teeth. Kept. 19. A ladder that needed company. 20. The optician sees it coming. 21. Wedding china, twice. 22. The night guard was asleep. Respect. 23. A cactus. Lesson learned. 24. Forty-one spoons, one evening. 25. The aquarium was already empty. Officially. 26. A typewriter, letter by letter. 27. The butcher left a stool out. An invitation. 28. A birthday cake, two floors. 29. The architect wants to see it from below. 30. One perfect pyramid of oranges. 31. The school bell, for silence. 32. The town map itself. Folded, then flat. 33. The new district has new shelves. Rude not to. 34. A choir of glasses. One low note. 35. The plumber keeps spare taps. Kept. 36. Somebody ironed everything. We sat on it. 37. A globe. Practice. 38. The cinema had one tall screen. 39. The tram driver waved us through the shop. 40. Last house in town. They left the door open.
 **Postcards** (country commissions, 4 per country): 1. Snow is a tablecloth. Pulled it. 2. Icicles: nature's shelf edge. 3. The sled went first. 4. The ferry has railings. For now. 5. Gulls are loud Rival Toms. 6. Pushed a buoy. It came back. Unsettling. 7. They weighed us at the gate. Insulting. 8. One bag each. We are the bag. 9. Duty free means free to push. 10. Said meow. It agreed. 11. The valley returned my vase in pieces. 12. Quiet here if you stop. We did not. 13. Round and round and off. 14. The horse did not blink. Hired. 15. Dizzy is just Zoomies sideways. 16. Nothing here is tall. We persevere. 17. You can see the edge from here. Lovely. 18. Six shelves. Enough for anyone. 19. Walked. Sat. Walked. Pushed a milestone. 20. The road provides. The road had crockery. 21. Blisters: none. Beans: many. 22. This cup is 900 years old. Was. 23. Two museums in one house. Two exits. 24. The guide said please. We said no. 25. Snowman: standing item. Swept. 26. The ferry cat outranks everyone. 27. They stamped my paw. I stamped the desk. 28. Shouted at the cliff. It started it. 29. Rode backwards. Saw where I had been. Fine. 30. The horizon is one long shelf. 31. Kilometre 40. Still no edge. 32. A fountain older than furniture.
-**Letters** (ropes, in order): 1. Rope one. The Moon has not noticed. 2. It noticed. 3. It is heavier on Thursdays. 4. The rope smells of tuna. Morale is high. 5. From here the town is a saucer. 6. Someone waved. We pushed the wave. 7. The Moon hums. Dumpling hums back. 8. Half the rope is Noodle. 9. We have found the edge. It is round. 10. The Professor says it is mostly cheese. Peer review pending. 11. Tank leaned. It moved. 12. Put it back? No. 13. The tide came in to watch. 14. The human is holding a ladder. Nobody asked. 15. One more rope. Then no more ropes. 16. Boo pulled too. Officially, nobody did. 17. The knot is a cat. 18. Duchess supervises the rope. 19. Three ropes hum the same note. 20. We are on the news. Asleep, but on. 21. The Moon left a ring on the sky. Coaster next time. 22. It smells of old fireworks up here. 23. Mittens tied a bow. It holds. 24. A comet went past. We let it. Busy. 25. Clouds are not load-bearing. Noted. 26. The far side is where the lost socks are. 27. We counted the ropes. Then we slept on the count. 28. An owl asked for a permit. We showed it the Moon. 29. Down there, every light is on for us. Or for breakfast. 30. It leaned back. Rude. 31. The rope is shorter. The Moon is not smaller. 32. Paws only from here.
+**Letters** (ropes, in order): 1. Rope one. The Moon has not noticed. 2. It noticed. 3. It is heavier on Thursdays. 4. The rope smells of tuna. Morale is high. 5. From here the town is a saucer. 6. Someone waved. We pushed the wave. 7. The Moon hums. Dumpling hums back. 8. Half the rope is Noodle. 9. We have found the edge. It is round. 10. The Professor says it is mostly cheese. Peer review pending. 11. Tank leaned. It moved. 12. Put it back? No. 13. The tide came in to watch. 14. The human is holding a ladder. Nobody asked. 15. Boo pulled too. Officially, nobody did. 16. The knot is a cat. 17. Duchess supervises the rope. 18. Three ropes hum the same note. 19. We are on the news. Asleep, but on. 20. The Moon left a ring on the sky. Coaster next time. 21. It smells of old fireworks up here. 22. Mittens tied a bow. It holds. 23. A comet went past. We let it. Busy. 24. Clouds are not load-bearing. Noted. 25. The far side is where the lost socks are. 26. We counted the ropes. Then we slept on the count. 27. An owl asked for a permit. We showed it the Moon. 28. Down there, every light is on for us. Or for breakfast. 29. It leaned back. Rude. 30. One more rope. Then no more ropes. 31. The rope is shorter. The Moon is not smaller. 32. Paws only from here.
 
 ## 26. Tone and text rules
 Dry, short, on the cat's side. A line is at most 12 words. No sad cats, no puns on "purr" as a multiplier name, no exclamation marks except from humans. All strings live in one file keyed by the ids above.
@@ -921,7 +930,7 @@ Every choice has a default a bot can take: first legal card, saved plan, ranked 
 
 ## 29. Resolved
 Contradictions found while applying the review, each closed with the simplest rule. The rules stand in the sections named.
-1. **Moonlight and star prices**: four Eclipses pay at least 96, the stars cost 95. A player who bought Moon dust first could not afford the Ladder. Dust is sold last, and the fourth Eclipse stays open until the Ladder is bought (13).
+1. **Moonlight and star prices**: four Eclipses pay at least 136, the stars cost 95. A player who bought Moon dust first could not afford the Ladder. Dust is sold last, and the fourth Eclipse stays open until the Ladder is bought (13).
 2. **Restless Paws** 0.015 or 0.012: 0.012, because the cap of 1.35 must hold at 3 posts too (6, E-14.11).
 3. **"Packing"** meant the boxes and the tour bags. Packing = boxes (3.8); the tour has Luggage (11).
 4. **Floors of a replay**: ground floor only, so a Rematch stays short (8.5).

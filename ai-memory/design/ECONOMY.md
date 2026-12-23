@@ -34,7 +34,7 @@ at a Topple: R_i -> R_i^x,  x = min(0.7, sum of carry exponents);  boxed shelves
 ```
 Carry exponents: Keepsake 0.5; Packing 0.5, or 0.65 with Old Dust (maximum, not added). The Echo Valley stamp is no carry effect: it leaves rubble one shelf up at x0.2 exponent. Always Landing is a law of its own (keeps all rubble) and not under the 0.7.
 Zoomies per second = `min(1/20, (1 + SUM naps 1.5*q*stareFactor*10/(10+items)) / (150*chargeMul)) / Pace`.
-Per new item (above the shelf's highest count of this loop): Busy Paws 0.02, Restless Paws 0.012, Restocking 0.006, Spare Hose 0.006; they add.
+Per new item (above the shelf's highest count of this loop): Busy Paws 0.02, Restless Paws 0.012, Restocking 0.01, Spare Hose 0.006; they add.
 Bank = max(price of one Sweep, set value + sum of changes). At most 200 automated actions per household and moment, then a rest of at most 1 s x Pace (GDD 3.4).
 Closed Doors / Wet Paint remove the whole factor `v^n * R` of the shelf, not the cat's effect. The Tide removes both.
 

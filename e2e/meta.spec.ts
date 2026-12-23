@@ -523,20 +523,21 @@ async function later(page: Page, sec: number): Promise<Page> {
   return next;
 }
 
-test('after house 1 two houses are queued; after 8 hours away the cats have worked on both', async ({ page }) => {
-  await start(page, firstKeys((g) => {
-    g.dispatch({ type: 'build', hh: 0, order: { kind: 'lot', offer: metaViews(g).offers()[0]!.offer } });
-    g.dispatch({ type: 'presence', away: true }); // house 2 has been played for two hours, by the hand that plays an absence
-    g.advance(7200);
-    g.dispatch({ type: 'presence', away: false });
-  }));
+test('after house 1 two houses are queued; the cats work on both while nobody is there, and when both are over the page says so', async ({ page }) => {
+  await start(page, firstKeys((g) => stand(g, 0, 1))); // house 2 is in its second loop
   await tab(page, 'Street');
   await expect(page.getByTestId('next-queue').first()).toContainText('Queue houses, and the cats go on while you are away.');
   await queueTwo(page);
   const read = (p: Page) => p.evaluate(() => { dispatchEvent(new Event('pagehide')); return localStorage.getItem('cat_idle_game:save')!; }).then((raw) => decode(raw).state);
   const before = await read(page);
   expect([before.counters.H, before.households[0]!.queue.length, before.autos]).toEqual([1, 2, []]); // no helper yet
-  const back = await later(page, 8 * 3600); // 4 hours of play
+  // how long a house takes is a matter of balance: the engine says when the second one of the queue is being filled
+  const ahead = Game.load(structuredClone(before));
+  const credit = metaViews(ahead).offlineCredit();
+  ahead.dispatch({ type: 'presence', away: true });
+  while (!(ahead.s.counters.H === 3 && (ahead.houses[0]?.s.loop ?? 0) > 0) && ahead.s.t - before.t < 100_000) ahead.advance(5);
+  need(ahead.s.counters.H === 3 && ahead.houses[0], 'the second house of the queue is never filled');
+  const back = await later(page, (ahead.s.t - before.t) / credit);
   await expect(back.getByTestId('welcome')).toBeVisible();
   const after = await read(back);
   const houses = after.households[0]!;
@@ -545,6 +546,19 @@ test('after house 1 two houses are queued; after 8 hours away the cats have work
   expect(houses.house!.at).toBeGreaterThan(0); // the second one stands and is being filled
   await fine(back);
   await back.context().close();
+
+  // away for much longer: all three are over, and nobody has to guess what is next
+  const late = await later(page, 24 * 3600);
+  const sheet = late.getByTestId('welcome');
+  await expect(sheet.locator('.rows, dl, ul').filter({ hasText: 'Houses finished' }).first()).toContainText(/Houses finished\s*3/);
+  const end = await read(late);
+  expect([end.counters.H, end.households[0]!.queue.length, end.households[0]!.house]).toEqual([4, 0, null]);
+  await sheet.getByRole('button', { name: 'Choose a house' }).click();
+  await expect(late.getByTestId('next-house').getByTestId('offer')).not.toHaveCount(0);
+  await tab(late, 'Street');
+  await expect(late.getByTestId('street')).toContainText('needs a house');
+  await fine(late);
+  await late.context().close();
 });
 
 const LOST = 'qc_short'; // Before Lunch: the only call with a time limit

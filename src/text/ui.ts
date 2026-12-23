@@ -1,5 +1,8 @@
 // Interface words. Owner: UI shell package. Screens of the outer layers have their own file, ui-meta.ts.
 // Tone: GDD 26. Dry, short, on the cat's side.
+import { SHELVES } from '../content/index.ts';
+import { inWords, upper } from './content.ts';
+
 export const UI_TEXT: Record<string, string> = {
   title: 'Push the Moon',
   smithereens: 'Smithereens',
@@ -250,7 +253,7 @@ export const UI_TEXT: Record<string, string> = {
 
   // hints of the first minutes: one line, once
   'hint.push': 'Push the saucer. It is close to the edge anyway.',
-  'hint.stock': 'Five pieces buy the next saucer.',
+  'hint.stock': `${upper(inWords(SHELVES[0]!.p))} pieces buy the next saucer.`,
   'hint.seat': 'Pudding could sit up here. Tap the shelf.',
   'hint.product': 'Shelves multiply each other.',
   'hint.goal': 'Fill the top shelf and it all Topples.',
@@ -422,7 +425,7 @@ export const UI_TEXT: Record<string, string> = {
   perSweep: 'Sweeps this loop',
   quartet: 'All four postures',
   oneMind: 'One mind',
-  dawn: 'First minute',
+  dawn: 'Start of the loop',
   lastLoop: 'Last loop',
   lean: 'The Lean',
   stopped: 'Not pushing right now',

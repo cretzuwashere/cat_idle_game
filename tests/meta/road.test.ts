@@ -109,6 +109,10 @@ describe('the whole road', () => {
     const { s } = p.g;
     const wrong: string[] = [];
     let checked = 0;
+    // every counter goes up by one, only Moonlight comes several at a time: there it is the first sum that is enough
+    let sum = 0;
+    const moonlight = p.events.flatMap((e) => (e.type === 'gain' && e.what === 'moonlight' ? [sum += e.n] : []));
+    const first = (counter: Counter, need: number) => (counter === 'M' ? moonlight.find((m) => m >= need) : need);
     for (const [name, table] of Object.entries(content)) {
       if (!/^[A-Z]+$/.test(name) || typeof table !== 'object') continue;
       for (const [key, def] of Object.entries(table as Record<string, { from?: string }>)) {
@@ -120,7 +124,7 @@ describe('the whole road', () => {
         const reached = (s.counters[counter] ?? -1) >= Number(need);
         if (id in s.seen !== reached) wrong.push(`${id} ${from}: ${id in s.seen ? 'too early' : 'missing'}`);
         // what a new game shows at once has no event
-        if (now !== undefined && now !== Number(need)) wrong.push(`${id} ${from}: appeared at ${counter}:${now}`);
+        if (now !== undefined && now !== first(counter, Number(need))) wrong.push(`${id} ${from}: appeared at ${counter}:${now}`);
         checked++;
       }
     }

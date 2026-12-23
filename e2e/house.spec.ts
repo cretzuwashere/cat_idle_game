@@ -29,7 +29,7 @@ test('the first minutes: one table, then things appear when they mean something'
   await expect(page.getByTestId('goal')).toHaveCount(0);
   for (let i = 0; i < 6; i++) await button(page, 'Push').click();
   await page.clock.runFor(500);
-  await expect(page.getByTestId('hint')).toContainText('Five pieces');
+  await expect(page.getByTestId('hint')).toContainText('Four pieces buy the next saucer');
   const stock = page.getByTestId('shelf-0').getByRole('button', { name: /^Stock/ });
   await stock.click();
   await expect(page.getByTestId('shelf-0').getByTestId('items')).toHaveText('1');

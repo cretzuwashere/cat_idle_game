@@ -1,8 +1,8 @@
 // node sim/card-times.ts
 // The time on a card when no seats are saved (meta/estimates.ts, plan = null) against a player who takes the best of 12 plans in every loop,
 // for every card of every milestone: a table for reports/W4.md. tests/meta/spec-estimates.test.ts ("about the best of a dozen") asks four of
-// them. The estimate tries 8 plans in the first loop, later the seats of the loop before and 4 more, and a try buys every 20 s. The columns
-// "12 plans" and "every second" say which of the two savings costs the time.
+// them. The estimate tries 12 plans in the first loop, later the seats of the loop before and 8 more, and a try buys every second like the house.
+// The other two lines are for comparison: 12 plans in every loop, and what it did until 2026-12-23 (8 and 4 plans, a purchase every 20 s).
 import { listCheckpoints, openCheckpoint } from '../src/admin/checkpoints.ts';
 import { candidatePlans, estimateLoop, Game, House, rankPlans, specOf, type GameState, type HouseSpec, type Offer, type Plan, type TraitId } from '../src/engine/index.ts';
 import { shiftOf } from '../src/engine/meta/cats.ts';
@@ -44,15 +44,15 @@ const searching = (first: number, later: number, every: number) => (h: House, la
 };
 
 interface Job { state: string; card: number }
-interface Row { majors: string[]; shown: number; now: Played; best: Played; more: number; finer: number }
+interface Row { majors: string[]; shown: number; now: Played; best: Played; more: number; former: number }
 const run = parallel('card-times', import.meta.url, ({ state, card }: Job): Row => {
   const g = Game.load(sanitize(JSON.parse(state) as GameState).state);
   const offer: Offer = { ...g.s.run.slots.findLast((x) => x.offers.length)!.offers[card]!, estimate: 0 };
   const spec = specOf(g, 0, { kind: 'lot', offer })!;
   const of12 = (h: House): Plan => rankPlans(h, h.s.at, 12, WHOLE_HOUSE)[0]!.plan;
   return {
-    majors: offer.majors, shown: new Estimate(spec, null).finish(), now: whole(spec, searching(8, 4, 20)), best: whole(spec, of12),
-    more: whole(spec, searching(12, 12, 20)).sec, finer: whole(spec, searching(8, 4, 1)).sec,
+    majors: offer.majors, shown: new Estimate(spec, null).finish(), now: whole(spec, searching(12, 8, 1)), best: whole(spec, of12),
+    more: whole(spec, searching(12, 12, 1)).sec, former: whole(spec, searching(8, 4, 20)).sec,
   };
 });
 
@@ -76,11 +76,11 @@ if (isMain(import.meta.url)) {
   console.log('| Time without saved seats / time with the best of 12 plans | lowest | 10% | median | 90% | highest | outside 0.85-1.25 |\n|---|---|---|---|---|---|---|');
   line('as the card shows it', rows.map((r) => r.ratio));
   line('if the estimate tried 12 plans in every loop', rows.map((r) => r.more / r.best.sec));
-  line('if a try bought every second', rows.map((r) => r.finer / r.best.sec));
-  console.log('\n| Milestone, card | Traits | Shown, min | Best of 12, min | Ratio | 12 plans | every second | Best of the 12, loop by loop | Taken by the estimate |\n|---|---|---|---|---|---|---|---|---|');
+  line('as it was: 8 and 4 plans, a purchase every 20 s', rows.map((r) => r.former / r.best.sec));
+  console.log('\n| Milestone, card | Traits | Shown, min | Best of 12, min | Ratio | 12 plans | as it was | Best of the 12, loop by loop | Taken by the estimate |\n|---|---|---|---|---|---|---|---|---|');
   for (const r of rows) {
     const bold = r.ratio <= 0.85 || r.ratio >= 1.25 ? '**' : '';
-    console.log(`| ${r.at} ${r.card + 1} | ${r.majors.map((id) => name(id as TraitId)).join(', ') || '-'} | ${min(r.shown)} | ${min(r.best.sec)} | ${bold}${r.ratio.toFixed(2)}${bold} | ${(r.more / r.best.sec).toFixed(2)} | ${(r.finer / r.best.sec).toFixed(2)} | ${r.best.numbers.join(' ')} | ${r.now.numbers.map((n) => n || '-').join(' ')} |`);
+    console.log(`| ${r.at} ${r.card + 1} | ${r.majors.map((id) => name(id as TraitId)).join(', ') || '-'} | ${min(r.shown)} | ${min(r.best.sec)} | ${bold}${r.ratio.toFixed(2)}${bold} | ${(r.more / r.best.sec).toFixed(2)} | ${(r.former / r.best.sec).toFixed(2)} | ${r.best.numbers.join(' ')} | ${r.now.numbers.map((n) => n || '-').join(' ')} |`);
   }
   console.log('\n| The loop that loses most | Loop | Estimate, min | Best of 12, min | Seats of the estimate | Best seats |\n|---|---|---|---|---|---|');
   for (const r of rows.filter((x) => x.ratio <= 0.85 || x.ratio >= 1.25)) {

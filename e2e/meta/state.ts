@@ -135,23 +135,29 @@ export function oldAddress(g: Game): void {
   need(g.houses[0] && order?.kind === 'again' && order.mode === 'oldAddress', `the Old Address should stand, but there is ${order?.kind ?? 'nothing'}`);
 }
 
+/** What lies open is answered with the first card. */
+const answer = (g: Game, hh: HouseholdId): void => { while (g.houses[hh]?.s.drafts.length) if (!g.dispatch({ type: 'habit', hh, card: 0 }).ok) g.dispatch({ type: 'skipDraft', hh }); };
+
 /**
- * A front house in its second loop or later, not the last, where the van has come and only money is missing, for another minute at
- * least. In some houses the van is always the last to come: then the next house is tried.
+ * A front house in its second loop or later, not the last, played by the helpers of this game: money is missing for the Topple, and no
+ * van is on its way, now and for another minute. That the van has come for good and money is missing even then is luck: with good seats
+ * the van is the last to come. But before the first box is ordered nobody waits for it, whatever house was dealt.
  */
 export function onlyMoney(g: Game): void {
-  for (let tries = 0; tries < 8; tries++) {
-    g.hurry = true; // the times on the cards of the lots that are passed over
-    stand(g, 0, 1);
-    g.hurry = false;
-    const house = g.houses[0]!;
-    const waits = (): boolean => !house.vanLeft() && house.whyTopple() !== null && estimateLoop(house, null, g.houseNow(0), LOOKAHEAD, 100).sec > 60; // counting further would only cost time
-    g.dispatch({ type: 'presence', away: true });
-    for (let sec = 0; sec < 40_000 && !house.s.done && !waits(); sec += 30) g.advance(30);
-    g.dispatch({ type: 'presence', away: false });
-    if (!house.s.done && waits() && house.s.loop < house.spec.loops.length - 1) return;
-  }
-  need(false, `in no house of ${where(g)} only money is missing`);
+  stand(g, 0, 1);
+  g.dispatch({ type: 'policy', hh: 0, policy: null });
+  const house = g.houses[0]!;
+  const quiet = (x: Game): boolean => x.houses[0]!.whyTopple() === 'needMore' && x.view(0)!.vanLeft <= 0;
+  const holds = (): boolean => {
+    if (!quiet(g) || !(estimateLoop(house, null, g.houseNow(0), LOOKAHEAD, 40_000).sec > 60)) return false;
+    const ahead = Game.load(structuredClone(g.s));
+    for (let i = 0; i < 60 && quiet(ahead); i++) ahead.advance(1);
+    return quiet(ahead) && ahead.houses[0]!.s.loop === house.s.loop;
+  };
+  const last = house.spec.loops.length - 1;
+  answer(g, 0);
+  for (let i = 0; i < 2000 && !house.s.done && house.s.loop < last && !holds(); i++) { g.advance(10); answer(g, 0); }
+  need(!house.s.done && house.s.loop < last && holds(), `in the front house of ${where(g)} the van is always on its way`);
 }
 
 /** New Moon between two phases, with an agreement that is signed or still to be made. The ropes are done. */
