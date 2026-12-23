@@ -9,7 +9,7 @@ import { calm } from '../settings.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { CatPic, ShelfPic } from './art.tsx';
 import { Hint } from './Hints.tsx';
-import { amount, clockLabel, openShelf, selected, shoveFull, stockOffers, sweepOffers, sweepReturns, unlocked } from './model.ts';
+import { amount, clockLabel, openShelf, selected, shoveFull, stockOffers, sweepOffers, unlocked, zoomWait } from './model.ts';
 
 export const shelfName = (goods: number): string => name(`sh_${goods + 1}`);
 
@@ -151,22 +151,20 @@ function SweepButton({ goods, pos }: { goods: number; pos: number }) {
   const gain = useComputed(() => { const o = offer.value; return o && o.gain > 1 ? fmtMul(o.gain) : '–'; });
   const [ref, missing] = useRefusal('sweep', goods);
   const clock = useComputed(() => clockText(clockLabel('sweep', goods)));
-  /** two short lines: when the income is back, not only what goes */
+  /** two short lines: how long the Zoomies still charge, then what it does to the income at once. The way back is on the shelf card. */
   const lines = useComputed(() => {
     const o = offer.value;
     if (!o || !(o.items > 0 && o.gain > 1)) return '|';
     if (missing.value && o.why === 'zoom') return `${fmt(Math.ceil((o.cost - house.value!.zoom) * 10) / 10)}|${t('sweep.missing')}`;
+    if (o.why === 'zoom') { const wait = zoomWait(house.value!, o.cost); return Number.isFinite(wait) ? `${t('readyIn')}|${fmtTime(Math.max(1, Math.ceil(wait)))}` : `${t('zoomies')}|${t('zoomStopped')}`; }
     if (clock.value) return `${t('clock')}|${clock.value}`;
-    if (o.income >= 1) return `${t('incomeShort')}|${fmtGain(o.income)}`;
-    const r = sweepReturns.value[goods];
-    if (r && r.back !== null) return `${t('backIn')}|${fmtTime(Math.max(1, r.back))}`;
-    return `${t('forNow')}|${fmtGain(o.income)}`;
+    return `${t('incomeShort')}|${fmtGain(o.income)}`;
   });
   const useless = useComputed(() => !offer.value || offer.value.gain <= 1);
   const label = useComputed(() => {
     const o = offer.value;
     if (!o || o.gain <= 1) return t('sweepNothing', { shelf: shelfName(goods) });
-    return t('sweepLabel', { shelf: shelfName(goods), before: fmtMul(o.rubbleBefore), after: fmtMul(o.rubbleAfter), income: fmtGain(o.income) }) + (sweepReturns.value[goods]?.back ? `, ${t('backIn')} ${fmtTime(sweepReturns.value[goods]!.back!)}` : '');
+    return t('sweepLabel', { shelf: shelfName(goods), before: fmtMul(o.rubbleBefore), after: fmtMul(o.rubbleAfter), income: fmtGain(o.income) });
   });
   return (
     <div class="sweep-box">

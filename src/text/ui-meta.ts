@@ -153,6 +153,9 @@ export const UI_META_TEXT: Record<string, string> = {
 
   // the offers
   offers: 'Choose the next house',
+  'offers.forQueue': 'Choose a house for the queue',
+  'offers.later': 'The next houses are chosen',
+  'offers.full': '{hh} is busy and its queue is full. You choose again when the next house of the queue begins.',
   'offers.note': 'Only one of these doors opens. The slowest house pays a Key more.',
   'offers.corner': 'The Corner House',
   'offers.capital': 'The Capital',

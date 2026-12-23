@@ -155,3 +155,19 @@ test('fits 360 px, scrolls nothing sideways and leaves the game in reach', async
   await page.locator('#admin').getByRole('button', { name: 'Hide' }).click();
   expect((await page.locator('#admin').boundingBox())!.height).toBeLessThanOrEqual(44);
 });
+
+test('the settings have a way in, and a page older than the published version renews itself and asks', async ({ page }) => {
+  await openWith(page, played(3));
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByTestId('admin-open').click();
+  await expect(page.getByTestId('admin-login')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.head-moon')).toBeVisible();
+  let lost = 0;
+  await page.route(/\/assets\/(login|admin)-/, (r) => { lost++; return r.fulfill({ status: 404, contentType: 'text/html', body: 'gone' }); });
+  page.once('framenavigated', () => { void page.unrouteAll(); }); // the new page has its files
+  await page.keyboard.press('Control+Alt+KeyM');
+  await unlock(page);
+  expect(lost).toBeGreaterThan(0);
+  problems = problems.filter((x) => !/Failed to load resource|dynamically imported module|Unable to preload CSS|No style:/.test(x));
+});

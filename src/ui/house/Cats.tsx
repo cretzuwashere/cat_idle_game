@@ -1,6 +1,6 @@
 // Who sits where, and how. Two ways in: per shelf (who sits here?) and per cat (where does she go?).
 import { useComputed } from '@preact/signals';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { CatId, HouseView, PostureId } from '../../engine/index.ts';
 import { fmt, fmtGain, fmtMul } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
@@ -146,16 +146,21 @@ function CatRow({ cat }: { cat: CatId }) {
   const free = () => { const v = house.peek()!; for (let i = v.shelves.length - 1; i > 0; i--) if (!v.cats.some((c) => c.pos === i)) return i; return 0; };
   const sits = at.value >= 0;
   const beat = useComputed(slow);
+  /** the posture that has the mark. It moves only for a gain worth a tap, or two that are alike would take turns with every tick */
+  const marked = useRef('');
   /** one short line per posture, on her shelf or on the one she would get; a leading * marks the best income */
   const gains = useComputed(() => {
     beat.value;
     const v = house.value;
     if (!v) return '';
     const pos = at.value >= 0 ? at.value : free();
-    const all = list<PostureId>(postures.value).map((p) => tryOption(v, cat, pos, p));
+    const ids = list<PostureId>(postures.value);
+    const all = ids.map((p) => tryOption(v, cat, pos, p));
     const best = Math.max(...all.map((x) => x.income));
+    const kept = [posture.value, marked.current].find((p) => (all[ids.indexOf(p as PostureId)]?.income ?? 0) * 1.1 >= best);
+    marked.current = kept || (ids[all.findIndex((x) => x.income === best)] ?? '');
     const worst = Math.min(...all.map((x) => x.income));
-    return all.map((x) => `${x.income === best && best > worst * 1.005 ? '*' : ''}${x.text}`).join('|');
+    return all.map((x, i) => `${ids[i] === marked.current && best > worst * 1.005 ? '*' : ''}${x.text}`).join('|');
   });
   const lines = gains.value.split('|');
   return (

@@ -103,15 +103,24 @@ export function Offers() {
     const slot = offers.length ? run.slots[offers[0]!.offer.lot] : null;
     return { list: offers, rerolls: slot ? slot.rerolls : 0 };
   });
-  const queue = useView(() => { const o = views().offers(true)[0]; return !!o && wayFor({ kind: 'lot', offer: o.offer }).how === 'queue'; });
+  const way = useView(() => { const o = views().offers(true)[0]; const w = o && wayFor({ kind: 'lot', offer: o.offer }, wanted.value); return { queue: w?.how === 'queue', full: w?.why === 'limit', who: hhName(w?.hh ?? 0) }; });
   if (!list.length) return null;
   const corner = list[0]!.offer.kind !== 'lot';
+  // nothing can be chosen now, so there is nothing to compare
+  if (way.full) {
+    return (
+      <Section id="offers" testid="offers" title={t('offers.later')}>
+        <Hands order={{ kind: 'lot', offer: list[0]!.offer }} />
+        <p class="note" data-testid="offers-full">{t('offers.full', { hh: way.who })}</p>
+      </Section>
+    );
+  }
   return (
-    <Section id="offers" testid="offers" title={t(corner ? `offers.${list[0]!.offer.kind}` : 'offers')} note={t(corner ? 'offers.cornerNote' : 'offers.note')}
+    <Section id="offers" testid="offers" title={t(corner ? `offers.${list[0]!.offer.kind}` : way.queue ? 'offers.forQueue' : 'offers')} note={t(corner ? 'offers.cornerNote' : 'offers.note')}
       end={<More lot={list[0]!} rerolls={rerolls} />}>
       <Hands order={{ kind: 'lot', offer: list[0]!.offer }} />
       <div class="offer-list">{list.map((x) => <OfferCard key={x.offer.seed} x={x} />)}</div>
-      <p class="note" data-testid="offers-away">{t('offers.away')}{queue && ` ${t('offers.queue')}`}</p>
+      <p class="note" data-testid="offers-away">{t('offers.away')}{way.queue && ` ${t('offers.queue')}`}</p>
     </Section>
   );
 }
@@ -253,15 +262,17 @@ function JobRow({ j, table, kind }: { j: JobView; table: boolean; kind: Paramete
 export function RunProgress() {
   const r = useView(() => {
     const x = views().run();
-    return { kind: x.kind, index: x.index, lots: x.lots, complete: x.complete, jobs: x.commissions, light: x.moonlight, lamps: x.lamps, open: x.total === null };
+    const o = views().offers(true)[0];
+    const full = !!o && wayFor({ kind: 'lot', offer: o.offer }).why === 'limit'; // then no house is being chosen
+    return { full, kind: x.kind, index: x.index, lots: x.lots, complete: x.complete, jobs: x.commissions, light: x.moonlight, lamps: x.lamps, open: x.total === null };
   });
   if (r.kind === 'moon' || r.kind === 'finale' || r.kind === 'first') return null;
   return (
     <div class="run-progress" data-testid="run-progress">
       <ol class="lots" aria-label={t('lots')}>
         {r.lots.map((l, i) => (
-          <li key={i} class={`lot${l.done ? ' lot-done' : l.current ? (r.lots.findIndex((x) => x.current) === i ? ' lot-now' : ' lot-next') : ''}${l.corner ? ' lot-corner' : ''}`} title={l.name ? houseName(l.name) : t('house.lot', { n: l.address })}>
-            <Icon id={l.corner ? 'town' : 'house'} size={l.corner ? 26 : 22} /><span class="num">{l.address}</span>{l.done && <Stars n={l.stars} />}
+          <li key={i} class={`lot${l.done ? ' lot-done' : l.queued ? ' lot-queued' : l.current ? (r.lots.findIndex((x) => x.current) === i ? ' lot-now' : r.full ? '' : ' lot-next') : ''}${l.corner ? ' lot-corner' : ''}`} title={`${l.name ? houseName(l.name) : t('house.lot', { n: l.address })}${l.queued ? `, ${t('inQueue')}` : ''}`}>
+            <Icon id={l.corner ? 'town' : 'house'} size={l.corner ? 26 : 22} /><span class="num">{l.address}</span>{l.done && <Stars n={l.stars} />}{l.queued && <Icon id="clock" size={12} />}
           </li>
         ))}
       </ol>

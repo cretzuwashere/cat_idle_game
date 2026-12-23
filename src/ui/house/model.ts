@@ -149,6 +149,11 @@ export const sweepOffers = live<SweepOffer[]>(() => {
   return sweepCache;
 });
 
+/** Game seconds until there are that many Zoomies; Infinity = they do not charge. */
+export function zoomWait({ zoom, zoomEta }: Pick<HouseView, 'zoom' | 'zoomEta'>, cost: number): number {
+  return cost <= zoom ? 0 : zoomEta * (cost - zoom) / (Math.floor(zoom) + 1 - zoom);
+}
+
 export interface SweepReturn {
   /** game seconds until the income is where it was, if everything is bought again; null = not within ten minutes */
   back: number | null;

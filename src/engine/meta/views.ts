@@ -87,7 +87,7 @@ function runView(g: Game): RunView {
     const result = slot.result === null ? undefined : resultOf(g, slot.result);
     return {
       stars: result?.stars ?? 0, address: run.firstAddress + (slot.no || i + 1) - 1, done: slot.state === 'done',
-      current: i === current || slot.state === 'building', name: result?.name ?? null, corner: slot.offers[0]?.kind !== 'lot',
+      current: i === current || slot.state === 'building', queued: slot.state === 'queued', name: result?.name ?? null, corner: slot.offers[0]?.kind !== 'lot',
     };
   });
   const total = run.kind === 'moon' || run.kind === 'first' ? 0 : run.total ?? 0;

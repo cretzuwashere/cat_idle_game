@@ -142,15 +142,17 @@ test('a late scene is gone: the house plays on, and the offer can be put away', 
   await expect(offer(page)).toHaveCount(0); // told once
 });
 
-test('the admin login is gone: the offer, each time somebody asks', async ({ page }) => {
+test('the admin login is gone even after the page renewed itself: the offer, each time somebody asks', async ({ page }) => {
   const asked = await gone(page, 'login');
   await start(page, await milestone('litter-1'));
-  for (let i = 0; i < 2; i++) {
-    await page.keyboard.press('Control+Alt+KeyM');
-    await expect(offer(page)).toBeVisible();
-    await offer(page).getByRole('button', { name: 'Later' }).click();
-  }
-  expect(second(asked)).toHaveLength(2);
+  const renewed = page.waitForEvent('framenavigated');
+  await page.keyboard.press('Control+Alt+KeyM');
+  await renewed;
+  await expect(offer(page)).toBeVisible();
+  await offer(page).getByRole('button', { name: 'Later' }).click();
+  await page.keyboard.press('Control+Alt+KeyM');
+  await expect(offer(page)).toBeVisible();
+  expect(second(asked)).toHaveLength(3); // the old page, the new page, and again on request: it does not go round in circles
 });
 
 test('the admin style is gone once: the second try brings it', async ({ page }) => {

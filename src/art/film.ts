@@ -7,7 +7,7 @@ const TICK = 125; // ms
 /** ms from one picture to the next */
 const FILM: Record<string, number> = {
   'ca-breathe': 250, 'ca-tail': 125, 'ca-push': 125, 'ca-lean': 125, 'ca-paw': 125, 'ca-look': 125,
-  'art-twinkle': 250, 'art-drift': 2000, 'art-smoke': 750,
+  'art-twinkle': 250, 'art-drift': 125, 'art-smoke': 125, // small steps: these are large and slow, and one picture every 750 ms looked like a stutter
 };
 
 function slow({ target, animationName }: AnimationEvent): void {

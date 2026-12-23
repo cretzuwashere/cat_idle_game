@@ -1,8 +1,11 @@
 // The only admin code in the main bundle: which slot this tab plays, and the three ways to ask for the panel.
 // Panel, password check and tools are lazy chunks. Test mode is a property of the page load: a page in test mode opens the
 // admin slot and never the real one; going in and out reloads the page. That is what keeps the real save safe.
-import { chunk } from '../chunk.ts';
+import { h } from 'preact';
+import { chunk, missing } from '../chunk.ts';
 import type { Slot } from '../save/storage.ts';
+import { t } from '../text/index.ts';
+import { fillSlot } from '../ui/registry.ts';
 
 const panel = chunk(() => import('./panel.tsx'), true);
 const login = chunk(() => import('./login.tsx'), true);
@@ -26,15 +29,28 @@ export function startGate(): void {
     });
     return;
   }
-  const ask = () => { login().then((m) => m.ask()).catch(console.error); };
+  const url = new URL(location.href);
+  const byAddress = url.searchParams.has('admin');
+  /** A page that is older than the published version has lost these files. The new page has them, and asks at once. */
+  const renew = async () => {
+    if (byAddress) return; // this page is the new one already: `missing` says the rest
+    const fresh = new URL(url);
+    fresh.searchParams.set('admin', '');
+    if (!(await fetch(fresh, { method: 'HEAD', cache: 'no-store' })).ok) return;
+    missing.value = false;
+    location.replace(fresh); // the game saves itself on the way out
+  };
+  const ask = () => { login().then((m) => m.ask()).catch((err: unknown) => { console.error(err); renew().catch(console.error); }); };
+  fillSlot('settings', () => h('div', { class: 'row' },
+    h('div', null, h('span', null, t('set.admin')), h('p', null, t('set.adminNote'))),
+    h('div', { class: 'row-end' }, h('button', { class: 'btn', onClick: ask, 'data-testid': 'admin-open' }, t('set.adminOpen')))));
   addEventListener('keydown', (e) => {
     if (!e.ctrlKey || !e.altKey || e.code !== 'KeyM') return; // Ctrl+Shift+M belongs to browsers (profiles, device view)
     e.preventDefault();
     ask();
   });
 
-  const url = new URL(location.href);
-  if (url.searchParams.has('admin')) {
+  if (byAddress) {
     url.searchParams.delete('admin'); // or it would ask again after leaving
     history.replaceState(null, '', url);
     ask();

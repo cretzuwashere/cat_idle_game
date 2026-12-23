@@ -439,7 +439,7 @@ export interface RunView {
   kind: RunKind;
   index: number;
   complete: boolean;
-  lots: { stars: number; address: number; done: boolean; current: boolean; name?: [number, number, number] | null; corner?: boolean }[];
+  lots: { stars: number; address: number; done: boolean; current: boolean; queued?: boolean; name?: [number, number, number] | null; corner?: boolean }[];
   total: number | null;
   jobs: JobView[];
   commissions: { done: number; need: number };
