@@ -22,6 +22,14 @@ export interface Entry {
   text?: string;
 }
 
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const ORDER = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+/** Counts of the content as words: a sentence changes when its table does. */
+export const inWords = (n: number): string => NUMBERS[n] ?? String(n);
+export const upper = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
+/** 'E:3' -> "third": this Eclipse has to end before the star is sold */
+const sold = (id: 'ml_fickle' | 'ml_sill' | 'ml_party' | 'ml_ladder'): string => ORDER[Number(CONTENT.STARS[id]!.needs!.split(':')[1])]!;
+
 const RAW: Record<string, Entry> = {
   // ---------------------------------------------------------------- shelves
   sh_1: { name: 'Coffee Table', text: 'Saucers. They were too close to the edge. Now they are not.' },
@@ -78,6 +86,10 @@ const RAW: Record<string, Entry> = {
     name: 'Follow-Through', rule: 'Shove effects are ×{rules.afterSweepShove.mul} for {rules.afterSweepShove.sec|s} after a Sweep.',
     text: 'Commit to the bit.',
   },
+  hb_sh7: { name: 'Floor Work', rule: 'Shove counts {mods.add.shoveShelf} shelves higher, but is {mods.mul.shove|less} weaker: best on the low shelves.', text: 'Why climb. Things are also down here.' },
+  hb_sh8: { name: 'Light Touch', rule: 'Shove is {mods.mul.shove|more} stronger, but counts at most {mods.min.shoveCap} items on its shelf.', text: 'One claw. Well placed.' },
+  hb_sh9: { name: 'One Big Pile', rule: 'Shove is {mods.mul.shove|more} stronger and counts up to {mods.add.shoveCap} more items.', text: 'All eggs, one shelf. Good.' },
+  hb_mx12: { name: 'Bulk Order', rule: 'All shelves except the top one cost {mods.mul.allCut} times less.', text: 'A dozen of each. The human will pay.' },
   hb_sw3: { name: 'Fine Rubble', rule: 'Sweeps leave more rubble on every shelf: on the first, {mods.add.sAdd|first}.', text: 'Smaller pieces, more places.' },
   hb_sw4: { name: 'Chain Reaction', rule: 'A second Sweep within {mods.max.chainSec|s} costs ×{mods.max.chainCost} Zoomies.', text: 'And another thing.' },
   hb_sw5: { name: 'Bottom Drawer', rule: 'Sweeps leave more rubble on the first shelf: {mods.add.sFirst|first}.', text: 'Start with the socks.' },
@@ -102,6 +114,7 @@ const RAW: Record<string, Entry> = {
   hb_kn5: { name: 'Purr Engine', rule: 'Each Knead at step ten or higher charges Zoomies like ×{mods.add.kneadPurr} Nap.', text: 'Runs on warmth.' },
   hb_na2: { name: 'Dream Pushing', rule: 'A Nap cat pushes {mods.add.napPush|pct} more per stored Zoomies.', text: 'The paws twitch. Something falls.' },
   hb_st3: { name: 'Supervisor', rule: 'A Stare cat pushes {mods.add.stareSelf|pct} more per neighbour.', text: 'Delegation.' },
+  hb_na6: { name: 'One Eye Open', rule: 'A Nap also Stares a little: next to it, {mods.max.napStare|plus}.', text: 'Fast asleep. Sees everything.' },
   hb_kn6: { name: 'Air Kneading', rule: 'Knead steps no longer need items on the shelf.', text: 'There is no blanket.' },
   hb_mx1: { name: 'Full House', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'Every surface, used.' },
   hb_mx2: { name: 'On a Roll', rule: 'Each Sweep of this loop pushes {mods.add.perSweep|pct} more.', text: 'Why stop.' },
@@ -256,6 +269,9 @@ const RAW: Record<string, Entry> = {
   da_border: { name: 'Travel Light', rule: 'At most {rules.itemLimit.perShelf} items per open shelf in total.', text: 'Toothbrush, vase, second vase.' },
   da_law: { name: 'Night School', rule: 'A random law and a random major.', text: 'Attendance is excellent. Everyone is asleep.' },
 
+  da_sunday: { name: 'Sunday', rule: 'Push is ×{rules.heat.push} unless every cat Naps.', text: 'A full day of work, by our standards.' },
+  da_count: { name: 'Measure Twice', rule: 'Each Topple waits for exactly {rules.exactSweeps.count} Sweeps; one more is not possible.', text: 'Then sit on the ruler.' },
+
   // ---------------------------------------------------------------- automations
   au_stock: { name: 'Auto-Stock', rule: 'Buys the item that pays back fastest, on every shelf below the top.', text: 'It arrives. It falls. The system works.' },
   au_topple: { name: 'Auto-Topple', rule: 'Orders the top shelf and Topples, up to the shelf count you choose.', text: 'Timber, on schedule.' },
@@ -365,7 +381,16 @@ const RAW: Record<string, Entry> = {
   ml_quirk: { name: 'Old Friends', rule: 'Quirks are ×{meta.mul.quirkPower} as strong.', text: 'The same stories, slightly bigger.' },
   ml_inst: { name: 'Fourth Instinct', rule: '{meta.add.instinctSlots} more Instinct slot.', text: 'The first three are food.' },
   ml_tower: { name: 'Night Express', rule: 'Towers run at Pace {meta.min.towerPace} instead of {BALANCE.towerPace}.', text: 'Stops only where something can fall.' },
-  ml_ladder: { name: 'The Ladder', rule: 'Opens New Moon; for sale once the fourth Eclipse has ended.', text: 'We could jump. This is for the human.' },
+  ml_fickle: {
+    name: 'Fickle Star', text: 'It was over there a minute ago.',
+    rule: `{meta.add.habitRerolls} more Habit rerolls per house, {meta.add.offerRerolls} more for the offers; for sale after the ${sold('ml_fickle')} Eclipse.`,
+  },
+  ml_sill: { name: 'Early Bird', rule: `Windowsill learning is {meta.mul.sillSpeed|more} faster; for sale after the ${sold('ml_sill')} Eclipse.`, text: 'A star with wings. We have been staring.' },
+  ml_party: {
+    name: 'Fish Supper', text: 'The whole sky smells of it.',
+    rule: `Treats last {meta.mul.treatMinutes|more} longer, queues hold {meta.add.queue} more houses; for sale after the ${sold('ml_party')} Eclipse.`,
+  },
+  ml_ladder: { name: 'The Ladder', rule: `Opens New Moon; for sale once the ${sold('ml_ladder')} Eclipse has ended.`, text: 'We could jump. This is for the human.' },
 
   // ---------------------------------------------------------------- New Moon
   ph_1: { name: 'Thread Moon', rule: '{shelves} shelves, no trait.', text: 'Thin as a whisker. Start pulling.' },
@@ -429,12 +454,12 @@ const RAW: Record<string, Entry> = {
   sy_stampuse: { name: 'Stamps', rule: 'Each country leaves a small version of its custom, everywhere.', text: 'Ink on the paw. Paw on the sofa.' },
   sy_ticket: { name: 'Combined Tickets', rule: 'Two countries in one trip, with both customs at once.', text: 'Cheaper. That should have warned us.' },
   sy_eclipse: { name: 'Eclipse', rule: 'One law holds in every house, and a new shelf opens in the sky.', text: 'Somebody is standing in the light. Us.' },
-  sy_lamps: { name: 'Lamplighting', rule: 'Commissions relight one landmark or stamp each; {BALANCE.lampsPerEclipse} end an Eclipse.', text: 'Dark was fine. This is prettier.' },
+  sy_lamps: { name: 'Lamplighting', rule: 'Commissions relight one landmark or stamp each; an Eclipse ends only when its lamps are lit.', text: 'Dark was fine. This is prettier.' },
   sy_log: { name: 'Night Log', rule: 'The first house of each major under each law pushes {BALANCE.extra.night|pct} more, for good.', text: 'Entry one: dark. Entry two: still dark.' },
   sy_stars2: { name: 'Moonlight stars', rule: 'Moonlight buys permanent stars; in the end you can have them all.', text: 'The order is up to you. Allegedly.' },
   sy_exams: { name: 'Exams', rule: 'Build a hard house from your own cards; more cards pay more Moonlight.', text: 'We set the questions. Still hard.' },
   sy_lawcards: { name: 'Law Cards', rule: 'A law whose Boon you own can be laid as a card; it counts as two.', text: 'We have read the small print. Chewed it.' },
-  sy_moon: { name: 'New Moon', rule: 'Eight phases; before each one you put a tool away for good.', text: 'Less to carry. It is a long climb.' },
+  sy_moon: { name: 'New Moon', rule: `${upper(inWords(Object.keys(CONTENT.PHASES).length))} phases; before each one you put a tool away for good.`, text: 'Less to carry. It is a long climb.' },
   sy_finale: { name: 'The Last Push', rule: 'One coffee table, no tools, all shelves up to the Moon.', text: 'It was always a bit close to the edge.' },
 
   // ---------------------------------------------------------------- scenes (GDD 23)
@@ -542,6 +567,9 @@ const FAVOURS = [
   'The aquarium was already empty. Officially.', 'A typewriter, letter by letter.', 'The butcher left a stool out. An invitation.',
   'A birthday cake, two floors.', 'The architect wants to see it from below.', 'One perfect pyramid of oranges.',
   'The school bell, for silence.', 'The town map itself. Folded, then flat.',
+  'The new district has new shelves. Rude not to.', 'A choir of glasses. One low note.', 'The plumber keeps spare taps. Kept.',
+  'Somebody ironed everything. We sat on it.', 'A globe. Practice.', 'The cinema had one tall screen.',
+  'The tram driver waved us through the shop.', 'Last house in town. They left the door open.',
 ];
 const POSTCARDS = [
   'Snow is a tablecloth. Pulled it.', "Icicles: nature's shelf edge.", 'The sled went first.', 'The ferry has railings. For now.',

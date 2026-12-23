@@ -20,3 +20,4 @@ This repo is PUBLIC: no passwords, tokens or personal data.
 - reports/T1-edge.md — attack on saves, clock, tabs, input: 5 major, 4 minor, long list of what held up
 - reports/W2-todo.md — open items of the meta layers after the first agent hung (parts A and B)
 - reports/W2.md — meta layers: final state shape, queues, calls, crews, open points
+- reports/W2b.md — house specs: bonus rule and its limits, side crews, tool weights, card times (accuracy, pieces, lag), counts per run

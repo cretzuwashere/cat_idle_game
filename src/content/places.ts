@@ -97,7 +97,7 @@ export const BOONS: Table<BoonId, EffectDef> = {
   bn_dough: { mods: { add: { kneadCap: 5 } } },
 };
 
-/** 80 Moonlight together. Moon dust is no star: BALANCE.dust. */
+/** 95 Moonlight together; three more are sold after the third Eclipse, the Ladder after the last. Moon dust is no star: BALANCE.dust. */
 export const STARS: Table<StarId, StarDef> = {
   ml_van: { cost: 4, mods: { mul: { vanSec: 0.9 } } },
   ml_post: { cost: 4, meta: { add: { souvenirCapPerMastery: 1 } }, masteredAbove: 6 },
@@ -114,6 +114,9 @@ export const STARS: Table<StarId, StarDef> = {
   ml_quirk: { cost: 5, meta: { mul: { quirkPower: 1.25 } } },
   ml_inst: { cost: 7, meta: { add: { instinctSlots: 1 } } },
   ml_tower: { cost: 6, meta: { min: { towerPace: 12 } } },
+  ml_fickle: { cost: 5, needs: 'E:3', meta: { add: { habitRerolls: 2, offerRerolls: 1 } } },
+  ml_sill: { cost: 5, needs: 'E:3', meta: { mul: { sillSpeed: 1.5 } } },
+  ml_party: { cost: 5, needs: 'E:3', meta: { add: { queue: 3 }, mul: { treatMinutes: 1.5 } } },
   ml_ladder: { cost: 6, opens: 'moon', needs: 'E:4' },
 };
 

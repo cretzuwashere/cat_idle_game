@@ -2,7 +2,7 @@
 // These tests take the files away: the ending must always have a way out, and everything else must say what helps.
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { complaints, milestone, start, tab } from './meta/open.ts';
+import { complaints, milestone, pushing, start, tab } from './meta/open.ts';
 
 /** what the browser itself writes about a file that is gone, and nothing else */
 const EXPECTED = /Failed to load resource|dynamically imported module|Unable to preload CSS|No style:/;
@@ -32,7 +32,7 @@ const offer = (page: Page) => page.locator('.not-here:not(.not-here-inside)');
 
 test('the ending without its picture: a plain Moon, the text, a button', async ({ page }) => {
   await gone(page, 'finale');
-  await start(page, await milestone('push'));
+  await start(page, await milestone('moon-4', pushing));
   await expect(finale(page).getByTestId('finale-plain')).toBeVisible();
   await expect(finale(page).getByTestId('missing-reload')).toBeVisible(); // before the last push a reload still brings the picture
   await pushAll(page);
@@ -44,7 +44,7 @@ test('the ending without its picture: a plain Moon, the text, a button', async (
 
 test('the ending while its picture never answers: the button comes all the same', async ({ page }) => {
   await page.route(/\/assets\/finale-/, () => { /* no answer */ });
-  await start(page, await milestone('push'));
+  await start(page, await milestone('moon-4', pushing));
   await pushAll(page);
   await page.getByTestId('finale-end').click({ timeout: 6000 });
   await expect(finale(page)).toHaveCount(0);
@@ -52,7 +52,7 @@ test('the ending while its picture never answers: the button comes all the same'
 
 test('the picture of the ending fails once, the second try brings it', async ({ page }) => {
   const asked = await gone(page, 'finale', 1);
-  await start(page, await milestone('push'));
+  await start(page, await milestone('moon-4', pushing));
   await expect(finale(page).locator('.mf')).toBeVisible();
   expect(second(asked)).toHaveLength(1);
   await expect(page.getByTestId('missing')).toHaveCount(0);
@@ -66,7 +66,7 @@ test('the picture of the ending is there long before the ending', async ({ page 
 
 test('a reload while the Moon falls: the ending comes again until it was seen, then from the Book', async ({ page }) => {
   test.setTimeout(90_000);
-  await start(page, await milestone('push'));
+  await start(page, await milestone('moon-4', pushing));
   await pushAll(page);
   await expect(finale(page)).toContainText('It takes its time.');
   for (let i = 0; i < 2; i++) {

@@ -51,8 +51,8 @@ effect(() => {
   const { s } = game();
   if (looked.peek()?.seed === s.seed) return;
   const stored = load();
-  // another game or another browser: nothing in it is news
-  looked.value = stored?.seed === s.seed ? stored : { seed: s.seed, ids: Object.keys(s.seen).filter((id) => MARKED.test(id)) };
+  // another game or another browser: nothing in it is news, except what an update has just added
+  looked.value = stored?.seed === s.seed ? stored : { seed: s.seed, ids: Object.keys(s.seen).filter((id) => MARKED.test(id) && !game().caughtUp.includes(id)) };
 });
 export const isNew = (id: string): boolean => !!looked.value && id in game().s.seen && MARKED.test(id) && !looked.value.ids.includes(id);
 export function look(ids: readonly string[]): void {

@@ -1,5 +1,13 @@
 // Words of the outer screens: Street, Keys, Cats, Map, Book. Owner: UI meta screens package.
 // Tone: GDD 26. Dry, short, on the cat's side. A rule first, then the joke, if there is room for one.
+import { BALANCE, PHASES, RUNS, STARS } from '../content/index.ts';
+import { inWords, upper } from './content.ts';
+
+/** Counts come from the tables, so that no sentence is left behind when one grows. */
+const PHASE_COUNT = inWords(Object.keys(PHASES).length);
+const ECLIPSES = inWords(Number(STARS.ml_ladder!.needs!.split(':')[1]));
+const QUIET = upper(inWords(BALANCE.quietPlots));
+
 export const UI_META_TEXT: Record<string, string> = {
   // places
   'tab.street': 'Street',
@@ -129,7 +137,7 @@ export const UI_META_TEXT: Record<string, string> = {
 
   // the offers
   offers: 'Choose the next house',
-  'offers.note': 'Three doors, one of them opens. The slowest house pays a Key more.',
+  'offers.note': 'Only one of these doors opens. The slowest house pays a Key more.',
   'offers.corner': 'The Corner House',
   'offers.capital': 'The Capital',
   'offers.cornerNote': 'Last house of this run. Bigger, and with two traits.',
@@ -137,6 +145,9 @@ export const UI_META_TEXT: Record<string, string> = {
   'offers.turns': 'The traits take turns, loop by loop.',
   'offers.also': 'Also here: {list}',
   'offers.time': 'About',
+  'offers.misfit': 'With your present plan: ≈ {time}. Suggested seats are ready: ≈ {best}.',
+  'offers.reseat': 'With your present plan: ≈ {time}. Here the cats want new seats after every Topple.',
+  'offers.seats': 'With suggested seats',
   'offers.slowest': 'slowest: +1',
   'offers.best': 'Best so far',
   'offers.away': 'The cats keep working while you are away.',
@@ -145,6 +156,10 @@ export const UI_META_TEXT: Record<string, string> = {
   reroll: 'Other houses ({n})',
   'star.1': 'Finish the house.',
   'star.2': 'Finish within {time}.',
+  'caught.line': 'New in the house: {n} things',
+  'caught.one': 'New in the house: 1 thing',
+  'caught.title': 'New in the house',
+  'caught.why': 'The game has grown. You had already come far enough for these, so they are yours.',
   'welcome.choose': 'Choose a house',
   'star.free': 'No trait here, so this star is free.',
   'star.won': 'won:',
@@ -251,7 +266,7 @@ export const UI_META_TEXT: Record<string, string> = {
   'call.endless.text': 'There is always another house. We checked.',
   'call.choose': 'Prepare: {run}',
   'call.wait': 'First finish what is still running.',
-  'call.ladder': 'Buy the star called Ladder. It opens after four Eclipses.',
+  'call.ladder': `Buy the star called Ladder. It opens after ${ECLIPSES} Eclipses.`,
   'trade.gains': 'You gain',
   'trade.stays': 'You keep',
   'trade.resets': 'Starts again',
@@ -261,14 +276,14 @@ export const UI_META_TEXT: Record<string, string> = {
   'district.gains': 'A landmark of your choice at the end|New Instincts|A Key ring of {ring} Keys',
   'district.stays': 'Landmarks and their levels|Cats, souvenirs, automations|Stars and album',
   'district.resets': 'The street and its Commissions|Instincts|Keys above the ring',
-  'country.gains': 'The stamp of the country: its custom, small, everywhere|Its own Habit at stop 3|Postcards for lighter luggage',
+  'country.gains': `The stamp of the country: its custom, small, everywhere|Its own Habit at stop ${BALANCE.localHabitAtStop}|Postcards for lighter luggage`,
   'country.stays': 'The whole town|Cats at home keep working|Stars, stamps, automations',
-  'country.resets': 'The street|Instincts|What you pack is locked until stop 3',
+  'country.resets': `The street|Instincts|What you pack is locked until stop ${BALANCE.repackAtStop}`,
   'eclipse.gains': 'Moonlight for permanent stars|New Instincts|A Key ring of {ring} Keys',
   'eclipse.stays': 'Landmarks and stamps that are lit|Moonlight stars, Boons|Cats, souvenirs, automations',
   'eclipse.resets': 'The street|Instincts|Keys above the ring',
   'eclipse.dark': 'All landmarks and stamps go dark, once. Lamps relight them.',
-  'moon.gains': 'Eight phases, and the way up|A letter for every rope',
+  'moon.gains': `${upper(PHASE_COUNT)} phases, and the way up|A letter for every rope`,
   'moon.stays': 'Landmarks, stamps, stars, Boons|Cats, souvenirs, automations',
   'moon.resets': 'The street|One tool before each phase, for good',
   'finale.gains': 'The Moon',
@@ -310,7 +325,7 @@ export const UI_META_TEXT: Record<string, string> = {
   'endless.custom': 'A custom',
   'endless.law': 'A law',
   pack: 'Luggage',
-  'pack.note': 'Fixed until stop 3. There you may repack once.',
+  'pack.note': `Fixed until stop ${BALANCE.repackAtStop}. There you may repack once.`,
   'pack.keys': 'for {n} Keys',
   'pack.cats': 'These travel. The others keep the town running.',
   ahead: 'Planned runs',
@@ -328,7 +343,7 @@ export const UI_META_TEXT: Record<string, string> = {
   'keys.all': 'All Keys',
   'keys.left': 'Keys to spend',
   'keys.note': 'Changes count from the next house on.',
-  'keys.packed': 'Packed. Changes are possible at stop 3, or at home.',
+  'keys.packed': `Packed. Changes are possible at stop ${BALANCE.repackAtStop}, or at home.`,
   'keys.spare': '{n} spare Keys raise your Reputation instead.',
   'keys.order': 'The one above it comes first.',
   'keys.exclusive': 'You are on the other branch. Take Keys back to switch.',
@@ -370,7 +385,7 @@ export const UI_META_TEXT: Record<string, string> = {
   'bags.on': '{name}: packed, from the next house on.',
   'bags.new': 'Bag {n}',
   'bags.save': 'Save the present kit',
-  repack: 'Stop 3: repack',
+  repack: `Stop ${BALANCE.repackAtStop}: repack`,
   'repack.note': 'Once, for free. Whatever you choose now stays to the end.',
   'repack.open': 'Open the suitcase',
   'repack.go': 'Close the suitcase',
@@ -401,7 +416,9 @@ export const UI_META_TEXT: Record<string, string> = {
   'calls.full': 'The line is full. No new calls until you answer one.',
   'calls.next': 'Next call in {time}. {n} of {all} waiting.',
   dares: 'Dares',
-  'dares.note': 'One restriction each. The first win pays a helper.',
+  'dares.note': 'One restriction each. The first win pays a Key, and a helper or Treats.',
+  'dares.treats': 'A Key and {n} Treats',
+  'dares.treatsNote': 'No helper this time: they all work for us already.',
   'dares.none': 'No open Dares. More will be thought up.',
   'dares.done': 'Won',
   'dares.gave': 'gave you {what}',
@@ -463,15 +480,15 @@ export const UI_META_TEXT: Record<string, string> = {
   // town
   town: 'Your town',
   'town.map': 'Map of the town, twelve plots',
-  'town.note': 'Eight districts fit. A landmark works everywhere, also abroad.',
+  'town.note': `${upper(inWords(RUNS.district!.length))} districts fit. A landmark works everywhere, also abroad.`,
   'town.legend': 'Friends side by side: their landmarks count double.',
   plot: 'Plot {n}',
   'plot.now': 'you are here',
   'plot.closed': 'closed',
   'plot.quietShort': 'Quiet Plot',
-  'plot.quiet': 'No bylaw here. Also only two landmarks to choose from.',
+  'plot.quiet': `No bylaw here. Also only ${inWords(BALANCE.landmarkChoices.quiet)} landmarks to choose from.`,
   'plot.next': 'Free. The next district could stand here.',
-  'plot.limit': 'Two Quiet Plots are enough for one town.',
+  'plot.limit': `${QUIET} Quiet Plots are enough for one town.`,
   'plot.never': 'The town is complete. This stays grass.',
   'plot.far': 'Too far away. Districts have to touch.',
   'landmark.choose': 'The district is finished. Which one shall stand here?',
@@ -489,10 +506,10 @@ export const UI_META_TEXT: Record<string, string> = {
   'towers.n': '{n} built',
 
   // tour
-  'tour.packed': 'In the suitcase, until stop 3 or home:',
+  'tour.packed': `In the suitcase, until stop ${BALANCE.repackAtStop} or home:`,
   'tour.bag': '{keys} Keys, {list}',
   'tour.repackNow': 'You may repack now, once.',
-  'tour.repackLater': 'Free repack at stop 3.',
+  'tour.repackLater': `Free repack at stop ${BALANCE.repackAtStop}.`,
   'tour.repackNone': 'Repacked already. This is it.',
   goHome: 'Travel home',
   'goHome.ask': 'Go home? The trip can be continued later, from this stop.',
@@ -524,13 +541,13 @@ export const UI_META_TEXT: Record<string, string> = {
   'exams.pays': '{n} cards: {light} Moonlight',
   'exams.laws': 'A law whose Boon you own is a card too. Counts as two.',
   'exams.open': 'Set an exam',
-  'exams.order': 'First finish the six houses of this Eclipse.',
+  'exams.order': `First finish the ${inWords(RUNS.eclipse![0]!.lots)} houses of this Eclipse.`,
   'exams.notNow': 'Exams belong to an Eclipse. Not now.',
   stars2: 'Moonlight stars',
   'stars2.note': 'For good. In the end you can have them all.',
   'stars2.cost': '{n} more Moonlight needed.',
   'stars2.later': '{n} of {all} are yours.',
-  'ladder.when': 'The Ladder opens after four Eclipses.',
+  'ladder.when': 'Not for sale yet. It has to get dark a few more times.',
   dust: 'Stardust',
   'dust.note': 'What Moonlight is for, afterwards. {n} of {all}.',
   log: 'Night Log',
@@ -539,9 +556,9 @@ export const UI_META_TEXT: Record<string, string> = {
   'log.open': 'open',
 
   // New Moon
-  'moon.note': 'Eight phases. Before each one, a tool stays behind for good.',
+  'moon.note': `${upper(PHASE_COUNT)} phases. Before each one, a tool stays behind for good.`,
   'ropes.last': 'The last ropes',
-  'ropes.lastNote': 'All phases are done. Three ropes, then the table.',
+  'ropes.lastNote': 'All phases are done. {n} ropes, then the table.',
   'phase.running': 'It is being pushed right now.',
   'phase.ropes': 'First the ropes.',
   'phase.go': 'Up there',

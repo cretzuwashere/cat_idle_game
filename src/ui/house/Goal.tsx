@@ -6,9 +6,8 @@ import { game, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { GoodPic } from './art.tsx';
 import { Hint } from './Hints.tsx';
-import { reward, starTime } from './model.ts';
+import { reward, starTime, toGo } from './model.ts';
 import { shelfName } from './Shelf.tsx';
-import { loopTime } from '../times.ts';
 
 /** What the next Topple brings, as words. */
 function rewardText(): string {
@@ -38,7 +37,7 @@ export function Goal() {
     if (!v) return '';
     if (v.toppleWhy === null) return t('goal.ready');
     if (v.vanLeft > 0) return t('goal.van', { time: fmtTime(v.vanLeft) });
-    const eta = loopTime(game(), shown.value);
+    const eta = toGo.value;
     return eta === null ? t('goal.never') : t('goal.eta', { time: fmtTime(eta) });
   });
   const mode = useComputed(() => { const v = house.value; return !v ? '' : v.toppleWhy === null ? 'ready' : v.vanLeft > 0 ? 'van' : ''; });

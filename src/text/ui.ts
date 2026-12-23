@@ -180,7 +180,7 @@ export const UI_TEXT: Record<string, string> = {
   noHabits: 'None yet. The first one comes with a Topple.',
   'draft.note': 'It stays until this house is on the floor.',
   'draft.early': 'Early choice: it already works in this loop.',
-  'draft.full': 'Eight Habits are enough for anybody. Swap one, or keep them all.',
+  'draft.full': 'The house is full of Habits. Swap one, or keep them all.',
   'draft.drop': 'Which one goes?',
   'draft.dropNote': '{habit} takes its place.',
   'draft.keep': 'Keep all',

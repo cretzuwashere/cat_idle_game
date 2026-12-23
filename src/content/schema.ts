@@ -79,7 +79,9 @@ export interface SetupDef {
 }
 export interface DareDef extends EffectDef {
   from: Cond;
-  reward: AutoId;
+  /** the automation it teaches; when all are given away a Dare pays Treats instead */
+  reward?: AutoId;
+  treats?: number;
   setup: SetupDef;
   majors?: number; // random majors
   randomLaw?: boolean;
@@ -189,7 +191,10 @@ export interface RunDef {
   lastShelves?: number;
   floors: number;
   posts: number;
+  /** jobs of the run: Commissions, in an Eclipse the lamps it takes, in New Moon the ropes of every phase */
   commissions: number;
+  /** Moonlight an Eclipse asks for. Default: BALANCE.moonlight.goal */
+  moonlight?: number;
 }
 /** How a house outside the normal course is built and what it pays. */
 export interface HouseModeDef {

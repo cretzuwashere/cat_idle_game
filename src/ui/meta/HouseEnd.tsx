@@ -19,7 +19,12 @@ export function HouseEnd() {
   const e = lastEnd.value;
   const strength = useSignal<{ without: number; you: number } | null>(null);
   useEffect(() => { // costs two whole houses: once, after the card is on the screen
-    const wait = setTimeout(() => { strength.value = views().strength(0); }, 250);
+    let wait = setTimeout(function count() {
+      const end = performance.now() + 12;
+      const found = views().strength(0, () => performance.now() < end);
+      if (found === undefined) wait = setTimeout(count, 30);
+      else strength.value = found;
+    }, 250);
     return () => clearTimeout(wait);
   }, [e]);
   useEffect(() => { if (e) scrollTo({ top: 0 }); }, [e]);

@@ -46,9 +46,14 @@ function Dares() {
     <Section title={t('dares')} note={t('dares.note')} testid="dares" end={<span class="chip num">{t('ofAll', { n: done.length, all: Object.keys(DARES).length })}</span>}>
       <ul class="dare-list">{open.map((d) => <Dare key={d.id} id={d.id} />)}</ul>
       {!open.length && <p class="empty">{t('dares.none')}</p>}
-      {done.length > 0 && <Fold title={t('dares.done')} count={done.length}>{() => <ul class="plain">{done.map((d) => <li key={d.id}><Icon id="check" size={16} /> <b class="story">{name(d.id)}</b> {t('dares.gave', { what: name(DARES[d.id]!.reward) })}</li>)}</ul>}</Fold>}
+      {done.length > 0 && <Fold title={t('dares.done')} count={done.length}>{() => <ul class="plain">{done.map((d) => <li key={d.id}><Icon id="check" size={16} /> <b class="story">{name(d.id)}</b> {t('dares.gave', { what: prize(d.id) })}</li>)}</ul>}</Fold>}
     </Section>
   );
+}
+/** What the first win brings besides the Key. */
+function prize(id: DareId): string {
+  const { reward, treats = 0 } = DARES[id]!;
+  return reward ? name(reward) : t('dares.treats', { n: treats });
 }
 function Dare({ id }: { id: DareId }) {
   const { reward } = DARES[id]!;
@@ -56,7 +61,7 @@ function Dare({ id }: { id: DareId }) {
     <li class="offer offer-dare" data-testid={id}>
       <header><h3 class="story">{name(id)}</h3><New id={id} /></header>
       <p>{rule(id)}</p>
-      <p class="dare-reward"><Icon id="helper" size={18} /><span><b>{name(reward)}</b> {rule(reward)}</span></p>
+      <p class="dare-reward"><Icon id="helper" size={18} /><span><b>{prize(id)}</b> {reward ? rule(reward) : t('dares.treatsNote')}</span></p>
       <Build order={{ kind: 'dare', id }} testid="dare-go">{t('dares.go')}</Build>
     </li>
   );

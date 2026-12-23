@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    testTimeout: 30_000,
+    // Whole games are played in some tests. A GitHub runner is about 4x slower than a desktop; time is measured elsewhere.
+    testTimeout: 60_000,
+    hookTimeout: 120_000,
   },
 });

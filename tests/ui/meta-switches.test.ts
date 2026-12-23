@@ -80,10 +80,12 @@ describe('inside a house', () => {
       const { drafts } = g.houses[0]!.spec;
       if (mode !== 'empty') patch(g, { taste: [...drafts.pool] });
       if (mode === 'off') off(g, 'au_habits');
-      g.advance(6 * 3600);
-      const { s } = g.houses[0] ?? { s: null };
-      if (mode === 'listed') expect(s ? s.drafts.length : 0).toBe(0);
-      else expect(s?.drafts.length).toBeGreaterThan(0);
+      const { s } = g.houses[0]!; // the state of this house, also after it is finished
+      const before = s.habits.length;
+      for (let sec = 0; sec < 6 * 3600 && !s.loop && !s.done; sec += 5) g.advance(5);
+      expect(s.loop).toBe(1); // the Topple brings Habits to choose from
+      if (mode === 'listed') { expect(s.drafts).toHaveLength(0); expect(s.habits.length).toBeGreaterThan(before); }
+      else { expect(s.drafts.length).toBeGreaterThan(0); expect(s.habits).toHaveLength(before); }
     }
   });
 
@@ -103,7 +105,11 @@ describe('inside a house', () => {
 describe('between houses', () => {
   it("House Hunter's List: ranked majors first, never more pips than allowed", () => {
     const g = game();
-    const { offers } = g.s.run.slots.find((x) => x.offers.length > 1)!;
+    const drawn = g.s.run.slots.find((x) => x.offers.length > 1)!.offers;
+    // three cards that differ in both, whatever this street has drawn; the one to be taken is never the first
+    const offers = drawn.map((o, i) => ({ ...o, majors: [(['tr_night', 'tr_carpet', 'tr_glass'] as const)[i]!], pips: 5 - i }));
+    expect(offers).toHaveLength(3);
+    g.s.auto.on.au_house = true;
     const want = offers.at(-1)!;
     patch(g, { houseList: { majors: [...want.majors], maxPips: 6 } });
     expect(pickCard(g, offers)?.majors).toEqual(want.majors);

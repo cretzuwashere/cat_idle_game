@@ -597,6 +597,12 @@ const ROWS: Record<string, Record<string, string>> = {
   'law_landing+law_dough': {
     none: '6 5 -119 -22 -45 -68 -65 -82 -105 -128',
   },
+  da_sunday: {
+    none: '6 4 50 27 43 86',
+  },
+  da_count: {
+    none: '6 5 -121 -144 -60 -83',
+  },
 };
 
 const unpack = (text: string): EaseTable[string][string] => Object.fromEntries(text.split('|').map((part) => {

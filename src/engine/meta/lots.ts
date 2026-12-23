@@ -236,4 +236,4 @@ export function openBoard(g: Game): void {
   if (!calls.nextAt && isOpen(g, 'sy_calls') && calls.stored.length < metaStats(g).callStore) calls.nextAt = t + BALANCE.callHours * 3600;
 }
 export const queueSize = (g: Game): number => metaStats(g).queue;
-export const ropesNeeded = (g: Game): number => (g.s.moon.phases.length ? BALANCE.ropesPerPhase : 0);
+export const ropesNeeded = (g: Game): number => (g.s.moon.phases.length ? rowNow(g).commissions : 0);

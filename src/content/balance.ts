@@ -9,7 +9,6 @@ export const BALANCE = {
   habitCorrection: 0.068, // decades per started loop above the second (E-1, TB)
   minStepDown: 0.23, // E(k+1) >= E(k) - this
   autoMoves: 200, // automated actions at one moment; the rest waits for the next event
-  extraMajor: 0.7, // weight of a second and third major (E-5)
   vanMin: 0.6, // bonuses lower the Van to no less than this share
   zoomMaxRate: 1 / 20,
   need: [0, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2], // top order by goods index
@@ -21,15 +20,13 @@ export const BALANCE = {
   },
   keys: { first: 3, house: 2, slowest: 1, star3: 1, pips4: 1, dare: 1, card: 1, ringBase: 8, ringPerRun: 6, ringMax: 56 },
   /** exam = by number of cards */
-  moonlight: { house: 1, newCell: 1, exam: [0, 0, 3, 5, 8], usedCard: -1, examMin: 1, handsOff: 1, goal: 20 },
-  quietPlots: 2,
+  moonlight: { house: 1, newCell: 1, exam: [0, 0, 3, 5, 8], usedCard: -1, examMin: 1, handsOff: 1, goal: 24 },
+  quietPlots: 3,
   boxExponent: 0.5, // Packing without Old Dust, for sentences; equals BASE_STATS.pack (tested)
   /** Combined Ticket: two countries in one trip (GDD 11.1, E-6) */
-  ticket: { stamps: 4, stops: 10, commissions: 8, hard: 0.6, keyPerStop: 1 },
+  ticket: { stamps: 4, stops: 12, commissions: 8, hard: 0.6, keyPerStop: 1 },
   /** Moon dust: sold after all stars; its push is extra.dust */
   dust: { cost: 3, max: 10 },
-  lampsPerEclipse: 4,
-  ropesPerPhase: 3,
   phaseStart: 5, // shelves, whatever the kit says
   /** New Moon and finale: ALLOW x this for every tool still in use (E-6). Start values */
   toolWeight: {

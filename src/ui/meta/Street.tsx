@@ -1,5 +1,5 @@
 // The Street tab: what is next, the run with its cards, small houses beside it, and the helpers.
-import { BALANCE, DARES } from '../../content/index.ts';
+import { DARES } from '../../content/index.ts';
 import { name, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
 import { Emblem, New, Parts, useLook } from './parts.tsx';
@@ -36,7 +36,7 @@ export function Street() {
 function Run() {
   const v = useView(() => {
     const { run } = game().s;
-    return { kind: run.kind, index: run.index, complete: run.complete, rule: [...runRule(run), ...(run.uniform ? [run.uniform] : [])], old: views().run().oldAddress ? !views().run().oldAddress!.why : false, queue: !!game().s.households[0]!.house && views().households()[0]!.queueSize > 0 };
+    return { kind: run.kind, index: run.index, complete: run.complete, light: views().run().moonlight?.need ?? 0, lamps: views().run().lamps?.need ?? 0, rule: [...runRule(run), ...(run.uniform ? [run.uniform] : [])], old: views().run().oldAddress ? !views().run().oldAddress!.why : false, queue: !!game().s.households[0]!.house && views().households()[0]!.queueSize > 0 };
   });
   useLook(['sy_houses', 'sy_stars', 'sy_litter', 'sy_corner', 'sy_address', 'sy_packing', ...v.rule]);
   return (
@@ -46,7 +46,7 @@ function Run() {
           {v.rule.map((id) => <span key={id} class="run-rule"><Emblem id={id} size={26} />{name(id)} <New id={id} /></span>)}</header>
         <RunProgress />
         {v.kind === 'finale' && !v.complete && <p>{t('finale.now')}</p>}
-        {v.kind === 'eclipse' && !v.complete && <p class="note">{t('eclipse.goal', { light: BALANCE.moonlight.goal, lamps: BALANCE.lampsPerEclipse })}</p>}
+        {v.kind === 'eclipse' && !v.complete && <p class="note">{t('eclipse.goal', { light: v.light, lamps: v.lamps })}</p>}
       </section>
       {v.complete && <RunCall />}
       {v.kind === 'moon' && <PhaseDoor />}

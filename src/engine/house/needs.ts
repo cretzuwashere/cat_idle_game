@@ -73,11 +73,11 @@ export function usefulHabits(h: House, ids: HabitId[]): HabitId[] {
   });
 }
 
-/** What a Habit is about: its own posture, else everything that its numbers and rules need. */
+/** What a Habit is about: its own posture, and everything that its numbers and rules need. */
 function subjects(id: HabitId): Need[] {
   const { posture, mods = {}, rules = {} } = HABITS[id] ?? {};
-  if (posture) return [posture];
   return [
+    ...(posture ? [posture] : []),
     ...OPS.flatMap((op) => (Object.keys(mods[op] ?? {}) as (keyof Stats)[]).flatMap((key) => NEEDS[key])),
     ...(Object.keys(rules) as (keyof typeof RULES)[]).flatMap((name) => RULES[name].needs ?? []),
   ];

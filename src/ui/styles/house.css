@@ -56,19 +56,19 @@
 
 .tools { position: relative; display: flex; gap: var(--s-2); }
 .tool { flex: 1 1 0; padding: 0 var(--s-2); font-size: var(--t-sm); white-space: nowrap; }
-.tools:not(.tools-slim):has(> .tool:nth-of-type(3)) .tool { display: inline-grid; grid-template-columns: auto auto; place-content: center; gap: 1px 4px; min-height: 50px; padding: 0 2px; font-size: var(--t-xs); }
-.tools:not(.tools-slim):has(> .tool:nth-of-type(3)) .tool .icon { grid-column: 1 / -1; justify-self: center; }
+.tools-many .tool { display: inline-grid; grid-template-columns: auto auto; place-content: center; gap: 1px 4px; min-height: 50px; padding: 0 2px; font-size: var(--t-xs); }
+.tools-many .tool .icon { grid-column: 1 / -1; justify-self: center; }
 @media (max-width: 739px) {
-  .room:has(.tools-slim) { gap: 4px; }
-  .room:has(.tools-slim) .households { margin-block: -2px; } /* its padding is only for the focus ring */
-  .room:has(.tools-slim) .household { flex-basis: 6.6rem; padding-inline: var(--s-2); min-height: var(--touch); padding-block: 2px; line-height: 1.25; }
-  .house:has(.tools-slim) { padding-top: 4px; }
+  .house-slim .room { gap: 4px; }
+  .house-slim .households { margin-block: -2px; } /* its padding is only for the focus ring */
+  .house-slim .household { flex-basis: 6.6rem; padding-inline: var(--s-2); min-height: var(--touch); padding-block: 2px; line-height: 1.25; }
+  .house-slim { padding-top: 4px; }
 }
 .tools.tools-slim { gap: 4px; }
 .tools-slim > .tool:nth-of-type(n) { display: grid; grid-template-columns: 18px max-content; place-content: center; justify-items: center; gap: 0 3px; min-height: var(--touch); min-width: 0; padding: 0; border-radius: var(--r-sm); font-size: var(--t-xs); }
 .tools-slim > .tool::after { display: none; }
 .tools-slim > .tool:nth-of-type(n) .icon { grid-area: 1 / 1; justify-self: end; }
-.tools-slim > .tool > .icon:has(+ span:last-child) { grid-column: 1 / -1 !important; justify-self: center !important; }
+.tools-slim > .tool-plain > .icon { grid-column: 1 / -1 !important; justify-self: center !important; }
 .tools-slim > .tool > span { grid-row: 2; grid-column: 1 / -1; }
 .tools-slim > .tool > b { grid-area: 1 / 2; line-height: 18px; }
 .tools-slim .badge { height: 18px; min-width: 18px; }
@@ -218,7 +218,7 @@
 /* it glows and stays where it is: a target must not move */
 .topple-ready::before { content: ''; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 18px 6px var(--lamp); opacity: 0.25; pointer-events: none; animation: call 1.6s ease-in-out infinite; }
 @keyframes call { 50% { opacity: 0.85; } }
-body:has(.tabs) .house { padding-bottom: 56px; }
+.has-tabs .house { padding-bottom: 56px; }
 
 /* ---- hints: a note that floats, never pushes */
 .hint { position: absolute; z-index: 12; width: max-content; max-width: min(15rem, calc(100vw - 2.5rem)); white-space: normal; animation: arrive var(--mid) var(--hop); }
@@ -237,8 +237,8 @@ body:has(.tabs) .house { padding-bottom: 56px; }
 .hint-goal { left: 40px; }
 /* on a phone the Zoomies bar runs right below the income: the note hangs lower, on a thread */
 @media (max-width: 739px) {
-  .head:has(.zoomies) .hint-income { top: calc(100% + 38px); }
-  .head:has(.zoomies) .hint-income::before { content: ''; position: absolute; left: 21px; top: -36px; width: 2px; height: 37px; background: var(--moon); }
+  .head-zoom .hint-income { top: calc(100% + 38px); }
+  .head-zoom .hint-income::before { content: ''; position: absolute; left: 21px; top: -36px; width: 2px; height: 37px; background: var(--moon); }
   .hint-zoom { top: calc(100% + 14px); }
 }
 .hint-income button::after, .hint-zoom button::after, .hint-goal button::after, .hint-cats button::after { top: -5px; left: 28px; }
@@ -389,7 +389,7 @@ body:has(.tabs) .house { padding-bottom: 56px; }
 }
 @media (min-width: 740px) {
   .house { grid-template-columns: minmax(0, 1fr) 19rem; padding: var(--s-4) var(--s-5) 0; max-width: 100rem; width: 100%; margin: 0 auto; }
-  body:has(.tabs) .house { padding-bottom: 0; }
+  .has-tabs .house { padding-bottom: 0; }
   .side { padding-bottom: var(--s-5); }
   .action-bar { margin: 0; border-radius: 0 0 14px 14px; }
   .push.btn-main { flex: 0 1 14rem; }

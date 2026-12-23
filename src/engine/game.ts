@@ -3,10 +3,12 @@
 import { House } from './house/house.ts';
 import { houseView } from './house/view.ts';
 import { HANDLERS } from './meta/actions.ts';
+import { restCats } from './meta/cats.ts';
 import { afterHouseStep } from './meta/flow.ts';
 import { newGame } from './meta/new-game.ts';
 import { countEvent } from './meta/tally.ts';
 import { OUTER_TIMERS } from './meta/timers.ts';
+import { catchUp } from './meta/unlocks.ts';
 import type { Action, GameEvent, GameState, Household, HouseholdId } from './meta-types.ts';
 import { NEVER } from './sheet.ts';
 import type { HabitId, HouseEvent, HouseSpec, HouseTime, HouseView, Plan, Result } from './types.ts';
@@ -29,6 +31,8 @@ export class Game {
   readonly ended: (EndedHouse | null)[] = [];
   /** cards without time estimates: only while `forceRun` passes over runs nobody plays */
   hurry = false;
+  /** what an update has added behind the player, granted while loading: worth one quiet line. Not saved */
+  caughtUp: readonly string[] = [];
   /** toasts, sounds, logs. Must not change the game. */
   onEvent: ((e: GameEvent) => void) | null = null;
 
@@ -44,9 +48,12 @@ export class Game {
     return g;
   }
 
-  /** Takes ownership of `state` (a decoded save). */
+  /** Takes ownership of `state` (a decoded save). A save from before an update gets what it has already passed, without events. */
   static load(state: GameState): Game {
-    return new Game(state);
+    const g = new Game(state);
+    g.caughtUp = catchUp(g);
+    if (g.caughtUp.length) restCats(g); // a new cat goes to the window
+    return g;
   }
 
   // ---------------------------------------------------------------- time

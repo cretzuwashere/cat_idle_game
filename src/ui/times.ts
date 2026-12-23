@@ -1,6 +1,6 @@
 // "How long until...": the only place that answers it, for the head, the goal note, the household tabs, "What next" and the lists.
 // The engine plays the house to its end on a copy. Today's income says nothing: it grows by orders of magnitude in every loop.
-import { estimateHouse, estimateLoop, LOOKAHEAD, type Game, type House, type HouseholdId } from '../engine/index.ts';
+import { estimateHouse, LOOKAHEAD, type Game, type House, type HouseholdId } from '../engine/index.ts';
 
 /** The clock of one loop: `shown` seconds at game time `at`, running down at `speed` (0 = it stands still). */
 interface Kept { key: string; at: number; every: number; found: number | null; shown: number; speed: number; buys: number; sweeps: number; eta: number }
@@ -29,7 +29,7 @@ function byClock(g: Game, hh: HouseholdId, sec: number): number {
 
 /** What both answers depend on. An import or a reset puts another game in place: forget everything. */
 function known(g: Game, hh: HouseholdId): string {
-  if (of !== g) { of = g; loops = new Map(); rests = new Map(); asked = new Map(); bases = new Map(); }
+  if (of !== g) { of = g; loops = new Map(); rests = new Map(); asked = new Map(); }
   const { spec } = g.houses[hh]!;
   return `${spec.seed} ${spec.address} ${g.s.households[hh]!.clock.rate}`;
 }
@@ -42,8 +42,18 @@ function plain(h: House, now: number): number {
   return Math.max(h.vanLeft() - (now - h.s.at), missing <= 0 ? 0 : h.gross > 0 ? missing / h.gross : Infinity);
 }
 function count(g: Game, hh: HouseholdId, h: House, now: number): number | null {
-  const { sec, finished } = estimateLoop(h, null, now, LOOKAHEAD, LIMIT);
-  return finished ? byClock(g, hh, sec) : null;
+  // as estimateLoop plays it, but a Habit that comes in the middle of a loop is taken, as in the time to the end of the house
+  const copy = h.fork();
+  copy.settle(now);
+  copy.s.policy = LOOKAHEAD;
+  copy.refresh();
+  const { loop } = copy.s;
+  const end = now + LIMIT / h.spec.pace;
+  while (copy.s.loop === loop && !copy.s.done && copy.next <= end) {
+    for (let i = 0; i < 9 && copy.s.drafts.length; i++) if (!copy.pickHabit(0).ok) copy.skipDraft();
+    copy.step();
+  }
+  return copy.s.loop !== loop && !copy.s.lost ? byClock(g, hh, (copy.s.at - now) * h.spec.pace) : null;
 }
 const small = (now: number, before: number): boolean => now <= before * SLACK + 5;
 
@@ -91,7 +101,6 @@ export function loopTime(g: Game, hh: HouseholdId): number | null {
 export type Tap = { type: 'stock'; goods: number; count: number | 'max' } | { type: 'sweep'; goods: number };
 interface Asked { state: string; at: number; change: number }
 let asked = new Map<string, Asked>();
-let bases = new Map<HouseholdId, Asked>();
 const ASK_AGE = 3; // game seconds an answer is good for, if nothing happened
 const BUDGET = 8; // ms of counting per frame, for all buttons together
 let frameAt = -Infinity;
@@ -121,12 +130,10 @@ export function clockChange(g: Game, hh: HouseholdId, tap: Tap): number | null {
   const from = performance.now();
   if (from - frameAt > 50) { frameAt = from; used = 0; }
   if (used > BUDGET) return old?.state === state ? old.change : null;
-  let base = bases.get(hh);
-  if (!base || !good(base)) bases.set(hh, base = { state, at: t, change: count(g, hh, house, now) ?? Infinity });
+  const left = loopTime(g, hh); // the number on the screen, or the label would promise another change than the one that is seen
   const then = copy.whyTopple() === null ? 0 : count(g, hh, copy, now) ?? Infinity;
   used += performance.now() - from;
-  if (base.change === Infinity || then === Infinity) return null;
-  const left = Math.max(0, base.change - (t - base.at));
+  if (left === null || then === Infinity) return null;
   // the same rule as the clock itself, or the label would promise what the clock then does not do
   const noise = tap.type === 'stock' && then > left && small(then, left) && plain(copy, now) <= before + 1 / house.spec.pace;
   const change = noise ? 0 : Math.round(then - left);
@@ -142,7 +149,8 @@ export function houseTime(g: Game, hh: HouseholdId): number | null {
   const { s, spec } = house;
   if (s.loop === spec.loops.length - 1) return loop;
   const { t } = g.s;
-  const { plan } = g.s.households[hh]!;
+  // The seats of this house, not of the household: a Dare, a replay or the Old Address is played with its own, the street keeps its plan.
+  const { plan } = s;
   const now = g.houseNow(hh);
   const key = `${known(g, hh)} ${JSON.stringify(plan)}`;
   let k = rests.get(hh);

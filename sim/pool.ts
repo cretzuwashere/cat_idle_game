@@ -5,8 +5,8 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-/** Two cores stay free for the person at the machine. */
-export const THREADS = Math.max(1, Math.min(14, availableParallelism() - 2));
+/** Two cores stay free for the person at the machine. PTM_THREADS = fewer, when several scripts run at once. */
+export const THREADS = Math.max(1, Math.min(Number(process.env.PTM_THREADS ?? 14), availableParallelism() - 2));
 
 export const isMain = (url: string): boolean => isMainThread && process.argv[1] === fileURLToPath(url);
 

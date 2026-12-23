@@ -3,11 +3,12 @@ import { BALANCE, BYLAWS, LANDMARKS, MINORS, NAME_WORDS, TRAITS } from '../../co
 import type { Game } from '../game.ts';
 import type { LotSlot, Offer, Plot, Run } from '../meta-types.ts';
 import { hash, rng, type Rng } from '../rng.ts';
-import type { BylawId, LandmarkId, MinorId, TraitId } from '../types.ts';
+import type { BylawId, HouseSpec, LandmarkId, MinorId, TraitId } from '../types.ts';
 import { rowNow } from './base.ts';
 import { metaStats, plotNeighbours, PLOTS } from './kit.ts';
 import { fits, legalMix, majorsFor, pipsOf, rulesOf, seenMajors } from './mix.ts';
-import { estimateOffer } from './spec.ts';
+import { estimateLater } from './estimates.ts';
+import { specOf } from './spec.ts';
 
 const seenMinors = (g: Game): MinorId[] => (Object.keys(MINORS) as MinorId[]).filter((id) => id in g.s.seen);
 
@@ -86,12 +87,15 @@ export function drawOffers(g: Game, lot: number, reroll: number): Offer[] {
     });
   }
   if (run.uniform && want.majors === 1) spreadMinors(g, offers, budget, rules);
-  for (const o of offers) {
-    o.estimate = g.hurry ? 0 : estimateOffer(g, o);
-    for (const id of o.majors) s.majors[id] ??= { stars: {}, finished: 0, mastered: false, underLaw: [], lawStars: {} };
+  const specs: HouseSpec[] = [];
+  for (const offer of offers) {
+    if (!g.hurry) specs.push(specOf(g, 0, { kind: 'lot', offer })!);
+    for (const id of offer.majors) s.majors[id] ??= { stars: {}, finished: 0, mastered: false, underLaw: [], lawStars: {} };
   }
-  const slowest = offers.reduce((a, b) => (b.estimate > a.estimate ? b : a), offers[0]!);
-  if (offers.length > 1) slowest.keys += BALANCE.keys.slowest;
+  // three whole houses cost up to half a second: they are counted later, and the slowest card is known then
+  const extra = offers.length > 1 ? BALANCE.keys.slowest : 0;
+  if (g.hurry) offers[0]!.keys += extra;
+  else estimateLater(g, offers, specs, extra);
   return offers;
 }
 

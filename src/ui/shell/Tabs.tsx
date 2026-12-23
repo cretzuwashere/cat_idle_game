@@ -1,10 +1,11 @@
 // Tabs appear with their system. One tab = no bar. The next system shows as a single silhouette.
 import { useComputed } from '@preact/signals';
 import { t } from '../../text/index.ts';
-import { frame, game } from '../bridge.ts';
+import { beat, frame, game } from '../bridge.ts';
 import { goTo, NEWS, tab, tabs } from '../registry.ts';
 import { toast } from '../toasts.ts';
 import { Icon, type IconId } from './Icon.tsx';
+import { useOnBody } from './onBody.ts';
 
 /** ids of the open tabs, joined: changes only when a tab appears */
 export function useOpenTabs() {
@@ -22,7 +23,9 @@ export function Tabs() {
     return '';
   });
   const ids = open.value.split(' ');
-  if (ids.length < 2 && !next.value) return null;
+  const none = ids.length < 2 && !next.value;
+  useOnBody('has-tabs', !none);
+  if (none) return null;
   const [, soon] = next.value.split('|');
   return (
     <nav class="tabs" aria-label={t('tabs')}>
@@ -38,7 +41,7 @@ export function Tabs() {
 
 function TabButton({ id }: { id: string }) {
   const def = tabs.value.find((x) => x.id === id)!;
-  const badge = useComputed(() => { frame.value; return def.badge?.(game()) ?? null; });
+  const badge = useComputed(() => { beat.value; return def.badge?.(game()) ?? null; });
   const Art = def.icon;
   return (
     <button class="tab" aria-current={tab.value === id ? 'page' : undefined} onClick={() => goTo(id)}>

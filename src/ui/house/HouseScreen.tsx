@@ -5,10 +5,11 @@ import type { ComponentChildren } from 'preact';
 import type { CatId } from '../../engine/index.ts';
 import { FxLayer } from '../../art/index.tsx';
 import { name, t } from '../../text/index.ts';
-import { act, frame, house, onGame, refusal, shown } from '../bridge.ts';
+import { act, beat, house, onGame, refusal, shown } from '../bridge.ts';
 import { waits } from '../registry.ts';
 import { Icon, type IconId } from '../shell/Icon.tsx';
 import { Sheet } from '../shell/Sheet.tsx';
+import { useOnBody } from '../shell/onBody.ts';
 import { filled, Slot } from '../shell/Slot.tsx';
 import { CatPic } from './art.tsx';
 import { CatsPanel, list } from './Cats.tsx';
@@ -49,15 +50,16 @@ export function HouseScreen() {
   const slim = useComputed(() => !two.value && !!house.value && (house.value.spec.kind !== 'first' || house.value.shelves.length >= 4));
   const see = useComputed(() => Object.entries(shows.value).filter(([, on]) => on).map(([k]) => k).join(' '));
   if (!has.value) return <><Households />{falling.value ? <HouseFall /> : <HouseDone />}</>;
+  const tools = !two.value && see.value.includes('cats');
   const cats = <Panel title={t('cats')} id="cats"><CatsPanel /></Panel>;
   return (
-    <main class="house">
+    <main class={`house${tools && slim.value ? ' house-slim' : ''}`}>
       <div class="room">
         <Households />
         <HouseHead slim={slim.value} />
         <Slot name="houseHead" />
         {see.value.includes('goal') && !slim.value && <Goal />}
-        {!two.value && see.value.includes('cats') && <Tools plans={plans.value} helpers={helpers.value !== ''} slim={slim.value} />}
+        {tools && <Tools plans={plans.value} helpers={helpers.value !== ''} slim={slim.value} />}
         <Wall />
         <ActionBar />
       </div>
@@ -138,6 +140,7 @@ const AMOUNTS: Amount[] = [1, 10, 'max'];
 const useLater = () => useComputed(() => (house.value?.loop ?? 0) > 0 || (house.value?.habits.length ?? 0) > 0 || house.value?.spec.kind !== 'first');
 
 function ActionBar() {
+  useOnBody('has-bar');
   const later = useLater();
   const ready = useComputed(() => house.value?.toppleWhy === null);
   const no = useComputed(() => { const r = refusal.value; return r ? `${t(r.type)}: ${t(`why.${r.why}`)}${r.n % 2 ? '' : ' '}` : ''; });
@@ -160,19 +163,20 @@ function ActionBar() {
   );
 }
 
+const Tool = ({ id, icon, label, count, hot, dot }: { id: SheetId; icon: IconId; label: string; count?: ComponentChildren; hot?: boolean; dot?: boolean }) => (
+  <button class={`btn tool${hot ? ' tool-hot' : ''}${count === undefined && !dot ? ' tool-plain' : ''}`} onClick={() => { sheet.value = id; }}><Icon id={icon} size={18} /><span>{label}</span>{count !== undefined && <b class="num">{count}</b>}{dot && <i class="tool-dot" data-testid="better-seat"><span class="sr">{t('betterSeat')}</span></i>}</button>
+);
 /** Doors to the sheets on a phone. */
 function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; slim: boolean }) {
   const cats = useComputed(() => (house.value ? `${house.value.cats.length}/${seatsNow(house.value)}` : ''));
   const habits = useComputed(() => String(house.value?.habits.length ?? 0));
   const later = useLater();
   const draft = useComputed(() => !!house.value?.draft);
-  const next = useComputed(() => { frame.value; return waits.value() || undefined; });
+  const next = useComputed(() => { beat.value; return waits.value() || undefined; });
   const goal = useComputed(() => { const top = house.value?.shelves.find((s) => s.need !== null); return top ? `${top.items}/${top.need}` : ''; });
-  const Tool = ({ id, icon, label, count, hot, dot }: { id: SheetId; icon: IconId; label: string; count?: ComponentChildren; hot?: boolean; dot?: boolean }) => (
-    <button class={`btn tool${hot ? ' tool-hot' : ''}`} onClick={() => { sheet.value = id; }}><Icon id={icon} size={18} /><span>{label}</span>{count !== undefined && <b class="num">{count}</b>}{dot && <i class="tool-dot" data-testid="better-seat"><span class="sr">{t('betterSeat')}</span></i>}</button>
-  );
+  const many = 1 + [later.value, plans, helpers, filled('aside')].filter(Boolean).length >= 3;
   return (
-    <div class={`tools${slim ? ' tools-slim' : ''}`}>
+    <div class={`tools${slim ? ' tools-slim' : many ? ' tools-many' : ''}`}>
       {slim && <><Tool id="goal" icon="down" label={t('goalShort')} count={goal} /><Hint at="goal" /></>}
       <Tool id="cats" icon="cat" label={t('cats')} count={cats} dot={betterSeat.value} />
       {later.value && (draft.value ? <Tool id="draft" icon="card" label={t(slim ? 'habitShort' : 'chooseHabitShort')} {...(slim ? { count: '!' } : {})} hot /> : <Tool id="habits" icon="card" label={t('habits')} count={habits} />)}

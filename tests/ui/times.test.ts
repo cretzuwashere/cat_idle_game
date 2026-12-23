@@ -1,29 +1,42 @@
 // "How long until...": one source, and it has to be true. The house is really played and the promise compared.
 import { describe, expect, it } from 'vitest';
-import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
 import { BOTS } from '../../sim/bots.ts';
 import { simulate } from '../../sim/simulate.ts';
-import { Game, type HouseholdId, MANUAL } from '../../src/engine/index.ts';
+import { estimateLoop, Game, type HouseholdId, LOOKAHEAD, MANUAL, type Policy } from '../../src/engine/index.ts';
 import { clockChange, houseTime, loopTime } from '../../src/ui/times.ts';
+import { clear, helpers, milestone, need, oldAddress, roomy, stand } from '../../e2e/meta/state.ts';
 
-const load = async (id: string) => Game.load(await openCheckpoint((await listCheckpoints()).find((c) => c.id === id)!));
+/** A late game with new houses, played by the helpers; the front one stands in loop 2, or it is the Old Address in its first. */
+const load = async (id: 'litter-3' | 'town-4' | 'tour-3', old = false): Promise<Game> => Game.load(await milestone(id, (g) => {
+  const kind = ({ 'litter-3': 'litter', 'town-4': 'district', 'tour-3': 'country' } as const)[id];
+  helpers(g);
+  if (old) oldAddress(g);
+  else {
+    roomy(g, kind, kind === 'litter' ? {} : { lots: 2, jobs: 2 });
+    stand(g, 0, 1);
+    if (kind !== 'litter') { stand(g, 1); stand(g, 2); }
+  }
+  for (const h of g.s.households) g.dispatch({ type: 'policy', hh: h.id, policy: null });
+}));
 const pause = () => new Promise((r) => { setTimeout(r, 35); }); // one house per frame is counted
 
 describe('times', () => {
-  for (const [id, hh] of [['litter-3', 0], ['town-4', 1], ['town-4', 2], ['tour-3', 2]] as [string, HouseholdId][]) {
-    it(`${id}, household ${hh}: Topple and end come when they were promised`, async () => {
-      const g = await load(id);
+  // the Old Address has its own seats: the end was once counted with those of the street, 260 of 700 s too early
+  for (const [id, hh, old] of [['litter-3', 0], ['litter-3', 0, true], ['town-4', 0, true], ['town-4', 1], ['town-4', 2], ['tour-3', 2]] as ['litter-3', HouseholdId, boolean?][]) {
+    it(`${id}, household ${hh}${old ? ', Old Address' : ''}: Topple and end come when they were promised`, async () => {
+      const g = await load(id, old);
       await pause();
       const house = g.houses[hh]!;
       const [loop, end] = [loopTime(g, hh)!, houseTime(g, hh)!];
       expect(end).toBeGreaterThanOrEqual(loop);
       const { t } = g.s;
       const from = house.s.loop;
+      const step = end < 1000 ? 0.1 : 2; // loops of a second: a Habit two seconds late would be another house
       let toppled = 0;
       let done = 0;
       while (!done && g.s.t - t < end * 2) {
-        g.advance(5);
-        if (house.s.drafts.length) g.dispatch({ type: 'habit', hh, card: 0 });
+        for (let i = 0; i < 9 && house.s.drafts.length; i++) g.dispatch({ type: 'habit', hh, card: 0 }); // at once, as the helpers do
+        g.advance(step);
         if (!toppled && (house.s.loop > from || house.s.done)) toppled = g.s.t - t;
         if (house.s.done || g.houses[hh] !== house) done = g.s.t - t;
       }
@@ -39,7 +52,9 @@ describe('times', () => {
     const { t } = g.s;
     const end = houseTime(g, 1)!;
     const from = house.s.loop;
-    for (let i = 0; i < 80 && house.s.loop < from + 1; i++) {
+    const steps = Math.ceil(loopTime(g, 1)! / 10) * 1.2 + 5; // past the next Topple
+    need(from + 1 < house.spec.loops.length - 1, 'the Topple in this test should not be the last');
+    for (let i = 0; i < steps && house.s.loop < from + 1; i++) {
       g.advance(10);
       expect(Math.abs(houseTime(g, 1)! - (end - (g.s.t - t)))).toBeLessThan(end * 0.1);
     }
@@ -47,9 +62,8 @@ describe('times', () => {
   });
 
   it('says nothing where nobody can tell', async () => {
-    const g = await load('town-4');
-    const hh = ([0, 1, 2] as const).find((i) => !g.houses[i]) ?? 3;
-    expect([loopTime(g, hh), houseTime(g, hh)]).toEqual([null, null]);
+    const g = Game.load(await milestone('town-4', (x) => clear(x)));
+    for (const hh of [0, 1, 2, 3] as const) expect([loopTime(g, hh), houseTime(g, hh)]).toEqual([null, null]);
   });
 });
 
@@ -61,7 +75,15 @@ function byHand(minutes: number): Game {
   const from = Game.create(5);
   simulate(BOTS.casual!(5), { seed: 5, maxHours: minutes / 60, from });
   from.dispatch({ type: 'policy', hh: 0, policy: MANUAL });
-  while (from.houses[0]!.s.drafts.length) from.dispatch({ type: 'habit', hh: 0, card: 0 });
+  need(from.houses[0], `no house stands in minute ${minutes}`);
+  for (let i = 0; i < 9 && from.houses[0].s.drafts.length; i++) from.dispatch({ type: 'habit', hh: 0, card: 0 });
+  if (from.houses[0].whyTopple() === null) { // nothing left to wait for: the clock of the next loop
+    from.dispatch({ type: 'topple', hh: 0 });
+    need(from.houses[0], `the house of minute ${minutes} ends here`);
+    for (let i = 0; i < 9 && from.houses[0].s.drafts.length; i++) from.dispatch({ type: 'habit', hh: 0, card: 0 });
+    from.advance(10);
+  }
+  need(from.houses[0].whyTopple() !== null, `the house of minute ${minutes} is ready to Topple`);
   played.set(minutes, structuredClone(from.s));
   return from;
 }
@@ -74,11 +96,25 @@ function sensible(g: Game): number[] {
   return h.goodsAt.filter((goods) => { const c = now.fork(); return goods !== c.top && c.stock(goods, 1).ok && eta(c) <= eta(now); });
 }
 
+/** The earliest Topple that any of these hands finds: what the clock says has to be true, not only like its own estimate. */
+const HANDS: Partial<Policy>[] = [{}, { stockEvery: 1 }, { stockEvery: 3 }, { packGain: 1 }, { packGain: 3 }, { sweepGain: 1.1 }, { sweepGain: 2 }, { sweep: false }];
+const earliest = (g: Game): number => Math.min(...HANDS.map((hand) => estimateLoop(g.houses[0]!, null, g.houseNow(0), { ...LOOKAHEAD, ...hand }, 4e5).sec));
+/** What the button says before the tap; only so many are counted per frame. */
+async function label(g: Game, goods: number): Promise<number | null> {
+  for (let i = 0; i < 5; i++) {
+    const change = clockChange(g, 0, { type: 'stock', goods, count: 1 });
+    if (change !== null) return change;
+    await new Promise((r) => { setTimeout(r, 60); });
+  }
+  return null;
+}
+
 describe('the Topple clock, played by hand', () => {
   let purchases = 0;
+  let delays = 0;
   for (const minutes of [2, 12, 16, 25, 40, 65]) {
     for (const pause of [1, 24]) {
-      it(`minute ${minutes}, a purchase every ${pause} s: it never goes up`, () => {
+      it(`minute ${minutes}, a purchase every ${pause} s: it never goes up without a reason`, async () => {
         const g = byHand(minutes);
         const loop = g.houses[0]!.s.loop;
         let last = loopTime(g, 0)!;
@@ -90,10 +126,19 @@ describe('the Topple clock, played by hand', () => {
           if (i % (pause * 4) === 0) {
             const [goods] = sensible(g);
             if (goods !== undefined) {
+              const said = await label(g, goods);
+              const before = earliest(g);
               g.dispatch({ type: 'stock', hh: 0, goods, count: 1 });
               bought++;
               const then = loopTime(g, 0)!;
-              expect(then, `purchase of ${goods}, step ${i}`).toBeLessThanOrEqual(at + 1);
+              const why = `purchase of ${goods}, step ${i}: ${at} to ${then}`;
+              if (then > at + 1) { // the only reason: the Sweep that is due needed the money. Then nobody topples earlier, and the button said it
+                const now = earliest(g);
+                expect(now, why).toBeGreaterThan(before * 1.2);
+                expect(then, why).toBeLessThanOrEqual(now + 1);
+                expect(said, why).toBeGreaterThan(5);
+                delays++;
+              }
               at = then;
             }
           }
@@ -104,10 +149,20 @@ describe('the Topple clock, played by hand', () => {
     }
   }
 
-  it('the runs above really bought things', () => { expect(purchases).toBeGreaterThan(100); });
+  it('the runs above really bought things', () => { expect(purchases).toBeGreaterThan(100); expect(delays).toBeLessThan(purchases / 50); });
 
   it('answers a purchase at once, and a bad Sweep makes it go up', () => {
-    const g = byHand(32);
+    // a moment with something sensible to buy, and a Sweep that the engine says costs half a minute
+    const hurts = (g: Game) => {
+      const [h, now] = [g.houses[0]!, g.houseNow(0)];
+      const swept = h.fork();
+      const goods = h.goodsAt.filter((x) => x !== h.top).at(-1)!;
+      swept.settle(now);
+      return sensible(g).length > 0 && swept.sweep(goods).ok && estimateLoop(swept, null, now, LOOKAHEAD, 4e5).sec > estimateLoop(h, null, now, LOOKAHEAD, 4e5).sec + 30;
+    };
+    const minute = Array.from({ length: 24 }, (_, i) => 20 + i * 2).find((m) => hurts(byHand(m)));
+    need(minute, 'in no minute of house 1 a Sweep hurts');
+    const g = byHand(minute);
     const before = loopTime(g, 0)!;
     const [good] = sensible(g);
     g.dispatch({ type: 'stock', hh: 0, goods: good!, count: 1 });

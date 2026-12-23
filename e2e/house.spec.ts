@@ -82,14 +82,33 @@ test('the whole first house, played with the buttons on the screen', async ({ pa
 });
 
 test('stock ×10 and Max, and the price is the one that is paid', async ({ page }) => {
-  await openWith(page, played(20), ALL_READ);
+  await page.clock.install(); // the game stands still between the steps, so amounts can be compared
+  // rich enough for the next ten: the test is about the buttons, not about waiting for money
+  await openWith(page, played(20, { edit: (g) => { g.houses[0]!.s.cash += g.houses[0]!.income * 36_000; } }), ALL_READ);
+  await page.clock.runFor(1000);
   const table = page.getByTestId('shelf-0');
   const items = async () => Number(await table.getByTestId('items').textContent());
-  const before = await items();
-  await button(page, 'Max').click();
-  await expect(button(page, 'Max')).toHaveAttribute('aria-pressed', 'true');
-  await table.getByRole('button', { name: /^Stock/ }).click();
-  await expect.poll(items).toBeGreaterThan(before);
+  const amount = (text: string | null) => { // "31.4 M"
+    const [, n, unit = ''] = /([\d.,]+)\s*([A-Z][a-z]*)?/.exec(text ?? '')!;
+    return Number(n!.replace(/,/g, '')) * 1000 ** ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx'].indexOf(unit);
+  };
+  const cash = async () => amount(await page.getByTestId('cash').textContent());
+  const buy = async (mode: string) => {
+    await button(page, mode).click();
+    await expect(button(page, mode)).toHaveAttribute('aria-pressed', 'true');
+    await page.clock.runFor(200);
+    const before = { items: await items(), cash: await cash(), price: amount(await table.locator('.tag-price').textContent()) };
+    await table.getByRole('button', { name: /^Stock/ }).click();
+    await page.clock.runFor(200);
+    return { more: await items() - before.items, paid: before.cash - await cash(), ...before };
+  };
+  const ten = await buy('×10');
+  expect(ten.more).toBe(10);
+  expect(Math.abs(ten.paid - ten.price)).toBeLessThan(ten.cash * 0.01); // both amounts are shown with three digits
+  const max = await buy('Max');
+  expect(max.more).toBeGreaterThan(0);
+  expect(max.price).toBeLessThanOrEqual(max.cash * 1.01);
+  expect(Math.abs(max.paid - max.price)).toBeLessThan(max.cash * 0.01);
 });
 
 test('a Sweep: before and after are shown first, then the rubble is what was promised', async ({ page }) => {

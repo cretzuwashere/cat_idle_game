@@ -15,7 +15,6 @@ import type { CatId, CatSheet, HabitId, HouseKind, HouseSpec, LawId, LoopSpec, S
 import { isOpen, isSide, rowNow, runRow } from './base.ts';
 import { catSheet, teamOf } from './cats.ts';
 import { easeOf, stairsOf } from './ease.ts';
-import { Estimate, savedOrBest } from './estimates.ts';
 import { actsInside, extraOf, kitSources, metaStats } from './kit.ts';
 import { capitalsOf, drawMajors, fits, majorsFor, rulesOf, seenMajors } from './mix.ts';
 
@@ -473,9 +472,3 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
 }
 
 export { WHOLE_HOUSE } from './estimates.ts';
-/** The estimate on a card: a real run with the saved plan of the front household, or the best of a dozen if there is none. */
-export function estimateOffer(g: Game, offer: Offer): number {
-  const spec = specOf(g, 0, { kind: 'lot', offer });
-  return spec ? estimateSpec(g, 0, spec) : 0;
-}
-export const estimateSpec = (g: Game, hh: HouseholdId, spec: HouseSpec): number => new Estimate(spec, savedOrBest(g.s.households[hh]!.plan)).finish();

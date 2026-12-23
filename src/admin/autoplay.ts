@@ -1,6 +1,6 @@
 // A simple player who acts through the same actions as the buttons. Not clever and no measure of balance (that is sim/bots.ts):
 // it only keeps every layer moving, so that a skip arrives somewhere.
-import { BALANCE, STARS } from '../content/index.ts';
+import { STARS } from '../content/index.ts';
 import {
   candidatePlans, defaultRun, estimateLoop, fit, LOOKAHEAD, MANUAL, metaViews, type Action, type CardId, type Game, type HouseholdId, type HouseOrder,
   type KeyId, type LandmarkId, type MetaViews, type Policy, type StarId, type TraitId,
@@ -92,7 +92,7 @@ export class Autoplay {
     const { run } = this.game!.s;
     const jobs = run.jobs.flatMap((x, job): HouseOrder[] => (x.state === 'open' ? [{ kind: 'commission', job }] : []));
     const lots = v.offers().map(({ offer }): HouseOrder => ({ kind: 'lot', offer }));
-    const moonlit = run.kind === 'eclipse' && run.moonlight >= BALANCE.moonlight.goal;
+    const moonlit = run.kind === 'eclipse' && run.moonlight >= run.moonlightGoal;
     const list: HouseOrder[] = [];
     if (hh === 0) list.push({ kind: 'phase' });
     if (!run.complete) list.push(...(hh !== 0 || moonlit ? [...jobs, ...lots] : [...lots, ...jobs]));

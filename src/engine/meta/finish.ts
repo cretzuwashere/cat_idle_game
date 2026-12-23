@@ -261,10 +261,13 @@ function finishTower(g: Game, r: Result): void {
 function finishDare(g: Game, id: keyof typeof DARES): number {
   const { s } = g;
   if (!addOnce(s.dares, id)) return 0;
-  const { reward } = DARES[id]!;
-  addOnce(s.autos, reward);
-  own(g, reward);
-  g.emit({ type: 'gain', t: s.t, what: 'auto', id: reward, n: 1 });
+  const { reward, treats = 0 } = DARES[id]!;
+  if (reward) {
+    addOnce(s.autos, reward);
+    own(g, reward);
+    g.emit({ type: 'gain', t: s.t, what: 'auto', id: reward, n: 1 });
+  }
+  payTreat(g, treats);
   payKeys(g, BALANCE.keys.dare);
   bump(g, 'D', s.dares.length);
   tally(g, 'dares', s.dares.length);

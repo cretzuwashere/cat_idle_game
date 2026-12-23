@@ -5,9 +5,9 @@ import {
 import type { Game } from '../game.ts';
 import { cloneHouseState, House } from '../house/house.ts';
 import { candidatePlans } from '../house/plans.ts';
-import { estimateHouse, estimateLoop } from '../house/view.ts';
+import { estimateLoop } from '../house/view.ts';
 import type {
-  Counter, Goal, HouseholdId, HouseholdView, HouseOrder, MetaViews, NodeView, OfferView, PendingChoice, RunOption, RunView, SkyView,
+  Counter, Goal, HouseholdId, HouseholdView, HouseOrder, MetaViews, NodeView, Offer, OfferView, PendingChoice, RunOption, RunView, SkyView,
 } from '../meta-types.ts';
 import type {
   AchievementId, BylawId, CapitalId, CardId, CatId, CustomId, DareId, HouseSpec, KeyId, LawId, Plan, PhaseId, Reason, SceneId, SouvenirId, StarId,
@@ -24,27 +24,34 @@ import {
 } from './kit.ts';
 import { doneLots, lastLot, nextSlot, phaseCards, queueSize, resultOf, ropesNeeded, whyBuild } from './lots.ts';
 import { clash, seenMajors } from './mix.ts';
-import { kitFrame, kitFrameNow, nextKind, uniformPlot, whyCustom, whyPlot, whyRun, whyStart } from './runs.ts';
-import { nextNo, offerRecipe, specOf, WHOLE_HOUSE, withoutKit } from './spec.ts';
+import { kitFrame, kitFrameNow, lampsNeeded, nextKind, uniformPlot, whyCustom, whyPlot, whyRun, whyStart } from './runs.ts';
+import { Estimate, isCounted, misfitOf, slowestOf } from './estimates.ts';
+import { nextNo, offerRecipe, specOf, withoutKit } from './spec.ts';
 import { count, nextUnlock } from './unlocks.ts';
 
 const keysOf = <T extends string>(table: Partial<Record<T, unknown>>): T[] => Object.keys(table) as T[];
 
 // ---------------------------------------------------------------- the street
-function offers(g: Game): OfferView[] {
+function offers(g: Game, peek = false): OfferView[] {
   const next = nextSlot(g);
   if (!next) return [];
   const { run, majors } = g.s;
-  const slowest = next.slot.offers.reduce((a, b) => (b.estimate > a.estimate ? b : a), next.slot.offers[0]!);
-  return next.slot.offers.map((offer) => {
+  const ready = !peek || next.slot.offers.every(isCounted);
+  const slowest = ready ? slowestOf(next.slot.offers) : null;
+  return next.slot.offers.map((card) => {
+    const offer = ready ? card : uncounted(card);
     const order: HouseOrder = { kind: 'lot', offer };
     return {
       offer, address: run.firstAddress + nextNo(run) - 1, recipe: offerRecipe(g, offer),
       bestStars: Math.min(...offer.majors.map((id) => majors[id]?.stars[eraOf(run.kind)] ?? 0)),
-      par: parOf(specOf(g, 0, order)!) ?? 0, slowest: offer === slowest, why: whyBuild(g, 0, order),
+      par: parOf(specOf(g, 0, order)!) ?? 0, slowest: card === slowest, ready, why: whyBuild(g, 0, order),
     };
   });
 }
+
+/** The card without the two numbers that are not known yet. Its order is as good as any: the engine looks the card up by its seed. */
+const uncounted = ({ lot, card, kind, seed, majors, turns, minors, pips, name }: Offer): Offer =>
+  ({ lot, card, kind, seed, majors, turns, minors, pips, name, estimate: 0, keys: 0 });
 
 /** What the next run may be. Runs chosen in advance are taken as done. */
 function options(g: Game): RunOption[] {
@@ -94,8 +101,8 @@ function runView(g: Game): RunView {
     kind: run.kind, index: run.index, complete: run.complete, lots, total: run.total,
     jobs: run.jobs.map((job, i) => ({ job: i, major: job.major, state: job.state, hh: s.households.find((h) => builds(h.order, i))?.id ?? null })),
     commissions: { done: run.jobs.filter((x) => x.state === 'done').length, need: run.jobs.length },
-    moonlight: eclipse ? { have: run.moonlight, need: BALANCE.moonlight.goal } : null,
-    lamps: eclipse ? { lit: run.lamps.lit, need: Math.min(BALANCE.lampsPerEclipse, run.lamps.lit + darkThings(s).length) } : null,
+    moonlight: eclipse ? { have: run.moonlight, need: run.moonlightGoal } : null,
+    lamps: eclipse ? { lit: run.lamps.lit, need: lampsNeeded(g) } : null,
     oldAddress: oldLot ? { lot: oldLot, why: whyBuild(g, 0, { kind: 'again', mode: 'oldAddress', lot: oldLot.id }) } : null,
     next: { options: options(g), why: whyStart(g), planned: s.nextRuns, ahead: metaStats(g).runsAhead },
   };
@@ -138,13 +145,19 @@ function askable(g: Game, hh: HouseholdId): House | null {
   return copy;
 }
 
-function strength(g: Game, hh: HouseholdId): { without: number; you: number } | null {
+/** The two houses of a strength line that are being counted, by the finished house they belong to. */
+const counting = new WeakMap<object, { about: string; pair: Estimate[] }>();
+function strength(g: Game, hh: HouseholdId, more = () => true): { without: number; you: number } | null | undefined {
   const running = g.houses[hh];
   const last = running ? { spec: running.spec, habits: running.s.habits, plan: running.s.plan, sec: 0 } : g.ended[hh];
   if (!last || last.spec.kind === 'first') return null;
-  const time = (spec: HouseSpec): number => estimateHouse(House.start(spec), last.plan, WHOLE_HOUSE, 4_000_000, last.habits).sec;
-  const you = time(last.spec);
-  const without = time(withoutKit(last.spec));
+  const count = (spec: HouseSpec) => new Estimate(spec, last.plan, last.habits, 4_000_000);
+  const about = JSON.stringify([last.habits, last.plan]);
+  let known = counting.get(running ?? last);
+  if (known?.about !== about) counting.set(running ?? last, known = { about, pair: [count(last.spec), count(withoutKit(last.spec))] });
+  const { pair } = known;
+  for (const x of pair) for (; !x.done; x.next()) if (!more()) return undefined;
+  const [you, without] = pair.map((x) => x.finish()) as [number, number];
   return last.sec ? { without: (last.sec * without) / you, you: last.sec } : { without, you };
 }
 
@@ -187,7 +200,7 @@ function goals(g: Game): Goal[] {
     out.push({ id: 'run', have: doneLots(run) + run.jobs.filter((x) => x.state === 'done').length, need: run.total + run.jobs.length, eta: null });
   }
   if (run.kind === 'eclipse' && !run.complete) {
-    out.push({ id: 'moonlight', have: run.moonlight, need: BALANCE.moonlight.goal, eta: null }, { id: 'lamps', have: run.lamps.lit, need: BALANCE.lampsPerEclipse, eta: null });
+    out.push({ id: 'moonlight', have: run.moonlight, need: run.moonlightGoal, eta: null }, { id: 'lamps', have: run.lamps.lit, need: lampsNeeded(g), eta: null });
   }
   for (const counter of COUNTED) {
     const next = nextUnlock(g, counter);
@@ -230,7 +243,7 @@ export function metaViews(g: Game): MetaViews {
   const { s } = g;
   return {
     goals: () => goals(g),
-    offers: () => offers(g),
+    offers: (peek) => offers(g, peek),
     run: () => runView(g),
     keys: () => ({
       left: keysLeft(s), ring: s.run.keys, spare: spareKeys(s), nodes: nodes<KeyId>(KEYS, s.run.tree, (id) => whyKey(g, id)), why: s.run.packed ? 'locked' : null,
@@ -298,7 +311,11 @@ export function metaViews(g: Game): MetaViews {
       const { sec, finished } = estimateLoop(house, plan, house.s.at, undefined, 100_000 * house.spec.pace);
       return finished ? sec : null;
     },
-    strength: (hh) => strength(g, hh),
+    misfit(offer, more = () => true) {
+      const card = g.s.run.slots[offer.lot]?.offers.find((o) => o.seed === offer.seed);
+      return card ? misfitOf(card, specOf(g, 0, { kind: 'lot', offer: card })!, s.households[0]!.plan, more) : null;
+    },
+    strength: (hh, more) => strength(g, hh, more),
     advice(hh) {
       const house = askable(g, hh);
       if (!house || !('ba_advice' in s.seen)) return [];

@@ -3,9 +3,9 @@
 import { computed, signal } from '@preact/signals';
 import { BALANCE, HABITS } from '../../content/index.ts';
 import { MANUAL, previewSweep, type CatId, type House, type HouseView, type HabitId, type Placement, type Plan, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
-import { frame, game, house, live, seen, shown } from '../bridge.ts';
+import { beat, frame, game, house, live, seen, shown, thrifty } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
-import { clockChange } from '../times.ts';
+import { clockChange, loopTime } from '../times.ts';
 
 export const POSTURES: PostureId[] = ['shove', 'knead', 'stare', 'nap'];
 
@@ -32,6 +32,25 @@ export const openShelf = (pos: number): void => { selected.value = pos; open('sh
 
 export const running = (): House | null => game().houses[shown.value] ?? null;
 const now = () => game().houseNow(shown.value);
+
+/** What was bought or toppled last: after that the time below is asked again at once. */
+const lately = live(() => { const h = running(); return h ? `${shown.value} ${h.s.spec.seed} ${h.s.loop} ${h.s.items}` : ''; });
+/** Seconds to the next Topple of the house on screen (times.ts), null = nobody knows. Counting it can take some milliseconds. */
+const askTime = thrifty(() => loopTime(game(), shown.value));
+const again = signal(0);
+let askedFor = '';
+let time: number | null = null;
+export const toGo = computed(() => {
+  beat.value; again.value;
+  const key = lately.value;
+  if (!key) return time = null;
+  if (key !== askedFor) { // not in the same breath as the purchase or the Topple
+    askedFor = key;
+    setTimeout(() => { again.value++; });
+    return time;
+  }
+  return time = askTime(key);
+});
 
 // ---------------------------------------------------------------- the first minutes
 /** Nothing is on screen before it means something (GDD 19): the very first loop starts with one table, one button. */

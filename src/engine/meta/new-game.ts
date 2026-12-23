@@ -16,7 +16,7 @@ export function newGame(seed: number): GameState {
     seed, t: 0, tOnline: 0, tAway: 0, away: false, counters: {}, seen: {}, bestAddress: 1, weights: [0, 0], history: [], nextLotId: 1, peakLog10: 0,
     run: {
       kind: 'first', index: 1, no: 0, firstAddress: 1, total: 1, slots: [], jobs: [], complete: false, bylaw: null, plot: null, customs: [],
-      law: null, uniform: null, instincts: [], keys: 0, tree: [], cardsUsed: [], moonlight: 0, lamps: { won: 0, lit: 0 }, packed: null, repacks: 0,
+      law: null, uniform: null, instincts: [], keys: 0, tree: [], cardsUsed: [], moonlight: 0, moonlightGoal: 0, lamps: { won: 0, lit: 0 }, packed: null, repacks: 0,
       oldAddress: 'none',
     },
     nextRuns: [], trips: [], runsDone: 0, recentMajors: [], recentInstincts: [],

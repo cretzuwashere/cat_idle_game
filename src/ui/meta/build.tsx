@@ -1,6 +1,7 @@
 // Who builds what: the household a tap on "Move in" or "Build" speaks for, and what happens when it is busy (the queue).
-import { signal } from '@preact/signals';
-import { metaStats, type HouseholdId, type HouseOrder, type JobView, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
+import { signal, useSignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import { metaStats, type HouseholdId, type HouseOrder, type JobView, type MetaViews, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
 import { BALANCE } from '../../content/index.ts';
 import { fmtTime } from '../../format.ts';
 import { houseName, ruleAt, starRule } from '../../text/content.ts';
@@ -88,12 +89,12 @@ export function Hands({ order }: { order: HouseOrder }) {
 // ---------------------------------------------------------------- the cards
 export function Offers() {
   const { list, rerolls } = useView(() => {
-    const offers = views().offers();
+    const offers = views().offers(true);
     const { run } = game().s;
     const slot = offers.length ? run.slots[offers[0]!.offer.lot] : null;
     return { list: offers, rerolls: slot ? slot.rerolls : 0 };
   });
-  const queue = useView(() => { const o = views().offers()[0]; return !!o && wayFor({ kind: 'lot', offer: o.offer }).how === 'queue'; });
+  const queue = useView(() => { const o = views().offers(true)[0]; return !!o && wayFor({ kind: 'lot', offer: o.offer }).how === 'queue'; });
   if (!list.length) return null;
   const corner = list[0]!.offer.kind !== 'lot';
   return (
@@ -119,6 +120,31 @@ const rerollsLeft = (used: number): number => Math.max(0, metaStats(game()).offe
 /** The third star: the conditions of all traits, or a present where there is none. */
 export const thirdStar = (majors: readonly string[]): string => majors.map(starRule).join(' ') || t('star.free');
 
+/** The saved plan was made for another house: says so before anybody waits all day, and builds with better seats at one tap. */
+function Misfit({ offer }: { offer: OfferView['offer'] }) {
+  const found = useSignal<ReturnType<MetaViews['misfit']>>(null);
+  const plan = useView(() => JSON.stringify(game().s.households[0]!.plan));
+  useEffect(() => { // costs up to three whole houses, so a few milliseconds at a time
+    let wait = setTimeout(function count() {
+      const end = performance.now() + 8;
+      const now = views().misfit(offer, () => performance.now() < end);
+      if (now === undefined) wait = setTimeout(count, 40);
+      else found.value = now;
+    }, 100);
+    return () => clearTimeout(wait);
+  }, [offer.seed, plan]);
+  const v = found.value;
+  if (!v) return null;
+  if (!v.suggested) return <p class="offer-small" data-testid="misfit">{t('offers.reseat', { time: fmtTime(v.sec) })}</p>;
+  const order = { kind: 'lot', offer, plan: v.suggested.plan } as const;
+  return (
+    <div class="offer-misfit" data-testid="misfit">
+      <p class="offer-small">{t('offers.misfit', { time: fmtTime(v.sec), best: fmtTime(v.suggested.sec) })}</p>
+      <Build order={order} testid="move-in-seats">{t('offers.seats')}</Build>
+    </div>
+  );
+}
+
 function OfferCard({ x }: { x: OfferView }) {
   const { offer, recipe } = x;
   const run = useView(() => runRule(game().s.run)); // said once, above the cards
@@ -134,13 +160,14 @@ function OfferCard({ x }: { x: OfferView }) {
       {offer.minors.map((id) => <p key={id} class="offer-small"><Emblem id={id} size={20} /><span><b>{name(id)}.</b> {ruleAt(id, runPace())}</span></p>)}
       {extra.length > 0 && <p class="offer-small muted-ink">{t('offers.also', { list: extra.map(name).join(', ') })}</p>}
       <dl class="offer-facts">
-        <div><dt>{t('offers.time')}</dt><dd class="num">≈ {fmtTime(offer.estimate)}</dd></div>
-        <div><dt>{t('done.keys')}</dt><dd class="num"><Icon id="key" size={16} />{offer.keys}{x.slowest && <small>{t('offers.slowest')}</small>}</dd></div>
+        <div><dt>{t('offers.time')}</dt><dd class="num">{x.ready ? `≈ ${fmtTime(offer.estimate)}` : '…'}</dd></div>
+        <div><dt>{t('done.keys')}</dt><dd class="num"><Icon id="key" size={16} />{x.ready ? offer.keys : '…'}{x.slowest && <small>{t('offers.slowest')}</small>}</dd></div>
         <div><dt>{t('offers.best')}</dt><dd><Stars n={x.bestStars} /></dd></div>
       </dl>
       <details class="offer-stars"><summary>{t('offers.stars')}</summary>
         <ol><li>{t('star.1')}</li><li>{t('star.2', { time: fmtTime(x.par) })}</li><li>{thirdStar(offer.majors)}</li></ol>
       </details>
+      {x.ready && <Misfit offer={offer} />}
       <Build order={{ kind: 'lot', offer }} testid="move-in">{t('moveIn')}</Build>
     </article>
   );
@@ -150,7 +177,7 @@ function OfferCard({ x }: { x: OfferView }) {
 export function Jobs() {
   const v = useView(() => {
     const run = views().run();
-    return { jobs: run.jobs, kind: run.kind, table: 'sy_table' in game().s.seen && run.kind !== 'moon', asked: views().offers().length > 0 };
+    return { jobs: run.jobs, kind: run.kind, table: 'sy_table' in game().s.seen && run.kind !== 'moon', asked: views().offers(true).length > 0 };
   });
   if (!v.jobs.length) return null;
   const done = v.jobs.filter((j) => j.state === 'done').length;

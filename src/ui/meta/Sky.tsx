@@ -15,13 +15,13 @@ export function Sky() {
   const v = useView(() => {
     const sky = views().sky();
     const { run, seen } = game().s;
-    return { laws: sky.laws, dark: sky.dark, lamps: sky.lamps, exam: sky.exam.why, most: sky.exam.maxCards, dust: sky.dust, now: run.kind === 'eclipse', title: runTitle(run.kind, run.index), exams: 'sy_exams' in seen, stars: 'sy_stars2' in seen, log: 'sy_log' in seen, lawcards: 'sy_lawcards' in seen };
+    return { laws: sky.laws, dark: sky.dark, lamps: sky.lamps, exam: sky.exam.why, most: sky.exam.maxCards, dust: sky.dust, now: run.kind === 'eclipse', goal: (({ moonlight, lamps: l }) => ({ moonlight, lamps: l }))(views().run()), title: runTitle(run.kind, run.index), exams: 'sy_exams' in seen, stars: 'sy_stars2' in seen, log: 'sy_log' in seen, lawcards: 'sy_lawcards' in seen };
   });
   useLook(['sy_eclipse', 'sy_lamps', 'sy_log', 'sy_stars2', 'sy_exams', 'sy_lawcards', ...v.laws.map((l) => l.id)]);
   return (
     <>
       {v.lamps > 0 && v.dark.length > 0 && <Relight dark={v.dark} n={v.lamps} />}
-      {v.now && <Section title={v.title} note={t('eclipse.goal', { light: BALANCE.moonlight.goal, lamps: BALANCE.lampsPerEclipse })} testid="eclipse"><RunProgress /></Section>}
+      {v.now && <Section title={v.title} note={t('eclipse.goal', { light: v.goal.moonlight?.need ?? 0, lamps: v.goal.lamps?.need ?? 0 })} testid="eclipse"><RunProgress /></Section>}
       <Section title={t('laws')} note={t('laws.note')} testid="laws">
         <ul class="laws">{v.laws.map((l) => (
           <li key={l.id} class={`law law-${l.state}`}><Emblem id={l.id} size={48} /><div><b class="story">{name(l.id)}</b> <New id={l.id} /> <span class="chip">{t(`law.${l.state}`)}</span><p>{rule(l.id)}</p><p class="law-boon"><Icon id={l.state === 'done' ? 'check' : 'lock'} size={16} /><span>{rule(l.boon)}</span></p></div></li>

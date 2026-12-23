@@ -89,6 +89,7 @@
 .offer { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); border-radius: 6px 6px var(--r-md) var(--r-md); background: linear-gradient(170deg, var(--paper), var(--paper-2)); color: var(--ink); box-shadow: var(--shadow-1); }
 .offer::before { content: ''; position: absolute; top: -5px; left: 50%; width: 62px; height: 13px; margin-left: -31px; background: rgb(255 242 207 / 0.5); transform: rotate(-1.5deg); }
 .offer header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.offer-misfit { display: flex; flex-direction: column; gap: var(--s-2); }
 .offer h3 { font-size: var(--t-lg); color: var(--ink); }
 .offer-trait { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s-2); align-items: start; font-size: var(--t-sm); line-height: 1.32; }
 p.offer-trait { display: block; }
@@ -390,6 +391,12 @@ p.offer-trait { display: block; }
 .next-main, .next-side { min-width: 0; display: grid; gap: var(--s-3); align-content: start; }
 .next-main > .run-head { padding: 0 var(--s-2); }
 .house-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+/* after an update: one quiet line, and the list behind it */
+.caught { display: flex; align-items: center; gap: var(--s-1); }
+.caught .btn:first-child { flex: 1; justify-content: flex-start; min-width: 0; }
+.caught-report { margin-bottom: var(--s-3); }
+.caught-report > summary { display: flex; align-items: center; min-height: var(--touch); font-weight: 700; cursor: pointer; }
+
 .advice { display: grid; gap: var(--s-2); }
 .advice .btn-wide { margin-top: 0; }
 .advice svg { width: 28px; height: 28px; }

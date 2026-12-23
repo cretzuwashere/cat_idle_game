@@ -41,6 +41,35 @@ describe('easeOf', () => {
   });
 });
 
+describe('easeOf where nothing was measured', () => {
+  const both = (a: string, b: string) => easeOf([a, b], [], 6, 6);
+  it('takes the row of two laws also when a third world comes along, in any order, and adds what that one changes', () => {
+    const pairs = Object.keys(EASE).filter((x) => x.includes('+')).map((x) => x.split('+') as [string, string]);
+    expect(pairs.length).toBeGreaterThan(0);
+    const others = Object.keys(EASE).filter((x) => x !== 'none' && !x.includes('+') && !(x in LAWS));
+    for (const [a, b] of pairs) for (const x of others) {
+      const want = both(a, b) + easeOf([x], [], 6, 6) - easeOf([], [], 6, 6);
+      for (const worlds of [[a, b, x], [x, b, a], [b, x, a]]) expect(easeOf(worlds, [], 6, 6), worlds.join()).toBeCloseTo(want, 9);
+    }
+  });
+  it('stays near its known parts: at most half a decade beyond them', () => {
+    const at = (law: string[], m: string[], posts: number, k: number) => easeOf(law, m, posts, k);
+    for (const law of [[], ...Object.keys(LAWS).map((x) => [x])]) for (let i = 0; i < majors.length; i++) {
+      const [a, b, c] = [0, 1, 4].map((d) => majors[(i + d) % majors.length]!) as [TraitId, TraitId, TraitId];
+      for (const posts of [3, 5, 6]) for (const k of [2, 3, 4]) {
+        const parts = [[], [a], [b], [c], [a, b], [a, c], [b, c]].map((m) => at(law, m, posts, k));
+        const e = at(law, [a, b, c], posts, k);
+        expect(e, `${law} ${a} ${b} ${c} ${posts} ${k}`).toBeLessThanOrEqual(Math.max(...parts) + 0.5 + 1e-9);
+        expect(e).toBeGreaterThanOrEqual(Math.min(...parts) - 0.5 - 1e-9);
+      }
+    }
+  });
+  it('is close to what the reference player really needed on low shelves (measured with sim/ease.ts, 2026-12-23)', () => {
+    const real = [-0.45, -0.73, -0.53];
+    [2, 3, 4].forEach((k, i) => expect(Math.abs(easeOf(['law_dough'], ['tr_restless', 'tr_carpet', 'tr_library'], 5, k) - real[i]!)).toBeLessThan(1.5)); // it was 6 off
+  });
+});
+
 describe('stairsOf', () => {
   it('goes by law, the lower one of two, and by "none" without a law', () => {
     expect(stairsOf([], false)).toBe(STAIRS.none);

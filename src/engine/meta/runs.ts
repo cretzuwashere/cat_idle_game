@@ -4,7 +4,7 @@ import { BALANCE, BYLAWS, CUSTOMS, LAWS, PHASES, RUNS } from '../../content/inde
 import type { Game } from '../game.ts';
 import type { Counter, Job, Kit, Plot, Run, RunKind, RunOrder } from '../meta-types.ts';
 import type { BoonId, CatId, CustomId, InstinctId, LawId, Reason, TraitId } from '../types.ts';
-import { addOnce, byCounter, isOpen, runRow } from './base.ts';
+import { addOnce, byCounter, isOpen, rowNow, runRow } from './base.ts';
 import { fillCrew, release, settleSill } from './cats.ts';
 import { drawJobs, drawTown } from './generate.ts';
 import {
@@ -100,8 +100,8 @@ export function whyCustom(g: Game, id: CustomId, planned: readonly RunOrder[] = 
   if (!def) return 'badTarget';
   const r = road(g, planned);
   if (r.customs.includes(id)) return 'taken';
-  return r.customs.length + g.s.trips.flatMap((t) => t.customs).filter((x) => !r.customs.includes(x)).length + 1 < Number(def.from.split(':')[1])
-    && !g.s.trips.some((t) => t.customs.includes(id)) ? 'locked' : null;
+  if (id in g.s.seen || g.s.trips.some((t) => t.customs.includes(id))) return null; // what was open once stays open (D-029)
+  return r.customs.length + g.s.trips.flatMap((t) => t.customs).filter((x) => !r.customs.includes(x)).length + 1 < Number(def.from.split(':')[1]) ? 'locked' : null;
 }
 
 const tripFor = (g: Game, customs: readonly CustomId[]): Run | undefined =>
@@ -204,7 +204,7 @@ const bestKnown = (g: Game): TraitId => seenMajors(g).reduce((a, b) => ((g.s.maj
 function blankRun(kind: RunKind, index: number, no: number, firstAddress: number): Run {
   return {
     kind, index, no, firstAddress, total: null, slots: [], jobs: [], complete: false, bylaw: null, plot: null, customs: [], law: null, uniform: null,
-    instincts: [], keys: 0, tree: [], cardsUsed: [], moonlight: 0, lamps: { won: 0, lit: 0 }, packed: null, repacks: 0, oldAddress: 'none',
+    instincts: [], keys: 0, tree: [], cardsUsed: [], moonlight: 0, moonlightGoal: 0, lamps: { won: 0, lit: 0 }, packed: null, repacks: 0, oldAddress: 'none',
   };
 }
 const openJobs = (majors: (TraitId | null)[], page: (i: number) => number = () => 0): Job[] => majors.map((major, i) => ({ major, page: page(i), state: 'open' }));
@@ -265,6 +265,7 @@ export function beginRun(g: Game, o: RunOrder): void {
     case 'eclipse':
       run.law = o.law;
       run.total = null;
+      run.moonlightGoal = row.moonlight ?? BALANCE.moonlight.goal;
       if (index === 1) for (const x of [...s.town.plots, ...Object.values(s.stamps)]) x!.lit = false;
       break;
     case 'endless':
@@ -395,18 +396,19 @@ export function checkRun(g: Game): void {
   if (!s.nextRuns.length) g.emit({ type: 'choice', t: s.t, what: 'run' });
 }
 
+/** Lamps this Eclipse asks for: its jobs, as many as it began with. When nothing is dark any more there is nothing to wait for. */
+export const lampsNeeded = ({ s }: Game): number => Math.min(s.run.jobs.length, s.run.lamps.lit + darkThings(s).length);
+
 function isFinished(g: Game): boolean {
   const { s } = g;
   const { run } = s;
   const jobs = run.jobs.every((x) => x.state === 'done');
   if (run.kind === 'eclipse') {
-    // lamps still to be chosen count as open; when nothing is dark any more there is nothing to wait for
-    const lamps = run.lamps.lit >= BALANCE.lampsPerEclipse || !darkThings(s).length;
-    return run.moonlight >= BALANCE.moonlight.goal && lamps;
+    return run.moonlight >= run.moonlightGoal && run.lamps.lit >= lampsNeeded(g); // lamps still to be chosen count as open
   }
   if (run.kind === 'moon') {
     if (s.moon.phases.length < ALL_PHASES) return false;
-    if (!run.jobs.length) openRopes(g, BALANCE.ropesPerPhase); // the ropes of the finale
+    if (!run.jobs.length) openRopes(g, rowNow(g).commissions); // the ropes of the finale
     return run.jobs.every((x) => x.state === 'done');
   }
   if (run.kind === 'finale') return false; // the Moon ends it

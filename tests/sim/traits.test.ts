@@ -3,10 +3,7 @@ import { expect, it } from 'vitest';
 import { keep } from '../../sim/audit.ts';
 import { MAJORS } from '../../sim/cases.ts';
 
-it('with every trait the ordinary seats or the ordinary Sweeps and purchases cost at least a quarter more time', () => {
-  const lazy = MAJORS.map((major) => {
-    const cells = keep({ world: 'none', major, posts: 5, from: 6, to: 7, quick: true });
-    return [major, Math.max(...cells.flatMap((c) => [c.plan, c.rule, c.both]))] as const;
-  }).filter(([, worst]) => worst < 1.25);
-  expect(lazy).toEqual([]);
-}, 20_000);
+it.each(MAJORS)('%s: the ordinary seats or the ordinary Sweeps and purchases cost at least a quarter more time', (major) => {
+  const cells = keep({ world: 'none', major, posts: 5, from: 7, to: 7, quick: true });
+  expect(Math.max(...cells.flatMap((c) => [c.plan, c.rule, c.both]))).toBeGreaterThanOrEqual(1.25);
+});

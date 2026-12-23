@@ -273,6 +273,10 @@ Speed-up = time of a whole floor without the bonus / with it, best plan and Swee
 | High Paws `hb_sh3` | 1.19 / 1.09 / 1.17 / 1.19 | 1.41 |
 | Muscle Memory `hb_sh1` | 1.08 / 1.02 / 1.05 / 1.04 | 1.19 |
 | Follow-Through `hb_sh5` | 1.11 / 1.04 / 1.20 / 1.29 | 1.43 |
+| Floor Work `hb_sh7` | 1.15 / 1.13 / 1.16 / 1.17 | 1.48 |
+| Light Touch `hb_sh8` | 1.10 / 1.05 / 1.21 / 1.27 | 1.44 |
+| One Big Pile `hb_sh9` | 1.14 / 1.10 / 1.15 / 1.18 | 1.41 |
+| Bulk Order `hb_mx12` | 1.17 / 1.15 / 1.07 / 1.10 | 1.31 |
 | Fine Rubble `hb_sw3` | 1.17 / 1.12 / 1.10 / 1.15 | 1.31 |
 | Chain Reaction `hb_sw4` | 1.11 / 1.08 / 1.08 / 1.11 | 1.29 |
 | Bottom Drawer `hb_sw5` | 1.16 / 1.10 / 1.13 / 1.16 | 1.40 |
@@ -298,6 +302,7 @@ Speed-up = time of a whole floor without the bonus / with it, best plan and Swee
 | Dream Pushing `hb_na2` | 1.18 / 1.35 / 1.22 / 1.28 | 1.79 |
 | Supervisor `hb_st3` | 1.09 / 1.16 / 1.12 / 1.17 | 1.39 |
 | Air Kneading `hb_kn6` | - / - / 1.08 / 1.12 | 1.38 |
+| One Eye Open `hb_na6` | 1.00 / 1.02 / 1.05 / 1.05 | 1.17 |
 | Full House `hb_mx1` | 1.13 / 1.07 / 1.07 / 1.08 | 1.25 |
 | On a Roll `hb_mx2` | 1.09 / 1.06 / 1.03 / 1.05 | 1.18 |
 | Full Cast `hb_mx3` | 1.00 / 1.04 / 1.09 / 1.09 | 1.24 |

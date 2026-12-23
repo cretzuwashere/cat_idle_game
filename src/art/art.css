@@ -12,16 +12,16 @@
 .art-scene { width: 100%; height: 100%; overflow: hidden; }
 .art-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-/* Idle motion: transform and opacity only, and in steps like a hand-drawn film. Smooth easing repaints every frame and
-   costs three times as much (18 cats, 144 Hz: 29 % of the main thread, stepped 9 %). */
+/* Idle motion: transform and opacity only, and in steps like a hand-drawn film (film.ts puts them all on one clock: every
+   duration is a multiple of 125 ms). Smooth easing repaints every frame. */
 .ca-breathe, .ca-tail, .ca-push, .ca-lean, .ca-pawl, .ca-pawr, .ca-look, .ca-ear { transform-box: view-box; }
-.ca-breathe { transform-origin: 50px 94px; animation: ca-breathe 4.2s steps(8) infinite; }
+.ca-breathe { transform-origin: 50px 94px; animation: ca-breathe 4.25s steps(8) infinite; }
 .ca-nap .ca-breathe { animation-duration: 5.5s; }
-.ca-tail { animation: ca-tail 3.4s steps(8) infinite; }
-.ca-stare .ca-tail { animation-duration: 1.7s; }
+.ca-tail { animation: ca-tail 3.375s steps(8) infinite; }
+.ca-stare .ca-tail { animation-duration: 1.75s; }
 .ca-nap .ca-tail { animation: none; }
-.ca-push { animation: ca-push 2.6s steps(8) infinite; }
-.ca-lean { transform-origin: 30px 94px; animation: ca-lean 2.6s steps(8) infinite; }
+.ca-push { animation: ca-push 2.625s steps(8) infinite; }
+.ca-lean { transform-origin: 30px 94px; animation: ca-lean 2.625s steps(8) infinite; }
 .ca-pawl { animation: ca-paw 1.5s steps(8) infinite; }
 .ca-pawr { animation: ca-paw 1.5s steps(8) -.75s infinite; }
 .ca-look { animation: ca-look 7s steps(8) infinite; }

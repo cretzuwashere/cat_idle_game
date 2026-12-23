@@ -8,6 +8,7 @@ import { fillSlot, registerTab, waits } from '../registry.ts';
 import { TICK } from './badge.ts';
 import { Book } from './Book.tsx';
 import { Cats } from './Cats.tsx';
+import { CaughtUpLine, CaughtUpReport, CaughtUpSheet } from './CaughtUp.tsx';
 import { Recorder } from './ending.ts';
 import { Finale } from './Finale.tsx';
 import { HouseEnd, NextHouse } from './HouseEnd.tsx';
@@ -33,14 +34,18 @@ const count = computed(() => { beat.value; return waiting(); });
 waits.value = () => count.value;
 
 fillSlot('houseEnd', HouseEnd);
+fillSlot('houseDone', CaughtUpLine);
 fillSlot('houseDone', NextHouse);
+fillSlot('houseHead', CaughtUpLine);
 fillSlot('houseHead', HouseLine);
+fillSlot('welcome', CaughtUpReport);
 fillSlot('aside', WhatNext);
 fillSlot('asideEnd', ThisHouse);
 fillSlot('overlay', Recorder);
 fillSlot('overlay', RunSheet);
 fillSlot('overlay', TableSheet);
 fillSlot('overlay', HouseholdSheet);
+fillSlot('overlay', CaughtUpSheet);
 fillSlot('overlay', Finale);
 fillSlot('overlay', () => <Missing />);
 

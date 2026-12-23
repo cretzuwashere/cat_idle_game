@@ -1,9 +1,10 @@
 // The strip of households. Only there when there is more than one.
 import { useComputed } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
 import type { HouseholdId } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
 import { t } from '../../text/index.ts';
-import { frame, game, live, shown } from '../bridge.ts';
+import { beat, frame, game, live, shown, thrifty } from '../bridge.ts';
 import { houseTime } from '../times.ts';
 import { Icon } from '../shell/Icon.tsx';
 
@@ -24,12 +25,13 @@ function HouseholdChip({ id }: { id: HouseholdId }) {
     const h = game().houses[id];
     return h ? `${h.s.loop + 1} ${h.spec.loops.length} ${h.s.drafts.length ? 1 : 0}` : '';
   });
+  const ask = useMemo(() => thrifty(() => houseTime(game(), id)), [id]);
   const eta = useComputed(() => { // to the end of the house, the same as in "What next"
-    frame.value;
+    beat.value;
     const h = game().houses[id];
     if (!h) return t('idle');
     if (h.whyTopple() === null) return t('ready');
-    const left = houseTime(game(), id);
+    const left = ask(`${h.s.spec.seed} ${h.s.loop}`);
     return left === null ? '' : fmtTime(left);
   });
   const [loop, all, draft] = state.value.split(' ').map(Number);

@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
 import { BALANCE, RUNS, STAIRS, TOOLS } from '../../src/content/index.ts';
 import { Game, specOf, type HouseOrder, type HouseholdId, type ToolId } from '../../src/engine/index.ts';
-import { allowNow, estimateSpec } from '../../src/engine/meta/spec.ts';
+import { Estimate } from '../../src/engine/meta/estimates.ts';
+import { rowNow } from '../../src/engine/meta/base.ts';
+import { allowNow } from '../../src/engine/meta/spec.ts';
 import { sanitize } from '../../src/save/sanitize.ts';
 
 const all = await listCheckpoints();
@@ -26,7 +28,7 @@ describe('RunDef.side', () => {
 
   it('multiplies the push of everything households 1 and 2 build, and of nothing else', async () => {
     const g = await at('town-8');
-    const row = RUNS.district!.at(-1)!;
+    const row = rowNow(g);
     delete row.side;
     const before = orders(g).map((o) => [0, 1, 2].map((hh) => push(g, hh as HouseholdId, o)));
     row.side = 0.25;
@@ -40,7 +42,7 @@ describe('RunDef.side', () => {
   });
   it('is frozen in the spec, and the estimate counts with it', async () => {
     const g = await at('town-4');
-    const row = RUNS.district![3]!;
+    const row = rowNow(g);
     const o: HouseOrder = { kind: 'commission', job: 0 };
     delete row.side;
     const light = specOf(g, 1, o)!;
@@ -48,7 +50,7 @@ describe('RunDef.side', () => {
     const heavy = specOf(g, 1, o)!;
     row.side = 1;
     expect(heavy.push).toBe(light.push * 1e-3);
-    expect(estimateSpec(g, 1, heavy)).toBeGreaterThan(estimateSpec(g, 1, light));
+    expect(new Estimate(heavy, null).finish()).toBeGreaterThan(new Estimate(light, null).finish());
   });
 });
 

@@ -7,7 +7,12 @@ import { play, type Player, shortHouses, WHOLE_GAME } from './player.ts';
 shortHouses();
 const done = (g: Game) => g.s.run.kind === 'endless' && g.s.run.complete;
 const row = (kind: string, n: number) => Array.from({ length: n }, (_, i) => `${kind} ${i + 1}`);
-const ROAD = [...row('litter', 6), ...row('district', 8), ...row('country', 8), ...row('eclipse', 4), 'moon 1', 'finale 1', 'endless 1'];
+const size = (table: object) => Object.keys(table).length;
+const { RUNS } = content;
+// the counts of the content; that they are the ones of the GDD is tested in tests/content
+const ROAD = (['litter', 'district', 'country', 'eclipse', 'moon', 'finale', 'endless'] as const).flatMap((kind) => row(kind, RUNS[kind]!.length));
+const DISTRICTS = RUNS.district!.length;
+const LAMPS = DISTRICTS + size(content.STAMPS);
 
 /** What a new run must never take away, as numbers and lists that may only grow (GDD 9, 13). */
 const kept = (s: GameState) => structuredClone({
@@ -46,12 +51,13 @@ describe('the whole road', () => {
     const { s } = p.g;
     expect(s.finished).toBe(1);
     expect(s.runsDone).toBe(ROAD.length);
-    expect([s.town.plots.filter((x) => x.done && x.landmark).length, Object.keys(s.stamps).length, s.boons.length, s.moon.phases.length]).toEqual([8, 8, 4, 8]);
-    expect(s.moon.ropes).toBe(24);
-    expect(s.moon.toolsAway).toHaveLength(8);
-    expect(s.album.filter((x) => x.startsWith('pc_'))).toHaveLength(32);
-    expect(s.album.filter((x) => x.startsWith('lt_'))).toHaveLength(24);
-    expect([...s.town.plots.filter((x) => x.landmark), ...Object.values(s.stamps)].every((x) => x!.lit)).toBe(true); // all 16 lamps
+    expect([s.town.plots.filter((x) => x.done && x.landmark).length, Object.keys(s.stamps).length, s.boons.length, s.moon.phases.length]).toEqual([DISTRICTS, size(content.STAMPS), size(content.BOONS), size(content.PHASES)]);
+    expect(s.album.filter((x) => x.startsWith('fv_'))).toHaveLength(content.ALBUM.fv);
+    expect(s.moon.ropes).toBe(RUNS.moon![0]!.lots * RUNS.moon![0]!.commissions);
+    expect(s.moon.toolsAway).toHaveLength(size(content.TOOLS));
+    expect(s.album.filter((x) => x.startsWith('pc_'))).toHaveLength(content.ALBUM.pc);
+    expect(s.album.filter((x) => x.startsWith('lt_'))).toHaveLength(content.ALBUM.lt);
+    expect([...s.town.plots.filter((x) => x.landmark), ...Object.values(s.stamps)].every((x) => x!.lit)).toBe(true); // all lamps
   });
 
   it('every cat pushes the Moon once, in the order they joined, then you', () => {
@@ -94,8 +100,9 @@ describe('the whole road', () => {
   it('the first Eclipse puts out the town and the stamps, later ones leave lit what was lit', () => {
     const lit = (s: GameState) => [...s.town.plots.filter((x) => x.landmark), ...Object.values(s.stamps)].filter((x) => x!.lit).length;
     const eclipses = starts.filter((x) => x.kind === 'eclipse');
-    expect(eclipses.map((x) => lit(x.after))).toEqual([0, 4, 8, 12]);
-    expect(lit(eclipses[0]!.before)).toBe(16);
+    expect(eclipses.map((x) => lit(x.after))).toEqual(RUNS.eclipse!.map((_, i) => RUNS.eclipse!.slice(0, i).reduce((n, r) => n + r.commissions, 0)));
+    expect(lit(eclipses[0]!.before)).toBe(LAMPS);
+    expect(RUNS.eclipse!.reduce((n, r) => n + r.commissions, 0)).toBe(LAMPS); // one lamp for each, none too many
   });
 
   it('everything appears exactly when its condition is met', () => {

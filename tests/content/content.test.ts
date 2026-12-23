@@ -1,10 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as C from '../../src/content/index.ts';
+import { firstHouse, House } from '../../src/engine/index.ts';
+import { ruleAt } from '../../src/text/content.ts';
 import type { EffectDef, HouseSpec, LoopRecord, MetaStats, Stats } from '../../src/engine/index.ts';
 import { BASE_CAT, BASE_STATS } from '../../src/engine/sheet.ts';
 import { BASE_META } from '../../src/engine/meta/base.ts';
 
+const size = (table: object) => Object.keys(table).length;
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const shelfIds = Object.fromEntries(C.SHELVES.map((d, i) => [`sh_${i + 1}`, d]));
 const TABLES: Record<string, Record<string, unknown>> = {
@@ -14,15 +17,18 @@ const TABLES: Record<string, Record<string, unknown>> = {
 };
 /** Counts of the GDD tables. Changing one is a design decision, not a typo. */
 const COUNTS = {
-  sh: 12, hb: 39, tr: 12, mi: 8, cat: 14, qk: 12, key: 30, sv: 12, in: 12, da: 14, au: 14, qc: 10, by: 8, lm: 12, cu: 8, st: 8, cp: 8,
-  law: 4, bn: 4, ml: 16, ph: 8, tl: 8, sy: 31, ba: 17, sc: 16, ac: 72,
+  sh: 12, hb: 44, tr: 12, mi: 8, cat: 14, qk: 12, key: 30, sv: 12, in: 12, da: 16, au: 14, qc: 10, by: 8, lm: 12, cu: 8, st: 8, cp: 8,
+  law: 4, bn: 4, ml: 19, ph: 8, tl: 8, sy: 31, ba: 17, sc: 16, ac: 72,
 };
 const ALL = new Set(Object.values(TABLES).flatMap((t) => Object.keys(t)));
 
 describe('ids', () => {
   it('every table has the size the GDD says', () => {
     expect(Object.fromEntries(Object.entries(TABLES).map(([k, t]) => [k, Object.keys(t).length]))).toEqual(COUNTS);
-    expect(C.ALBUM).toEqual({ fv: 32, pc: 32, lt: 24 });
+    expect(C.ALBUM).toEqual({
+      fv: C.RUNS.district!.length * C.BALANCE.postcardsPerPage, pc: C.RUNS.country!.length * C.BALANCE.postcardsPerPage,
+      lt: Object.keys(C.PHASES).length * C.RUNS.moon![0]!.commissions,
+    });
   });
 
   it('ids are unique, carry the prefix of their table, and are never a name of the text formatter', () => {
@@ -64,8 +70,12 @@ describe('unlock conditions', () => {
     .filter((x): x is readonly [string, string] => typeof x[1] === 'string');
 
   it('parse, and stay within what the counter can reach', () => {
+    // every house in front of the whole road, up to the last Eclipse
+    const houses = [C.RUNS.first, C.RUNS.litter, C.RUNS.district, C.RUNS.country, C.RUNS.eclipse].flat().reduce((n, r) => n + r!.lots, 0);
     const max: Record<string, number> = {
-      X: 30, T: 5, H: 60, D: 14, L: 6, V: 8, B: 8, C: 80, W: 60, G: 8, K: 8, ST: 8.3, E: 4, EX: 1, M: 80, P: 8, Q: 60, S: 70,
+      X: 30, T: 5, H: houses, D: size(C.DARES), L: C.RUNS.litter!.length, V: C.RUNS.district!.length, B: C.RUNS.district!.length, C: 80, W: 60,
+      G: C.RUNS.country!.length, K: size(C.STAMPS), ST: 8.3, E: C.RUNS.eclipse!.length, EX: 1, M: C.BALANCE.moonlight.goal * C.RUNS.eclipse!.length,
+      P: size(C.PHASES), Q: 60, S: 70,
     };
     expect(conds.length).toBeGreaterThan(150);
     for (const [id, cond] of conds) {
@@ -134,10 +144,14 @@ describe('numbers of the tables', () => {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const cost = (branch: string) => sum(Object.values(C.KEYS).filter((k) => k.branch === branch).map((k) => k.cost));
 
-  it('stars cost 80, what four Eclipses pay', () => {
-    expect(sum(Object.values(C.STARS).map((s) => s.cost))).toBe(80);
-    expect(C.BALANCE.moonlight.goal * 4).toBe(80);
-    expect(C.STARS.ml_ladder!.needs).toBe('E:4');
+  it('all stars together cost no more than the Eclipses pay', () => {
+    const cost = sum(Object.values(C.STARS).map((s) => s.cost));
+    const paid = C.BALANCE.moonlight.goal * C.RUNS.eclipse!.length;
+    expect(cost).toBe(95);
+    expect(paid).toBeGreaterThanOrEqual(cost);
+    expect(paid - cost).toBeLessThan(C.BALANCE.dust.cost * 2); // and nearly all of it is wanted
+    expect(C.STARS.ml_ladder!.needs).toBe(`E:${C.RUNS.eclipse!.length}`);
+    expect(Object.values(C.STARS).filter((s) => s.needs === 'E:3')).toHaveLength(3); // something new in the last Eclipse
   });
 
   it('the Keys tree costs 56 with one branch of each pair, the ring ends there', () => {
@@ -163,7 +177,8 @@ describe('numbers of the tables', () => {
     once(Object.values(C.LAWS).map((l) => l.boon), C.BOONS);
     once(Object.values(C.CUSTOMS).map((c) => c.stamp), C.STAMPS);
     once(Object.values(C.CUSTOMS).map((c) => c.capital), C.CAPITALS);
-    once(Object.values(C.DARES).map((d) => d.reward), C.AUTOS);
+    once(Object.values(C.DARES).flatMap((d) => d.reward ?? []), C.AUTOS);
+    expect(Object.entries(C.DARES).filter(([, d]) => !d.reward === !d.treats).map(([id]) => id)).toEqual([]); // either a helper or Treats
   });
 
   it('a capital repeats every rule of its custom, because it replaces it', () => {
@@ -180,7 +195,7 @@ describe('numbers of the tables', () => {
 
   it('runs: one row per litter, district, country, Eclipse; Pace of E-4; two floors from Town on', () => {
     const { litter, district, country, eclipse, moon, finale, endless } = C.RUNS;
-    expect([litter, district, country, eclipse, moon, finale, endless].map((r) => r!.length)).toEqual([6, 8, 8, 4, 1, 1, 1]);
+    expect([litter, district, country, eclipse, moon, finale, endless].map((r) => r!.length)).toEqual([6, 10, 8, 4, 1, 1, 1]);
     expect(litter!.map((r) => r.pace)).toEqual([1, 1.1, 1.3, 1.5, 1.8, 2.1]);
     expect(C.RUNS.first![0]!.lots + litter![0]!.lots).toBe(9);
     expect(eclipse!.map((r) => r.shelves[1])).toEqual([9, 10, 11, 12]);
@@ -195,8 +210,10 @@ describe('numbers of the tables', () => {
 
   it('achievements read a known tally, and none asks for more than there is', () => {
     const most: Record<string, number> = {
-      majorsFinished: 12, sheetStars: 144, dares: 14, cats: 14, instinctsUsed: 12, catLevels: 70, quirks: 28, districts: 8, landmarkLevel: 3,
-      favours: 32, postcards: 32, letters: 24, stamps: 8, boons: 4, lawsFinished: 4, landmarksLit: 8, moonStars: 16, phases: 8, fullBranches: 2,
+      majorsFinished: size(C.TRAITS), sheetStars: 144, dares: size(C.DARES), cats: size(C.CATS), instinctsUsed: size(C.INSTINCTS), catLevels: 70, quirks: 28,
+      districts: C.RUNS.district!.length, landmarkLevel: C.BALANCE.landmarkMax, favours: C.ALBUM.fv, postcards: C.ALBUM.pc, letters: C.ALBUM.lt,
+      stamps: size(C.STAMPS), boons: size(C.BOONS), lawsFinished: size(C.LAWS), landmarksLit: C.RUNS.district!.length, moonStars: size(C.STARS),
+      phases: size(C.PHASES), fullBranches: 2,
       keysSpent: 56,
     };
     for (const [id, a] of Object.entries(C.ACHIEVEMENTS)) {
@@ -287,5 +304,24 @@ describe('the engine knows every name', () => {
   it('Habits need their own posture only', () => {
     const kinds: (keyof HouseSpec['gates'])[] = ['shove', 'knead', 'stare', 'nap'];
     for (const [id, h] of Object.entries(C.HABITS)) if (h.posture) expect(kinds, id).toContain(h.posture);
+  });
+
+  it('the first draft of a new game speaks only of pushing, items and Shove, and is not always the same (D-024)', () => {
+    const sets = new Set<string>();
+    for (let seed = 1; seed <= 300; seed++) {
+      const h = House.start(firstHouse(seed));
+      h.s.cash = 1e150;
+      h.stock(h.top, 1);
+      const { cards } = h.s.drafts[0]!;
+      expect(new Set(cards).size, `seed ${seed}`).toBe(3);
+      for (const id of cards) expect(`${id}: ${ruleAt(id)}`).not.toMatch(/sweep|swept|rubble|zoomies|nap|stare|knead/i);
+      sets.add([...cards].sort().join());
+    }
+    expect(sets.size).toBeGreaterThanOrEqual(10);
+  });
+
+  it('Bulk Order leaves the price of the top shelf alone', () => {
+    const { allCut, topCut } = C.HABITS.hb_mx12!.mods!.mul!;
+    expect(allCut! * topCut!).toBe(1);
   });
 });

@@ -182,10 +182,10 @@ const run = (fresh?: Run): Check<Run> => obj<Run>({
     () => ({ offers: [], rerolls: 0, no: 0, paid: 0 }))),
   jobs: list(obj<Run['jobs'][number]>({ major: orNull(trait), page: int(0, 99), state: building }, () => ({ page: 0 }))),
   complete: bool, bylaw: orNull(bylaw), plot: orNull(int(0, 99)), customs: list(custom, true), law: orNull(law), uniform: orNull(trait), instincts,
-  keys: num(-1e9, 1e9, true), tree: list(key, true), cardsUsed: list(card), moonlight: num(0, 1e9),
+  keys: num(-1e9, 1e9, true), tree: list(key, true), cardsUsed: list(card), moonlight: num(0, 1e9), moonlightGoal: num(0, 1e9),
   lamps: obj<Run['lamps']>({ won: COUNT, lit: COUNT }, () => ({ won: 0, lit: 0 })), packed: orNull(kit), repacks: COUNT,
   oldAddress: oneOf('none', 'open', 'done'),
-}, () => fresh ?? {});
+}, () => ({ ...fresh, moonlightGoal: 20 })); // what every Eclipse asked for before the number was kept
 
 const household = (index: number, fresh: GameState, now: number): Check<Household> => (v, path, log) => {
   const blank = (): Household => ({

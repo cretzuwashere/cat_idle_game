@@ -18,6 +18,10 @@ export const DARES: Table<DareId, DareDef> = {
   da_swap: { from: 'V:6', reward: 'au_kits', setup: { start: 4, end: 6, posts: 5 }, rules: { rotation: { loops: 1 } } },
   da_border: { from: 'G:3', reward: 'au_orders', setup: { start: 4, end: 6, posts: 6 }, rules: { itemLimit: { perShelf: 13 } } },
   da_law: { from: 'E:2', reward: 'au_runs', setup: { start: 4, end: 6, posts: 6 }, majors: 1, randomLaw: true },
+  // everybody asleep: Zoomies in plenty, and no push but from items and rubble
+  da_sunday: { from: 'E:3', treats: 3, setup: { start: 4, end: 7, posts: 6 }, rules: { heat: { napShare: 1, push: 0.01 } } },
+  // three Sweeps in a loop, no more and no less: each one has to be the big one
+  da_count: { from: 'E:4', treats: 3, setup: { start: 5, end: 8, posts: 6 }, rules: { exactSweeps: { count: 3 } } },
 };
 
 /** All fourteen come from their Dare (DareDef.reward). */

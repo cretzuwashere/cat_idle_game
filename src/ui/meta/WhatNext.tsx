@@ -1,6 +1,7 @@
 // "What next": what waits for a decision, what is running, what comes. The one panel that answers it for every layer.
 import { useMemo } from 'preact/hooks';
 import type { Game, HouseholdId, PendingChoice } from '../../engine/index.ts';
+import { PHASES } from '../../content/index.ts';
 import { metaStats } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
@@ -42,7 +43,7 @@ export function decisions(): Decision[] {
   if (v.stars().nodes.some((n) => !n.owned && !n.why)) out.push({ key: 'stars  ', icon: 'sky', text: t('next.stars', { n: v.stars().light }), soft: true });
   const bag = v.souvenirs();
   if (!bag.why && bag.list.some((x) => !x.worn && x.weight <= bag.capacity - bag.used)) out.push({ key: 'wear  ', icon: 'tour', text: t('next.wear'), soft: true });
-  const offer = v.offers()[0];
+  const offer = v.offers(true)[0];
   if (offer && s.households[0]!.house && !s.households[0]!.queue.length && !(s.autos.includes('au_house') && s.auto.on.au_house !== false) && wayFor({ kind: 'lot', offer: offer.offer }).how === 'queue') out.push({ key: 'queue  ', icon: 'street', text: t('next.queue'), small: t('next.queue.why'), soft: true });
   return out;
 }
@@ -132,7 +133,7 @@ function goalLines(g: Game): GoalLine[] {
   const run = goals.find((x) => x.id === 'run');
   const next = v.run().next.options[0]?.kind;
   if (run && next) out.push({ when: 'night', text: t('goal.run', { run: runTitle(g.s.run.kind, g.s.run.index) }), have: run.have, need: run.need });
-  if (g.s.run.kind === 'moon') out.push({ when: 'night', text: t('goal.phases'), have: g.s.moon.phases.length, need: 8 });
+  if (g.s.run.kind === 'moon') out.push({ when: 'night', text: t('goal.phases'), have: g.s.moon.phases.length, need: Object.keys(PHASES).length });
   const cat = v.cats().filter((c) => c.where === 'sill' && c.nextLevelHours).sort((a, b) => a.nextLevelHours! - a.hours - (b.nextLevelHours! - b.hours))[0];
   if (cat) out.push({ when: 'night', text: t('goal.level', { cat: name(cat.id), n: cat.level + 1 }), eta: (cat.nextLevelHours! - cat.hours) * 3600 / metaStats(g).sillSpeed });
   return out.map((x) => ({ ...x, eta: x.eta === undefined || x.eta === null || x.eta > 100 * 86400 ? null : Math.ceil(x.eta) }));

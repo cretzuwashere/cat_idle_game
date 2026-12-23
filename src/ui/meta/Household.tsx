@@ -61,7 +61,7 @@ function Work({ hh }: { hh: HouseholdId }) {
     const { run } = game().s;
     const jobs = run.kind === 'first' ? [] : run.jobs.map((j, job) => ({ job, major: j.major, open: j.state === 'open' })).filter((j) => j.open);
     const tower: HouseOrder = { kind: 'tower' };
-    return { kind: run.kind, jobs, towers: 'sy_towers' in game().s.seen, tower: wayFor(tower, hh).why, busy: !!game().s.households[hh]!.house, lots: run.kind === 'district' && views().offers().length > 0 };
+    return { kind: run.kind, jobs, towers: 'sy_towers' in game().s.seen, tower: wayFor(tower, hh).why, busy: !!game().s.households[hh]!.house, lots: run.kind === 'district' && views().offers(true).length > 0 };
   });
   const word = v.busy ? t('toQueue') : t('build');
   const give = (o: QueuedOrder) => () => { send(o, wayFor(o as HouseOrder, hh)); };

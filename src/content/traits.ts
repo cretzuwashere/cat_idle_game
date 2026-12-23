@@ -87,8 +87,8 @@ export const MINORS: Table<MinorId, MinorDef> = {
   mi_dusty: { from: 'H:8', pips: -1, mods: { add: { sAdd: 0.04 } } },
   mi_ceiling: { from: 'H:11', pips: 2, mods: { mul: { highCost: 30 } } },
   mi_radiator: { from: 'H:13', pips: -1, mods: { mul: { napRate: 1.5 } } },
-  mi_slick: { from: 'H:17', pips: 2, mods: { add: { sAdd: -0.04 } } },
-  mi_mirror: { from: 'H:20', pips: -1, mods: { add: { stare: 0.15 } } },
-  mi_drowsy: { from: 'H:28', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
-  mi_tom: { from: 'H:44', pips: 2, rules: { tom: { every: 75 } } },
+  mi_slick: { from: 'H:42', pips: 2, mods: { add: { sAdd: -0.04 } } },
+  mi_mirror: { from: 'H:54', pips: -1, mods: { add: { stare: 0.15 } } },
+  mi_drowsy: { from: 'H:69', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
+  mi_tom: { from: 'H:81', pips: 2, rules: { tom: { every: 75 } } },
 };

@@ -1,7 +1,7 @@
 // Time in the test game: speeds up to x1000, skips with progress, autoplay. Works in small pieces, so the page never freezes.
 // At x1 the session keeps its own time; at any other speed it stands still (speed 0) and the driver moves the game.
 import type { Session } from '../app/session.ts';
-import type { Game, GameEvent } from '../engine/index.ts';
+import { countEstimates, type Game, type GameEvent } from '../engine/index.ts';
 import type { Autoplay } from './autoplay.ts';
 
 export const SPEEDS = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -69,7 +69,7 @@ export class Driver {
       if (!this.speed || passed <= 0) return;
       const from = game.s.t;
       const to = from + passed * this.speed;
-      while (!this.piece(game, to, this.speed >= 50) && this.now() - now < PIECE);
+      while (!this.piece(game, to, this.speed >= 50, now) && this.now() - now < PIECE);
       this.reached += ((game.s.t - from) / passed - this.reached) * 0.2;
     });
   }
@@ -87,7 +87,7 @@ export class Driver {
     let done = false;
     while (!done && !this.stop && this.session.game === game && this.ready()) {
       const slice = this.now();
-      const fine = this.guard(() => { while (!done && this.now() - slice < PIECE) done = this.piece(game, from + sec, true); });
+      const fine = this.guard(() => { while (!done && this.now() - slice < PIECE) done = this.piece(game, from + sec, true, slice); });
       if (!fine) break;
       this.progress = Math.min(1, (game.s.t - from) / sec);
       await this.pause();
@@ -100,7 +100,8 @@ export class Driver {
   }
 
   /** At most EVENTS events towards `to`; true = there. */
-  private piece(game: Game, to: number, quiet: boolean): boolean {
+  private piece(game: Game, to: number, quiet: boolean, started: number): boolean {
+    if (!countEstimates(game, () => this.now() - started < PIECE)) return false; // new cards first, or the end of this house waits for them
     this.look(game, quiet);
     const until = this.autoplay ? Math.min(to, this.lookAt) : to;
     return this.hushed(game, quiet, () => game.advanceTo(until, EVENTS)) && until >= to;

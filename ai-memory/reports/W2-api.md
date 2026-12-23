@@ -53,6 +53,7 @@ Try again: `build { hh: 0, order: { kind: 'call', id } }`, the same as from the 
 ## Saves (W9)
 New since the scaffold: run.slots/jobs/total/complete/lamps/oldAddress instead of lots/offers/commissions, household.cupboard/clock/sweepGain, weights, nextLotId, trips, runsDone,
 recentMajors, recentInstincts, permanentKeys, town.raises, moon.contract, calls.arrived, calls.lost (a save without it gets an empty list), instinctsUsed, lastPush. All finite numbers and plain JSON. `households` has 1 to 4 entries, index = id.
+`Game.load` grants what an update has put behind the player, without events; `game.caughtUp` lists the ids (not saved, empty for a save of this version).
 Offline credit: `metaViews(game).offlineCredit()`.
 
 ## Admin (W10)

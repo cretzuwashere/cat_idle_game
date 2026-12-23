@@ -1,5 +1,5 @@
 // A player who uses nothing but actions and views, and content rows that make every house short. No `force`, no writes to the state.
-import { BALANCE, CAPITALS, DARES, JOBS, PHASES, RUNS, STARS, KEYS } from '../../src/content/index.ts';
+import { CAPITALS, DARES, JOBS, PHASES, RUNS, STARS, KEYS } from '../../src/content/index.ts';
 import type {
   Action, CatId, Counter, GameEvent, HouseholdId, HouseOrder, KeyId, LandmarkId, MetaViews, RunKind, RunOrder, StarId, TraitId,
 } from '../../src/engine/index.ts';
@@ -183,7 +183,7 @@ export class Player {
     const lots: HouseOrder[] = v.offers().map(({ offer }) => ({ kind: 'lot', offer }));
     // a finished Eclipse is not played on
     const enough = run.complete && run.kind === 'eclipse';
-    if (!enough) list.push(...(run.kind === 'eclipse' && run.lamps.won + 0 < BALANCE.lampsPerEclipse && hh === 0 && run.slots.length > 6 ? [...jobs, ...lots] : [...lots, ...jobs]));
+    if (!enough) list.push(...(run.kind === 'eclipse' && run.lamps.won < run.jobs.length && hh === 0 && run.slots.length > 6 ? [...jobs, ...lots] : [...lots, ...jobs]));
     list.push({ kind: 'phase' });
     const order = list.find((o) => !v.whyBuild(hh, o));
     return !!order && this.do({ type: 'build', hh, order });

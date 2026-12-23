@@ -1,28 +1,23 @@
-// Late saves for the browser tests: the milestones the admin page ships, made one step further with the real engine.
-import { expect, type Page } from '@playwright/test';
-import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
-import { type AutoId, finishHouseNow, finishRunNow, Game, type GameState, type HouseholdId, MANUAL } from '../../src/engine/index.ts';
-import { AUTOS } from '../../src/content/index.ts';
+// Late saves for the browser tests: the milestones the admin page ships, brought into the state a test needs with the real engine.
+// The milestones are recorded again whenever the balance changes, and then stand somewhere else: another loop, a finished house, a
+// later street. So a test never takes the moment for granted. It asks for what it needs (clear, stand, roomy, nextRun, agreement...),
+// takes numbers from the state, and need() stops it with a sentence when the engine cannot get there. The state part is in state.ts,
+// without Playwright, so the unit tests use it too.
+import { expect, type Locator, type Page } from '@playwright/test';
+import type { GameState } from '../../src/engine/index.ts';
 import { openWith } from '../house/saves.ts';
 
-/** The milestone, with every bot and every choosing helper switched off: nothing moves on before the test does. */
-export async function milestone(id: string, edit?: (g: Game) => void): Promise<GameState> {
-  const c = (await listCheckpoints()).find((x) => x.id === id);
-  if (!c) throw new Error(`no milestone ${id}`);
-  const g = Game.load(await openCheckpoint(c));
-  g.s.auto.on = { ...g.s.auto.on, au_house: false, au_move: false };
-  g.s.auto.autopilot = { on: false, hh: 0, lots: [] };
-  for (const h of g.s.households) { h.repeatTower = false; g.dispatch({ type: 'policy', hh: h.id, policy: MANUAL }); }
-  edit?.(g);
-  return g.s;
+export * from './state.ts';
+
+/** Exactly as many Instincts as fit: the button is locked until the last one is chosen. */
+export async function pickInstincts(sheet: Locator, n: number): Promise<void> {
+  const go = sheet.getByTestId('run-start');
+  for (let i = 0; i < n; i++) {
+    await expect(go).toHaveAttribute('aria-disabled', 'true');
+    await sheet.locator('[data-testid^="pick-in_"][aria-pressed="false"]').first().click();
+  }
+  await expect(go).toHaveAttribute('aria-disabled', 'false');
 }
-/** All queues empty, all households idle. Lots that were only queued are open again. */
-export function clear(g: Game, also: HouseholdId[] = [0, 1, 2]): void {
-  for (const h of g.s.households) if (h.id !== 3) g.dispatch({ type: 'queue', hh: h.id, orders: [] });
-  for (const hh of also) for (let i = 0; i < 3 && g.houses[hh]; i++) if (!g.dispatch({ type: 'leave', hh }).ok) finishHouseNow(g, hh);
-}
-export const runOver = (g: Game): void => { finishRunNow(g); };
-export const helpers = (g: Game): void => { g.s.autos = Object.keys(AUTOS) as AutoId[]; };
 
 export const complaints = new WeakMap<Page, string[]>();
 export async function start(page: Page, state: GameState, awaySec = 0): Promise<void> {

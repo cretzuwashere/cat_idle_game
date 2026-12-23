@@ -158,7 +158,7 @@ export function goTo(g: Game, kind: RunOrder['kind'], index = 1, choice: RunChoi
     const next = defaultRun(g);
     const here = next.kind === kind && reached(g.s, kind) + 1 >= index;
     if (!here && ROAD.indexOf(next.kind as RunOrder['kind']) > ROAD.indexOf(kind)) return { ok: false, why: 'order' };
-    const done = forceRun(g, here ? wish(g, next, choice) : next);
+    const done = forceRun(g, here ? wish(g, next, choice) : next, here);
     if (!done.ok || here) return done;
   }
   return { ok: false, why: 'notNow' };

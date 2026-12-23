@@ -5,6 +5,7 @@ import { BASE_CAT, NEVER } from '../../src/engine/sheet.ts';
 import { usefulHabits } from '../../src/engine/house/needs.ts';
 import { firstHouse } from '../../src/engine/meta/spec.ts';
 import type { CatId, CatSheet, HabitId, HouseSpec, HouseState, Mods, Stats } from '../../src/engine/types.ts';
+import { CONTENT_TEXT as TEXT } from '../../src/text/content.ts';
 import { AUTO, catSheets, House, houseView, kit, loopList, PLAN, played, rich, source, spec } from '../helpers.ts';
 
 const having = (mods: Mods<Stats>, over: Partial<HouseSpec> = {}) => rich({ sources: [source({}, mods)], ...over });
@@ -212,7 +213,7 @@ describe('Habits that could do nothing here are not offered (D-016)', () => {
   const sources = (...ids: string[]) => ({ sources: ids.map(kit) });
   const CHARGE = ['hb_kn5', 'hb_mx10', 'hb_na1', 'hb_na3', 'hb_na4', 'hb_na5'];
   const SWEEP = ['hb_kn1', 'hb_mx2', 'hb_mx6', 'hb_sh1', 'hb_sh5', 'hb_st5', 'hb_sw1', 'hb_sw2', 'hb_sw3', 'hb_sw4', 'hb_sw5', 'hb_sw6'];
-  const SHOVE = ['hb_sh1', 'hb_sh2', 'hb_sh3', 'hb_sh4', 'hb_sh5', 'hb_sh6'];
+  const SHOVE = ['hb_sh1', 'hb_sh2', 'hb_sh3', 'hb_sh4', 'hb_sh5', 'hb_sh6', 'hb_sh7', 'hb_sh8', 'hb_sh9'];
 
   it.each<[string, Partial<HouseSpec>, string[]]>([
     ['a plain house offers all', {}, []],
@@ -363,29 +364,31 @@ describe('the first house of a new game deals only Habits about things the playe
     }
     return out;
   }
-  const about = (id: HabitId): string => {
-    const { posture, mods = {} } = HABITS[id];
-    if (posture) return posture;
-    return 'napRate' in (mods.add ?? {}) ? 'nap' : 'sweep';
-  };
+  /** What the sentence on the card talks about, as the player reads it. */
+  const WORDS = { sweep: /sweep|swept|rubble/i, zoom: /zoomies/i, nap: /\bnaps?\b/i, stare: /\bstares?\b/i, knead: /\bkneads?\b/i };
+  type Word = keyof typeof WORDS;
+  const about = (id: HabitId): Word[] => (Object.keys(WORDS) as Word[]).filter((x) => WORDS[x].test(TEXT[id]!.rule!));
 
-  it('Shove first, then Sweep and Zoomies, each other posture after a whole loop with it; always three cards', () => {
-    const allowed = [['shove'], ['shove', 'sweep'], ['shove', 'sweep', 'nap'], ['shove', 'sweep', 'nap', 'stare'], ['shove', 'sweep', 'nap', 'stare', 'knead']];
-    const met = allowed.map(() => new Set<string>());
+  it('pushing, items and Shove first, then Sweep and Zoomies, each other posture after a whole loop with it; always three cards', () => {
+    const allowed: Word[][] = [[], ['sweep', 'zoom'], ['sweep', 'zoom', 'nap'], ['sweep', 'zoom', 'nap', 'stare'], ['sweep', 'zoom', 'nap', 'stare', 'knead']];
+    const met = allowed.map(() => new Set<Word>());
+    const first = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const drafts = dealt(firstHouse(seed), seed);
       expect(drafts).toHaveLength(5);
+      first.add([...drafts[0]!].sort().join());
       drafts.forEach((cards, i) => {
         expect(new Set(cards).size).toBe(3);
-        for (const id of cards) { met[i]!.add(about(id)); expect(allowed[i], `seed ${seed}, draft ${i + 1}: ${id}`).toContain(about(id)); }
+        for (const id of cards) for (const x of about(id)) { met[i]!.add(x); expect(allowed[i], `seed ${seed}, draft ${i + 1}: ${id}`).toContain(x); }
       });
     }
     expect(met.map((x) => x.size)).toEqual(allowed.map((x) => x.length)); // and nothing is held back for longer
+    expect(first.size).toBeGreaterThan(5); // the first choice of a new game is not always the same one
   });
 
   it('the same seed deals the same cards; any other kind of house deals as before', () => {
     expect(dealt(firstHouse(7), 7)).toEqual(dealt(firstHouse(7), 7));
-    const later = new Set(Array.from({ length: 40 }, (_, seed) => dealt({ ...firstHouse(seed), kind: 'lot' }, seed)[0]!).flat().map(about));
+    const later = new Set(Array.from({ length: 40 }, (_, seed) => dealt({ ...firstHouse(seed), kind: 'lot' }, seed)[0]!).flat().flatMap(about));
     expect(later.has('sweep')).toBe(true);
   });
 

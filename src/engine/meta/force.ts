@@ -85,15 +85,18 @@ export function sign(g: Game): boolean {
 
 const ROAD: RunKind[] = ['first', 'litter', 'district', 'country', 'eclipse', 'moon', 'finale', 'endless'];
 
-/** Starts any later run. Earlier ones are finished with default choices; the order is used if it is legal by then, else a default one. */
-export function forceRun(g: Game, order: RunOrder): Result {
+/**
+ * Starts any later run. Earlier ones are finished with default choices; the order is used if it is legal by then, else a default one.
+ * stay = false: this run is only passed through as well, so nobody will read the times on its first cards.
+ */
+export function forceRun(g: Game, order: RunOrder, stay = true): Result {
   const { s } = g;
   if (ROAD.indexOf(order.kind) < ROAD.indexOf(s.run.kind)) return no('order'); // there is no way back
   s.nextRuns = [];
-  try { return walk(g, order); } finally { g.hurry = false; }
+  try { return walk(g, order, stay); } finally { g.hurry = false; }
 }
 
-function walk(g: Game, order: RunOrder): Result {
+function walk(g: Game, order: RunOrder, stay: boolean): Result {
   const { s } = g;
   for (let i = 0; i < 60; i++) {
     g.hurry = true;
@@ -106,7 +109,7 @@ function walk(g: Game, order: RunOrder): Result {
     if (nextKind(g) === 'moon' && !ladderBought(s)) buyLadder(g);
     const here = nextKind(g) === order.kind;
     if (!here && ROAD.indexOf(nextKind(g)) > ROAD.indexOf(order.kind)) return no('order');
-    g.hurry = !here;
+    g.hurry = !here || !stay;
     beginRun(g, here && !whyRun(g, order) ? order : defaultRun(g));
     wake(g); // the cards of the first lot
     if (here) return OK;

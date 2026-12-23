@@ -176,7 +176,8 @@ export class Player implements Bot {
     const { g } = this;
     const h = g.houses[hh]!;
     const front = hh === 0 || hh === 3;
-    const style = front ? this.style : this.side;
+    // a Dare or a call cannot always be won by waiting: there even the laziest does his best
+    const style = h.spec.kind === 'dare' || h.spec.kind === 'call' ? STYLES[this.profile.style] : front ? this.style : this.side;
     h.settle(g.houseNow(hh));
     let took = false;
     while (h.s.drafts.length && !h.s.done) {
@@ -330,21 +331,17 @@ export class Player implements Bot {
       if (dare && this.do({ type: 'build', hh: 0, order: { kind: 'dare', id: dare.id } })) return;
     }
     const calls = v.calls();
-    let asked = busy || !!calls.why;
-    const answer = (id: CallId): boolean => { asked = true; return this.do({ type: 'build', hh: 0, order: { kind: 'call', id } }); };
-    const [fresh] = calls.stored;
-    if (fresh && !asked) {
-      // decided once per call; the others stay on the board until it is full
-      const wanted = this.dice('call', s.calls.arrived - calls.stored.length).int(100) < 100 * this.profile.calls || calls.stored.length >= calls.max;
-      if (wanted) answer(fresh);
-    }
-    // lost against the clock: one more try, then away with it
+    // lost against the clock: one more try, then away with it. A lost one comes before a new one of the same name
     const trying = [s.households[0]!.order, s.households[0]!.parked?.order].flatMap((o) => (o?.kind === 'call' ? o.id : []));
     for (const id of this.retried) if (!calls.lost.includes(id) && !trying.includes(id)) this.retried.delete(id);
-    for (const id of [...calls.lost]) {
-      if (trying.includes(id)) continue;
-      if (this.retried.has(id)) { this.do({ type: 'dismissCall', id }); this.retried.delete(id); }
-      else if (!asked && answer(id)) this.retried.add(id);
+    for (const id of [...calls.lost]) if (this.retried.has(id) && !trying.includes(id) && this.do({ type: 'dismissCall', id })) this.retried.delete(id);
+    if (!busy && !v.calls().why) {
+      const [fresh] = calls.stored;
+      const again = calls.lost.find((id) => !trying.includes(id));
+      // decided once per call; the others stay on the board until it is full
+      const wanted = this.dice('call', s.calls.arrived - calls.stored.length).int(100) < 100 * this.profile.calls || calls.stored.length >= calls.max;
+      if (again) { if (this.do({ type: 'build', hh: 0, order: { kind: 'call', id: again } })) this.retried.add(again); }
+      else if (fresh && wanted) this.do({ type: 'build', hh: 0, order: { kind: 'call', id: fresh } });
     }
     if (s.treats && g.houses[0] && order?.kind !== 'phase' && s.households[0]!.treatUntil <= s.t && !v.households()[0]!.treat) this.do({ type: 'treat', hh: 0 });
   }

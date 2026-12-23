@@ -49,11 +49,13 @@
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--habit); color: var(--ink); font-size: var(--t-xs); font-weight: 700; }
 .tab .badge { position: absolute; top: 5px; left: calc(50% + 6px); }
 .tab .badge-dot { min-width: 9px; width: 9px; height: 9px; padding: 0; top: 7px; }
-body:has(.tabs) { --below: 56px; }
+/* has-tabs and has-bar are set by the components (shell/onBody.ts). No :has() on the body or around the wall: with it, every
+   thing that is put into the page anywhere makes the browser style the whole page again. */
+.has-tabs { --below: 56px; }
 
 /* ---- messages: one place, one at a time, right above the bar, over the floor and never over a hint or the goal */
 .toasts { position: fixed; z-index: 60; left: var(--s-2); right: var(--s-2); bottom: calc(var(--below, 0px) + var(--s-2) + env(safe-area-inset-bottom)); display: grid; pointer-events: none; }
-body:has(.action-bar) .toasts { bottom: calc(var(--below, 0px) + var(--bar) + 6px + env(safe-area-inset-bottom)); }
+.has-bar .toasts { bottom: calc(var(--below, 0px) + var(--bar) + 6px + env(safe-area-inset-bottom)); }
 dialog .toasts.toasts { bottom: var(--s-3); }
 .toast {
   justify-self: center; display: flex; align-items: center; gap: var(--s-2); max-width: min(30rem, 100%); min-width: 0; padding: 0 0 0 0.75rem; border-radius: var(--r-md);
@@ -108,7 +110,7 @@ dialog .toasts.toasts { bottom: var(--s-3); }
   .tabs { position: static; justify-content: center; gap: var(--s-2); height: 52px; padding: 0 var(--s-4); background: none; box-shadow: none; }
   .tab { flex: none; flex-direction: row; gap: var(--s-2); padding: 0 var(--s-4); font-size: var(--t-md); }
   .tab .badge { position: static; }
-  body:has(.tabs) { --below: 0px; }
-  .toasts, body:has(.action-bar) .toasts { left: auto; right: var(--s-5); bottom: var(--s-5); max-width: 30rem; }
+  .has-tabs { --below: 0px; }
+  .toasts, .has-bar .toasts { left: auto; right: var(--s-5); bottom: var(--s-5); max-width: 30rem; }
   .toast { justify-self: end; }
 }

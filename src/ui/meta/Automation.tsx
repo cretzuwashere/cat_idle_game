@@ -21,7 +21,7 @@ export function Automation() {
   const v = useView(() => ({ autos: game().s.autos, dares: Object.entries(DARES).filter(([id]) => id in game().s.seen).map(([id]) => id), helper: 'sy_houses' in game().s.seen }));
   useLook(v.autos);
   const outer = (['au_house', 'au_move', 'au_tower', 'au_kits', 'au_orders', 'au_runs'] as AutoId[]).filter((id) => v.autos.includes(id));
-  const locked = Object.entries(DARES).filter(([, d]) => !v.autos.includes(d.reward));
+  const locked = Object.entries(DARES).flatMap(([id, { reward }]) => (reward && !v.autos.includes(reward) ? [[id, reward] as const] : []));
   return (
     <>
       <Section title={t('auto.house')} note={t('auto.houseNote')} testid="auto-house">
@@ -30,7 +30,7 @@ export function Automation() {
       {outer.length > 0 && <Section title={t('auto.between')} note={t('auto.betweenNote')} testid="auto-between">{outer.map((id) => <Outer key={id} id={id} />)}</Section>}
       {locked.length > 0 && (
         <Section title={t('auto.locked')} note={t('auto.lockedNote')}>
-          <ul class="plain">{locked.map(([id, d]) => <li key={id} class="row"><div><b class="story">{v.dares.includes(id) ? name(d.reward) : t('auto.unknown')}</b><p>{v.dares.includes(id) ? rule(d.reward) : t('auto.later')}</p></div>{v.dares.includes(id) && <button class="btn" onClick={() => { streetPart.value = 'extras'; }}>{name(id)}</button>}</li>)}</ul>
+          <ul class="plain">{locked.map(([id, reward]) => <li key={id} class="row"><div><b class="story">{v.dares.includes(id) ? name(reward) : t('auto.unknown')}</b><p>{v.dares.includes(id) ? rule(reward) : t('auto.later')}</p></div>{v.dares.includes(id) && <button class="btn" onClick={() => { streetPart.value = 'extras'; }}>{name(id)}</button>}</li>)}</ul>
         </Section>
       )}
     </>

@@ -52,7 +52,7 @@ export function PhaseDoor() {
           {v.ropes.need > 0 && <p class="run-line"><span>{t('jobs.moon')}</span><Beads done={v.ropes.done} need={v.ropes.need} label={t('jobs.moon')} /><b class="num">{v.ropes.done}/{v.ropes.need}</b></p>}
           {v.running ? <p class="note">{t('phase.running')}</p> : v.why === 'order' ? <p class="note">{t('phase.ropes')}</p> : <Build order={{ kind: 'phase' }} main testid="phase-go">{t('phase.go')}</Build>}
         </>
-      ) : v.next ? <button class="btn btn-main btn-wide" onClick={open} data-testid="phase-prepare">{t('phase.prepare')}</button> : <p class="note">{t('ropes.lastNote')}</p>}
+      ) : v.next ? <button class="btn btn-main btn-wide" onClick={open} data-testid="phase-prepare">{t('phase.prepare')}</button> : <p class="note">{t('ropes.lastNote', { n: views().run().commissions.need })}</p>}
     </section>
   );
 }

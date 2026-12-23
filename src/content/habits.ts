@@ -1,4 +1,4 @@
-// GDD 6: 39 Habits. The last eight come home from the countries (stop 3).
+// GDD 6: 44 Habits. The last eight come home from the countries (stop 3).
 import type { HabitId } from '../engine/types.ts';
 import type { HabitDef, Table } from './schema.ts';
 
@@ -6,6 +6,11 @@ export const HABITS: Table<HabitId, HabitDef> = {
   hb_sh3: { from: 'T:1', posture: 'shove', mods: { add: { shoveShelf: 0.8 } } },
   hb_sh1: { from: 'T:1', posture: 'shove', mods: { add: { shoveMemory: 0.5 } } },
   hb_sh5: { from: 'T:1', posture: 'shove', rules: { afterSweepShove: { mul: 1.45, sec: 30 } } },
+  // about pushing, items and Shove only: a new player knows nothing else at the first draft (D-024)
+  hb_sh7: { from: 'T:1', posture: 'shove', mods: { add: { shoveShelf: 1.5 }, mul: { shove: 0.8 } } }, // sit low
+  hb_sh8: { from: 'T:1', posture: 'shove', mods: { mul: { shove: 1.8 }, min: { shoveCap: 20 } } }, // move on to a shelf with few items
+  hb_sh9: { from: 'T:1', posture: 'shove', mods: { mul: { shove: 1.3 }, add: { shoveCap: 40 } } }, // one shelf, many items
+  hb_mx12: { from: 'T:1', mods: { mul: { allCut: 1.6, topCut: 0.625 } } }, // fill all shelves; the top shelf keeps its price
   hb_sw3: { from: 'T:1', mods: { add: { sAdd: 0.04 } } },
   hb_sw4: { from: 'T:1', mods: { max: { chainCost: 0.4, chainSec: 20 } } },
   hb_sw5: { from: 'T:1', mods: { add: { sFirst: 0.1 } } },
@@ -23,15 +28,16 @@ export const HABITS: Table<HabitId, HabitDef> = {
   hb_st4: { from: 'H:6', posture: 'stare', mods: { mul: { stareCut: 4 } } },
   hb_sw6: { from: 'H:7', mods: { add: { sHigh: 0.4 } } },
   hb_sh6: { from: 'H:8', posture: 'shove', mods: { add: { stareShove: 0.3 } } },
-  hb_sw2: { from: 'H:14', mods: { max: { domino: 1 } } },
-  hb_kn1: { from: 'H:17', posture: 'knead', mods: { max: { kneadKeep: 1 } } },
-  hb_st5: { from: 'H:20', posture: 'stare', mods: { add: { sStare: 0.08 } } },
-  hb_na4: { from: 'H:23', posture: 'nap', mods: { add: { napPile: 1.5 } } },
-  hb_sh2: { from: 'H:26', posture: 'shove', mods: { add: { shoveUp: 0.6 } } },
-  hb_kn5: { from: 'H:32', posture: 'knead', mods: { add: { kneadPurr: 0.5 } } },
-  hb_na2: { from: 'H:38', posture: 'nap', mods: { add: { napPush: 1 } } },
-  hb_st3: { from: 'H:42', posture: 'stare', mods: { add: { stareSelf: 0.2 } } },
-  hb_kn6: { from: 'H:48', posture: 'knead', minPosts: 5, mods: { max: { kneadFree: 1 } } },
+  hb_sw2: { from: 'H:15', mods: { max: { domino: 1 } } },
+  hb_kn1: { from: 'H:21', posture: 'knead', mods: { max: { kneadKeep: 1 } } },
+  hb_st5: { from: 'H:28', posture: 'stare', mods: { add: { sStare: 0.08 } } },
+  hb_na4: { from: 'H:35', posture: 'nap', mods: { add: { napPile: 1.5 } } },
+  hb_sh2: { from: 'H:48', posture: 'shove', mods: { add: { shoveUp: 0.6 } } },
+  hb_kn5: { from: 'H:63', posture: 'knead', mods: { add: { kneadPurr: 0.5 } } },
+  hb_na2: { from: 'H:75', posture: 'nap', mods: { add: { napPush: 1 } } },
+  hb_st3: { from: 'H:87', posture: 'stare', mods: { add: { stareSelf: 0.2 } } },
+  hb_kn6: { from: 'H:93', posture: 'knead', minPosts: 5, mods: { max: { kneadFree: 1 } } },
+  hb_na6: { from: 'H:99', posture: 'nap', mods: { max: { napStare: 0.3 } } },
 
   hb_mx1: { from: 'V:1', mods: { add: { perItem: 0.003 } } },
   hb_mx2: { from: 'V:2', mods: { add: { perSweep: 0.08 } } },

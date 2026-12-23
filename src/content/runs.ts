@@ -22,17 +22,17 @@ export const RUNS: RunTable = {
     // Corner Houses from litter 3.
     ...rows([1.1, 1.3, 1.5, 1.8, 2.1], LITTER, (n) => (n >= 2 ? { lastShelves: 10, lastHard: 0.5 } : {})),
   ],
-  district: rows([1.4, 1.6, 1.8, 2, 2, 2.2, 2.3, 2.5], {
+  district: rows([1.4, 1.6, 1.8, 2, 2, 2.2, 2.3, 2.5, 2.5, 2.5], {
     lots: 6, lotDecades: 4, allow: 1.9, van: 150, hard: [2.2, 0.55], lastHard: 0.5, shelves: [2, 8], lastShelves: 10, floors: 2, posts: 5,
     commissions: 4,
   }),
-  // Five stops and the capital. CAPITALS may change the shelves of the last one.
+  // Five stops and the capital, six from the third country on. CAPITALS may change the shelves of the last one.
   country: rows([2.5, 2.5, 2.6, 2.6, 2.7, 2.7, 2.7, 2.7], {
-    lots: 6, lotDecades: 8, allow: 2.6, van: 150, hard: [2.2, 0.55], lastHard: 0.5, shelves: [2, 9], lastShelves: 11, floors: 2, posts: 6,
+    lots: 7, lotDecades: 8, allow: 2.6, van: 150, hard: [2.2, 0.55], lastHard: 0.5, shelves: [2, 9], lastShelves: 11, floors: 2, posts: 6,
     commissions: 4,
-  }),
-  // Six ordinary offers, then as many houses and exams as the Moonlight goal takes. Commissions = lamps.
-  eclipse: rows([2.95, 2.95, 2.9, 2.9], ECLIPSE, (n) => ({ shelves: [2, 8 + n] })),
+  }, (n) => (n < 3 ? { lots: 6 } : {})),
+  // Six ordinary offers, then as many houses and exams as the Moonlight goal takes. Commissions = lamps: ten landmarks and eight stamps.
+  eclipse: rows([2.95, 2.95, 2.9, 2.9], ECLIPSE, (n) => ({ shelves: [2, 8 + n], commissions: n < 4 ? 5 : 3 })),
   // Eight phases, PHASES has the shelves. Commissions = ropes per phase.
   moon: [
     { lots: 8, pace: 3.15, lotDecades: 40, allow: 4, van: 180, hard: [0.4, 0.4], shelves: [5, 12], floors: 2, posts: 6, commissions: 3 },

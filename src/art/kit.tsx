@@ -1,6 +1,7 @@
 // Small helpers shared by all drawings.
 import type { ComponentChildren } from 'preact';
 import './art.css';
+import './film.ts';
 
 export type Kids = ComponentChildren;
 

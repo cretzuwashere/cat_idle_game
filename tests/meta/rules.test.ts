@@ -1,6 +1,6 @@
 // The rules around the houses: the map, tickets, exams, what plays by itself, the views, `forceRun`. Cards: generator.test.ts.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS, AUTOS, BALANCE, BYLAWS, CUSTOMS, LAWS, PHASES } from '../../src/content/index.ts';
+import { ACHIEVEMENTS, AUTOS, BALANCE, BYLAWS, CUSTOMS, DARES, LAWS, PHASES, RUNS } from '../../src/content/index.ts';
 import {
   type BylawId, type CatId, type CustomId, defaultRun, finishHouseNow, finishRunNow, forceRun, Game, type GameState, type HouseOrder, type LawId,
   metaViews, type MetaViews, type RunKind, type RunOrder, type TraitId,
@@ -9,16 +9,17 @@ import { at, build, clashes, NEVER_TOGETHER, offers, OK } from './common.ts';
 import { shortHouses, WHOLE_GAME } from './player.ts';
 
 shortHouses();
+const DISTRICTS = RUNS.district!.length;
 describe('the town', () => {
-  it.each([1, 2, 3, 4, 5, 6])('map %i: all bylaws once, a district can always be placed, never more than two Quiet Plots', (seed) => {
+  it.each([1, 2, 3, 4, 5, 6])('map %i: all bylaws once, a district can always be placed, never too many Quiet Plots', (seed) => {
     const g = at('district', seed);
     const plots = g.s.town.plots;
     expect(plots.map((x) => x.bylaw).filter(Boolean).sort()).toEqual(Object.keys(BYLAWS).sort());
     // the worst choice every time: Quiet Plots as long as they are allowed
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= DISTRICTS; i++) {
       expect(finishRunNow(g)).toEqual(OK);
       const v = metaViews(g);
-      if (i === 8) break;
+      if (i === DISTRICTS) break;
       const free = v.town().filter((x) => !x.why);
       expect(free.length).toBeGreaterThan(0);
       const plot = (free.find((x) => !x.bylaw) ?? free[0]!).plot;
@@ -27,7 +28,7 @@ describe('the town', () => {
       expect(g.dispatch({ type: 'startRun', order: { kind: 'district', plot, instincts: [], ...uniform } })).toEqual(OK);
     }
     expect(plots.filter((x) => x.done && !x.bylaw).length).toBeLessThanOrEqual(BALANCE.quietPlots);
-    expect(plots.filter((x) => x.done)).toHaveLength(8);
+    expect(plots.filter((x) => x.done)).toHaveLength(DISTRICTS);
   });
 
   it('a queue with the last lot in front of others does not lock itself up', () => {
@@ -58,7 +59,7 @@ describe('Grand Tour', () => {
     const pair = left.flatMap((a) => left.map((b) => [a, b] as const)).find(([a, b]) => a !== b && !clashes([a, b]).length)!;
     const order = defaultRun(g) as Extract<RunOrder, { kind: 'country' }>;
     expect(g.dispatch({ type: 'startRun', order: { ...order, customs: [...pair] } })).toEqual(OK);
-    expect([g.s.run.total, g.s.run.jobs.length]).toEqual([11, 8]);
+    expect([g.s.run.total, g.s.run.jobs.length]).toEqual([BALANCE.ticket.stops + 1, BALANCE.ticket.commissions]);
     expect(finishRunNow(g)).toEqual(OK);
     expect(pair.every((id) => CUSTOMS[id]!.stamp in g.s.stamps)).toBe(true);
     expect(g.s.counters.K).toBe(6);
@@ -182,6 +183,46 @@ describe('what plays by itself', () => {
   });
 });
 
+describe('Dares', () => {
+  const win = (id: keyof typeof DARES) => {
+    const g = at('eclipse');
+    g.s.seen[id] ??= 0;
+    const order: HouseOrder = { kind: 'dare', id };
+    const was = { keys: g.s.run.keys, treats: g.s.treats, autos: [...g.s.autos], done: g.s.dares.length };
+    const gains: string[] = [];
+    g.onEvent = (e) => { if (e.type === 'gain') gains.push(e.what); };
+    expect(build(g, order)).toEqual(OK);
+    finishHouseNow(g);
+    expect(g.s.dares).toHaveLength(was.done + 1);
+    expect(g.s.run.keys).toBe(was.keys + BALANCE.keys.dare);
+    return { g, order, was, gains };
+  };
+  const ids = Object.keys(DARES) as (keyof typeof DARES)[];
+  const again = ({ g, order }: ReturnType<typeof win>) => {
+    const { keys } = g.s.run;
+    const { treats } = g.s;
+    const autos = [...g.s.autos];
+    expect(build(g, order)).toEqual({ ok: false, why: 'taken' });
+    expect([g.s.run.keys, g.s.treats, g.s.autos]).toEqual([keys, treats, autos]);
+  };
+
+  it.each(ids.filter((id) => DARES[id]!.reward))('%s teaches its automation, once', (id) => {
+    const x = win(id);
+    expect(x.g.s.autos).toContain(DARES[id]!.reward);
+    expect(x.g.s.treats).toBe(x.was.treats);
+    expect(x.gains).toContain('auto');
+    again(x);
+  });
+  it.each(ids.filter((id) => DARES[id]!.treats))('%s has no automation left and pays Treats, once', (id) => {
+    const x = win(id);
+    expect(x.g.s.autos).toEqual(x.was.autos);
+    expect(x.g.s.treats).toBe(x.was.treats + DARES[id]!.treats!);
+    expect(x.gains).toContain('treat');
+    expect(x.gains).not.toContain('auto');
+    again(x);
+  });
+});
+
 describe('forceRun', () => {
   const KINDS: RunOrder['kind'][] = ['litter', 'district', 'country', 'eclipse', 'moon', 'finale', 'endless'];
   it.each(KINDS)('puts the game in front of %s, with a save a player could have', (kind) => {
@@ -189,10 +230,10 @@ describe('forceRun', () => {
     const { s } = g;
     expect(s.run.kind).toBe(kind);
     const past = KINDS.slice(0, KINDS.indexOf(kind));
-    expect(s.runsDone).toBe(past.reduce((n, k) => n + ({ litter: 6, district: 8, country: 8, eclipse: 4, moon: 1, finale: 1, endless: 0 } as Record<string, number>)[k]!, 0));
+    expect(s.runsDone).toBe(past.reduce((n, k) => n + RUNS[k]!.length, 0));
     expect(JSON.parse(JSON.stringify(s))).toEqual(s); // plain finite JSON
-    if (past.includes('district')) expect(s.town.plots.filter((x) => x.landmark)).toHaveLength(8);
-    if (past.includes('eclipse')) expect(s.boons).toHaveLength(4);
+    if (past.includes('district')) expect(s.town.plots.filter((x) => x.landmark)).toHaveLength(DISTRICTS);
+    if (past.includes('eclipse')) expect(s.boons).toHaveLength(RUNS.eclipse!.length);
     if (past.includes('moon')) expect(s.moon.phases).toHaveLength(Object.keys(PHASES).length);
     expect(forceRun(g, { kind: 'litter', instincts: [] }).ok).toBe(kind === 'litter'); // there is no way back
   });
@@ -206,6 +247,7 @@ describe('views', () => {
     switch (key) {
       case 'estimatePlan': return v.estimatePlan(0, []);
       case 'strength': case 'advice': case 'legalCats': case 'pendingDraft': return v[key](0);
+      case 'misfit': { const [card] = v.offers(); return card ? v.misfit(card.offer) : null; }
       case 'whyKit': return v.whyKit(v.kit(), null);
       case 'whyBuild': return v.whyBuild(0, { kind: 'tower' });
       case 'whyRun': return v.whyRun({ kind: 'finale' });

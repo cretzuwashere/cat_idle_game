@@ -9,7 +9,8 @@ import {
 } from '../../src/content/index.ts';
 import { goalEta } from '../../src/engine/house/automation.ts';
 import { RULES } from '../../src/engine/house/rules.ts';
-import { hash, rng } from '../../src/engine/rng.ts';
+import type { DareDef, SetupDef } from '../../src/content/schema.ts';
+import { hash, rng, type Rng } from '../../src/engine/rng.ts';
 import { BASE_CAT, buildSheet, NEVER } from '../../src/engine/sheet.ts';
 import type { CatId, HabitId, HouseSpec, HouseState, Policy, Rule, SourceId, SourceUse, Stats } from '../../src/engine/types.ts';
 import { AUTO, candidatePlans, House, kit, loopList, played, rich, RULE_HOUSES, source, spec } from '../helpers.ts';
@@ -117,34 +118,41 @@ const SWEEP_HOOKS: (keyof Rule)[] = ['room', 'sweepStops', 'sweepIsFree', 'sweep
 const ANSWERS = [...defs(TRAITS), ...defs(LAWS), ...defs(CUSTOMS), ...defs(CAPITALS), ...defs(DARES)]
   .filter(([, d]) => Object.keys(d.rules ?? {}).some((name) => SWEEP_HOOKS.some((x) => x in RULES[name as keyof typeof RULES])))
   .map(([id]) => id);
+interface Late { house: HouseSpec; policy: Policy; plan: number }
 const PAIRS = ANSWERS.flatMap((rule) => CHANGERS.map((kit): [string, string] => [rule, kit]));
 
+function lotSetup(r: Rng): SetupDef {
+  const start = 3 + r.int(7);
+  return { start, end: Math.min(12, start + 1 + r.int(4)), posts: 3 + r.int(6), floors: 1 + r.int(2) };
+}
+
 /** A late kit: up to every Key, many Habits, rubble without end, in a house that is much too easy or much too hard. */
-function lateHouse(n: number, [rule, change]: [string, string] | [] = []): { house: HouseSpec; policy: Policy; plan: number } {
+function lateHouse(n: number, [rule, change]: [string, string] | [] = []): Late {
   const r = rng(hash('late', n));
   const wanted = <T extends string>(table: Partial<Record<T, unknown>>, id: string | undefined): T | undefined => (id && id in table ? id as T : undefined);
   const some = <T>(list: T[], least: number, most: number) => r.sample(list, least + r.int(most - least + 1));
+  // A Dare is built as the game does it (dareSpec in meta/spec.ts): its own shelves and posts, majors and a law only where
+  // it asks for them, and nothing of the current run. Exactly 3 Sweeps under a law without Sweeps cannot be won.
+  const dare = wanted(DARES, rule) ?? (r.int(6) ? undefined : r.sample(ids(DARES), 1)[0]);
+  const own: DareDef | undefined = dare && DARES[dare];
   const first = wanted(TRAITS, rule) ?? wanted(TRAITS, change) ?? ids(TRAITS)[n % ids(TRAITS).length]!; // every major in turn
   const second = wanted(TRAITS, change);
-  const majors = [first, ...(second && second !== first ? [second] : some(ids(TRAITS).filter((x) => x !== first), 0, 1))];
-  const law = wanted(LAWS, rule) ?? some(ids(LAWS), 0, 1)[0];
-  const custom = wanted(CUSTOMS, rule) ?? wanted(CAPITALS, rule) ?? some([...ids(CUSTOMS), ...ids(CAPITALS)], 0, 1)[0];
-  // six Sweeps are owed only in a Quick Call without anything that forbids them; a time limit ends by itself
-  const dare = wanted(DARES, rule) ?? (r.int(3) ? undefined : some(ids(DARES).filter((x) => DARES[x].rules), 0, 1)[0]);
+  const majors = own ? r.sample(ids(TRAITS), own.majors ?? 0) : [first, ...(second && second !== first ? [second] : some(ids(TRAITS).filter((x) => x !== first), 0, 1))];
+  const law = own ? r.sample(ids(LAWS), own.randomLaw ? 1 : 0)[0] : wanted(LAWS, rule) ?? some(ids(LAWS), 0, 1)[0];
+  const custom = own ? undefined : wanted(CUSTOMS, rule) ?? wanted(CAPITALS, rule) ?? some([...ids(CUSTOMS), ...ids(CAPITALS)], 0, 1)[0];
   const banned = new Set([...majors.map((x) => TRAITS[x]), law && LAWS[law], custom && SOURCES[custom]]
     .flatMap((d) => (d as { excludes?: string[] } | undefined)?.excludes ?? []));
-  const names: SourceId[] = [...majors, ...(custom ? [custom] : []), ...(law ? [law] : []), ...some(ids(MINORS), 0, 3)].filter((x) => !banned.has(x));
+  const names: SourceId[] = [...majors, ...(custom ? [custom] : []), ...(law ? [law] : []), ...(own ? [] : some(ids(MINORS), 0, 3))].filter((x) => !banned.has(x));
   const sources: SourceUse[] = names.map((id) => ({ id, power: 1, kit: false }));
-  if (dare) sources.push(source(DARES[dare].rules!));
+  if (dare) sources.push({ id: dare, power: 1, kit: false });
   const instinct = wanted(INSTINCTS, change);
   if (instinct) sources.push(kit(instinct));
   for (const [table, least, most] of [[KEYS, 6, 22], [SOUVENIRS, 0, 8], [INSTINCTS, 0, 4], [STAMPS, 0, 8], [BOONS, 0, 4], [STARS, 0, 12]] as const) {
     sources.push(...some(ids<string>(table).filter((x) => x !== instinct), least, most).map(kit));
   }
-  const start = 3 + r.int(7);
-  const posts = 3 + r.int(6);
+  const { start, end, posts = 4, floors = 1 } = own?.setup ?? lotSetup(r);
   const house = spec({
-    seed: r.int(1e9), sources, reversed: law === 'law_up', loops: loopList([start, Math.min(12, start + 1 + r.int(4))], 1 + r.int(2), () => posts, () => 0.5),
+    seed: r.int(1e9), sources, reversed: law === 'law_up', loops: loopList([start, end], floors, () => posts, () => 0.5),
     push: 10 ** (r.int(25) / 2 - 2), base: { vanSec: [0, 60, 100, 180][r.int(4)]! },
     cats: Object.fromEntries(r.sample(ids(CATS), 5 + r.int(9)).map((id) => [id, buildSheet(BASE_CAT, [
       { id, mods: CATS[id].temper, power: 1 + r.int(5) / 4 }, ...some(ids(QUIRKS), 0, 2).map((q) => ({ id: q, mods: QUIRKS[q].temper, power: 1.25 })),
@@ -168,8 +176,7 @@ function leanBound(h: House): number {
 }
 
 /** Plays a house to its end and says what goes on for longer than it may. */
-function play(n: number, pair: [string, string] | [] = []): void {
-  const { house, policy, plan } = lateHouse(n, pair);
+function play(n: number, { house, policy, plan }: Late): void {
   const h = House.start(house, policy);
   h.setPlan(candidatePlans(h, 12)[plan] ?? [], true);
   const say = (what: string) => `house ${n}, loop ${h.s.loop}: ${what}. ${house.sources.map((x) => x.id).join(' ')} | ${house.habits.join(' ')} | ${JSON.stringify(policy)}`;
@@ -178,7 +185,9 @@ function play(n: number, pair: [string, string] | [] = []): void {
   let near = 0; // seconds spent with the goal less than a second of income away
   for (let steps = 0; ; steps++) {
     const t = h.s.at;
-    const close = goalEta(h) < 1;
+    // a Topple that waits for its number of Sweeps may wait for Zoomies, but not with the Zoomies in the bank
+    const charging = h.s.zoom < h.st.sweepCost && h.rules.some((x) => (x.impl.sweepsOwed?.(h, x.p, h.ruleState(x)) ?? 0) > 0);
+    const close = goalEta(h) < 1 && !charging;
     h.step();
     const toppled = h.s.loop !== loop;
     if ((toppled ? h.s.log.at(-1)!.sec : h.s.at - h.s.loopAt) > limit) throw new Error(say(`longer than the Lean allows (${limit} s)`));
@@ -193,12 +202,17 @@ function play(n: number, pair: [string, string] | [] = []): void {
 describe('strong late kits', () => {
   const COUNT = Number(process.env.FUZZ ?? 60);
   it.each(Array.from({ length: Math.ceil(COUNT / 12) }, (_, i) => i * 12))('houses %i and the next eleven, under every trait, custom, law and Dare', (from) => {
-    for (let n = from; n < from + 12; n++) play(n);
+    for (let n = from; n < from + 12; n++) play(n, lateHouse(n));
+  });
+
+  it('houses that never toppled before 2026-12-23', () => {
+    // saved as they were: the numbers draw other houses as soon as there is new content
+    for (const x of JSON.parse(readFileSync('tests/engine/fixtures/never-toppled.json', 'utf8')) as (Late & { was: number })[]) play(x.was, x);
   });
 
   // PAIRS=20 plays every pair in 20 different houses
   const ROUNDS = Number(process.env.PAIRS ?? 1);
   it.each(ANSWERS)('%s with everything that changes what a Sweep does', (rule) => {
-    PAIRS.forEach((pair, i) => { if (pair[0] === rule) for (let k = 0; k < ROUNDS; k++) play(10_000 + k * PAIRS.length + i, pair); });
+    PAIRS.forEach((pair, i) => { if (pair[0] === rule) for (let k = 0; k < ROUNDS; k++) { const n = 10_000 + k * PAIRS.length + i; play(n, lateHouse(n, pair)); } });
   });
 });

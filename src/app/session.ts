@@ -1,7 +1,7 @@
 // The only place that knows wall clock time. Owns the running game of one slot: ticking, absence, saving.
 // API for the screens: ai-memory/reports/W9.md. The browser side (storage, locks, page events) is in browser.ts.
 import { BALANCE } from '../content/index.ts';
-import { Game, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
+import { countEstimates, Game, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
 import { decode, encode, fromText, toText, type Loaded, type Owed } from '../save/envelope.ts';
 import { SaveError, type SaveProblem } from '../save/error.ts';
 import {
@@ -11,6 +11,7 @@ import { tipFor } from './tip.ts';
 import { tabLock, type Channel, type Locks, type TabLock } from './lock.ts';
 
 const SAVE_EVERY = 10_000; // ms
+const COUNT = 16; // ms per tick for the estimates on new cards
 const DAY = 20 * 3_600_000; // ms, age at which the `day` copy is replaced
 const CLOCK_BACK = 60; // s. Computers correct their clock by less all the time: not worth a word
 const MAX_IMPORT = 8_000_000; // characters
@@ -236,7 +237,12 @@ export class Session {
       game.advance((wall > 0 ? wall : passed) * this.speed); // an open page goes on by its own stopwatch
       this.latest = now;
     }
-    if (this.saveSoon || this.o.now() - this.triedAt >= SAVE_EVERY || this.o.now() < this.triedAt) this.save();
+    // the times on new cards are counted while the game goes on; a save would have to finish them at once
+    if (this.count() && (this.saveSoon || this.o.now() - this.triedAt >= SAVE_EVERY || this.o.now() < this.triedAt)) this.save();
+  }
+  private count(): boolean {
+    const end = performance.now() + COUNT;
+    return countEstimates(this.game, () => performance.now() < end);
   }
 
   /** E-9: at most 36 h, times the credit. */
@@ -263,7 +269,9 @@ export class Session {
     for (;;) {
       const pieceEnd = performance.now() + this.o.piece();
       let done = false;
-      while (!done && performance.now() < pieceEnd) done = game.advanceTo(owed.until, 100);
+      const more = () => performance.now() < pieceEnd;
+      // the absence is over when the cards it dealt are counted too, so that it can be saved at once
+      while (!done && more()) if (countEstimates(game, more)) done = game.advanceTo(owed.until, 100) && countEstimates(game, more);
       if (done) break;
       this.progress = this.share(owed);
       if (this.o.now() - this.triedAt >= SAVE_EVERY) this.save();

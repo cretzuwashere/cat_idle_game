@@ -3,13 +3,12 @@ import { useComputed } from '@preact/signals';
 import type { HouseView } from '../../engine/index.ts';
 import { fmtRun, fmt, fmtTime } from '../../format.ts';
 import { t } from '../../text/index.ts';
-import { game, house, shown } from '../bridge.ts';
+import { house } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { settingsOpen } from '../shell/Settings.tsx';
-import { loopTime } from '../times.ts';
 import { MoonPic } from './art.tsx';
 import { Hint } from './Hints.tsx';
-import { open, shows, unlocked } from './model.ts';
+import { open, shows, toGo, unlocked } from './model.ts';
 
 export function useText(read: (v: HouseView) => string) {
   return useComputed(() => (house.value ? read(house.value) : ''));
@@ -20,7 +19,7 @@ export function Head() {
   const income = useText((v) => fmt(v.income, v.spec.decades));
   const goal = useText((v) => {
     if (v.toppleWhy === null) return t('ready');
-    const eta = loopTime(game(), shown.value);
+    const eta = toGo.value;
     const top = v.shelves.find((x) => x.need !== null);
     return eta !== null ? fmtTime(eta) : top ? `${top.items}/${top.need}` : '';
   });
@@ -28,7 +27,7 @@ export function Head() {
   const has = useComputed(() => house.value !== null);
   const zoomies = useComputed(() => !!house.value && unlocked(house.value, 'sweep'));
   return (
-    <header class="head">
+    <header class={`head${zoomies.value ? ' head-zoom' : ''}`}>
       <div class="head-moon"><MoonPic /></div>
       <h1 class="sr">{t('title')}</h1>
       {has.value ? (

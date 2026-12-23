@@ -169,7 +169,8 @@ export interface Run {
   tree: KeyId[];
   cardsUsed: CardId[]; // exams of this Eclipse
   moonlight: number; // earned in this Eclipse
-  lamps: { won: number; lit: number }; // in this Eclipse; won > lit = a choice is waiting
+  moonlightGoal: number; // as it was when the run began; 0 = not an Eclipse
+  lamps: { won: number; lit: number }; // in this Eclipse; won > lit = a choice is waiting. It asks for as many as it has jobs
   /** the packed kit is locked (tour) */
   packed: Kit | null;
   repacks: number; // free changes of the packed kit left (one at stop 3)
@@ -407,6 +408,8 @@ export interface OfferView {
   bestStars: number;
   par: number; // game seconds for the second star
   slowest: boolean; // pays one Key more
+  /** false = estimate, keys and slowest are still being counted and say nothing yet. Only with offers(true) */
+  ready: boolean;
   why: Reason | null;
 }
 
@@ -560,7 +563,8 @@ export interface AwayReport {
 /** The functions the UI may call to read the outer game: `metaViews(game)`, implemented in meta/views.ts. */
 export interface MetaViews {
   goals(): Goal[];
-  offers(): OfferView[];
+  /** peek = do not wait for numbers that are still being counted: for screens, asked again and again */
+  offers(peek?: boolean): OfferView[];
   run(): RunView;
   keys(): { left: number; ring: number; spare: number; nodes: NodeView[]; why: Reason | null };
   stars(): { light: number; nodes: NodeView[] };
@@ -582,7 +586,10 @@ export interface MetaViews {
   offlineCredit(): number; // 0.5 to 0.8
   estimatePlan(hh: HouseholdId, plan: Plan): number | null;
   /** "Without your kit: 3 h 10. You: 1 h 50." game seconds. Of the running house, else of the last finished one */
-  strength(hh: HouseholdId): { without: number; you: number } | null;
+  /** Would the saved plan take far longer in this house than good seats? null = no. suggested null = no single plan helps, only new seats in every loop. With `more` it counts only as long as that says yes, undefined = ask again */
+  misfit(offer: Offer, more?: () => boolean): { sec: number; suggested: { plan: Plan; sec: number } | null } | null | undefined;
+  /** null = nothing to compare. Two whole houses, up to a second: with `more` it counts only as long as that says yes, and undefined = ask again */
+  strength(hh: HouseholdId, more?: () => boolean): { without: number; you: number } | null | undefined;
   /** Ask the Professor: the three best of about 24 legal plans */
   advice(hh: HouseholdId): { plan: Plan; sec: number }[];
   /** the kit as it is now, for Packed Bags and the luggage screen */

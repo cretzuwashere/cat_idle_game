@@ -1,20 +1,25 @@
 // The main path of every outer layer, pressed by hand on the screen: Street, Keys, small jobs, cats, helpers, town, tour, Eclipse, New Moon, the end.
 import { expect, test, type Page } from '@playwright/test';
-import { finishHouseNow, Game, LOOKAHEAD, MANUAL, metaViews } from '../src/engine/index.ts';
+import { RUNS } from '../src/content/index.ts';
+import { type CustomId, defaultRun, finishHouseNow, Game, LOOKAHEAD, MANUAL, metaViews } from '../src/engine/index.ts';
 import { decode } from '../src/save/envelope.ts';
 import { name } from '../src/text/index.ts';
-import { clear, fine, helpers, milestone, part, runOver, start, tab, tooSmall } from './meta/open.ts';
+import { played } from './house/saves.ts';
+import { agreement, clear, district, ended, fine, firstKeys, helpers, isRun, milestone, need, nextRun, onlyMoney, part, pickInstincts, pushing, roomy, stand, start, tab, tooSmall } from './meta/open.ts';
 
 test.afterEach(async ({ page }) => { await fine(page); });
 
 test('a finished house says what it brought; the next one is chosen from three cards', async ({ page }) => {
-  await start(page, await milestone('first-trait', (g) => {
+  await start(page, firstKeys((g) => {
+    const card = metaViews(g).offers().find((o) => o.offer.majors.length);
+    need(card && g.dispatch({ type: 'build', hh: 0, order: { kind: 'lot', offer: card.offer } }).ok, 'the first house with a trait does not start');
     const last = g.houses[0]!.spec.loops.length - 1;
     g.dispatch({ type: 'policy', hh: 0, policy: { stock: true, stockEvery: 0, saveForTop: 0, top: true, topple: true, sweep: true, sweepGain: 1.4, keepZoom: 0, onlyFree: false, stopAtLoop: last - 1 } as never });
     for (let i = 0; i < 4000 && (g.houses[0]!.s.loop < last || g.view(0)!.toppleWhy); i++) {
       g.advance(60);
       while (g.houses[0]!.s.drafts.length) if (!g.dispatch({ type: 'habit', hh: 0, card: 0 }).ok) g.dispatch({ type: 'skipDraft', hh: 0 });
     }
+    need(g.houses[0]!.s.loop === last && !g.view(0)!.toppleWhy, 'house 2 does not get ready for its last Topple');
   }));
   await page.getByRole('button', { name: /Topple/ }).last().click();
   const done = page.getByTestId('house-end');
@@ -31,7 +36,7 @@ test('a finished house says what it brought; the next one is chosen from three c
 });
 
 test('Keys: buying one closes the other branch, taking them back opens it again', async ({ page }) => {
-  await start(page, await milestone('litter-1', (g) => { clear(g); g.dispatch({ type: 'respec' }); g.s.run.keys = 30; }));
+  await start(page, await milestone('litter-1', (g) => { isRun(g, 'litter'); clear(g); need(g.dispatch({ type: 'respec' }).ok, 'the Keys cannot be taken back'); g.s.run.keys = 30; }));
   await tab(page, 'Keys');
   const left = page.getByTestId('purse').locator('b').first();
   const before = Number(await left.textContent());
@@ -48,7 +53,12 @@ test('Keys: buying one closes the other branch, taking them back opens it again'
 });
 
 test('a Dare starts from its card', async ({ page }) => {
-  await start(page, await milestone('litter-1', (g) => clear(g)));
+  await start(page, await milestone('litter-1', (g) => {
+    clear(g);
+    const open = () => metaViews(g).dares().some((d) => !d.done && !d.why);
+    if (!open()) g.s.dares.pop(); // all are won: the last one is still to do
+    need(open(), 'no Dare is open');
+  }));
   await part(page, 'Street', 'extras');
   await page.getByTestId('dare-go').first().click();
   await expect(page.locator('.room')).toBeVisible();
@@ -56,22 +66,30 @@ test('a Dare starts from its card', async ({ page }) => {
 });
 
 test('New Litter: gains, keeps and losses stand before the button; the Instinct is chosen first', async ({ page }) => {
-  await start(page, await milestone('litter-1', runOver));
+  let slots = 0, street = 0;
+  await start(page, await milestone('litter-1', (g) => {
+    isRun(g, 'litter');
+    street = g.s.run.index;
+    slots = nextRun(g, 'litter').instincts.slots;
+    need(slots > 0, 'the next street has no place for an Instinct');
+  }));
   await tab(page, 'Street');
   await page.getByTestId('run-open').first().click();
   const sheet = page.getByTestId('run-sheet');
   for (const word of ['You gain', 'You keep', 'Starts again']) await expect(sheet).toContainText(word);
-  const go = sheet.getByTestId('run-start');
-  await expect(go).toHaveAttribute('aria-disabled', 'true');
-  await sheet.locator('.pick-card').first().click();
-  await expect(go).toHaveAttribute('aria-disabled', 'false');
-  await go.click();
+  await pickInstincts(sheet, slots);
+  await sheet.getByTestId('run-start').click();
   await tab(page, 'Street');
-  await expect(page.getByTestId('street')).toContainText('Street 3');
+  await expect(page.getByTestId('street')).toContainText(`Street ${street + 1}`);
 });
 
 test('small jobs: a Quick Call is answered, a house is played again', async ({ page }) => {
-  await start(page, await milestone('town-1', (g) => { clear(g); g.advance(6 * 3600); }));
+  await start(page, await milestone('town-1', (g) => {
+    clear(g);
+    for (let h = 0; h < 48 && !metaViews(g).calls().stored.length; h++) g.advance(3600);
+    need(metaViews(g).calls().stored.length && !metaViews(g).calls().why, 'nobody calls');
+    need(metaViews(g).replays().some((x) => !x.stroll), 'no finished house can be played again');
+  }));
   await part(page, 'Street', 'extras');
   await expect(page.getByTestId('calls')).toBeVisible();
   await page.getByTestId('call-go').first().click();
@@ -82,7 +100,7 @@ test('small jobs: a Quick Call is answered, a house is played again', async ({ p
 });
 
 test('a Treat makes a house faster and is gone afterwards', async ({ page }) => {
-  await start(page, await milestone('town-4', (g) => { g.s.treats = 2; }));
+  await start(page, await milestone('town-4', (g) => { stand(g, 1); g.s.treats = 2; need(!metaViews(g).households()[1]!.treat, 'household 1 takes no Treat'); }));
   await tab(page, 'Cats');
   await page.locator('.team').first().click();
   const treat = page.getByTestId('household').getByTestId('treat');
@@ -93,7 +111,11 @@ test('a Treat makes a house faster and is gone afterwards', async ({ page }) => 
 });
 
 test('cats: a quirk is chosen, a cat goes to the sill, a crew changes', async ({ page }) => {
-  await start(page, await milestone('town-4', (g) => { clear(g, [1]); g.s.cats.cat_pudding!.quirkChoices = [['qk_lap', 'qk_loud']]; }));
+  await start(page, await milestone('town-4', (g) => {
+    clear(g, [1]);
+    Object.assign(g.s.cats.cat_pudding!, { quirks: [], quirkChoices: [['qk_lap', 'qk_loud']] });
+    need(metaViews(g).cats().some((c) => c.where !== 'sill'), 'every cat is on the sill');
+  }));
   await tab(page, 'Cats');
   await page.getByTestId('quirk-choice').locator('.card').first().click();
   await expect(page.getByTestId('quirk-choice')).toHaveCount(0);
@@ -127,7 +149,13 @@ test('helpers: switches, ranked list and orders stay after a reload', async ({ p
 });
 
 test('town: a landmark is chosen, a job is queued, a Tower is built', async ({ page }) => {
-  await start(page, await milestone('town-4', (g) => { runOver(g); const { plot } = g.s.run as unknown as { plot: number }; Object.assign(g.s.town.plots[plot]!, { landmark: null, level: 0 }); }));
+  await start(page, await milestone('town-4', (g) => {
+    nextRun(g, 'district');
+    const { plot } = g.s.run as unknown as { plot: number };
+    Object.assign(g.s.town.plots[plot]!, { landmark: null, level: 0 });
+    need(metaViews(g).town()[plot]!.choices.length === 3, `plot ${plot} should offer 3 landmarks`);
+    need(!metaViews(g).whyBuild(1, { kind: 'tower' }), 'household 1 may not build a Tower');
+  }));
   await tab(page, 'Map');
   const choice = page.getByTestId('landmark-choice');
   await expect(choice.locator('.card')).toHaveCount(3);
@@ -140,7 +168,7 @@ test('town: a landmark is chosen, a job is queued, a Tower is built', async ({ p
 });
 
 test('town: a Tower raises a landmark', async ({ page }) => {
-  await start(page, await milestone('town-8', (g) => { g.s.town.raises = 1; }));
+  await start(page, await milestone('town-8', (g) => { g.s.town.raises = 1; need(metaViews(g).town().some((p) => p.raise === null), 'no landmark can be raised'); }));
   await tab(page, 'Map');
   await expect(page.getByTestId('town')).toBeVisible();
   for (const plot of await page.locator('[data-testid^="plot-"]:not([data-testid="plot-card"])').all()) {
@@ -152,37 +180,46 @@ test('town: a Tower raises a landmark', async ({ page }) => {
 });
 
 test('a district: the plot and its bylaw come before the button', async ({ page }) => {
-  await start(page, await milestone('town-4', runOver));
+  let slots = 0, index = 0;
+  await start(page, await milestone('town-4', (g) => { isRun(g, 'district'); index = g.s.run.index; slots = nextRun(g, 'district').instincts.slots; }));
   await tab(page, 'Street');
   await page.getByTestId('run-open').first().click();
   const sheet = page.getByTestId('run-sheet');
   await expect(sheet.getByTestId('run-start')).toHaveAttribute('aria-disabled', 'true');
   await sheet.locator('[data-testid^="plot-"]:not([aria-disabled="true"]):not(:disabled)').last().click();
   await expect(sheet.locator('.picked')).toBeVisible();
-  for (let i = 0; i < 5; i++) if (await sheet.getByTestId('run-start').getAttribute('aria-disabled') === 'true') await sheet.locator('.pick-card[aria-pressed="false"]').nth(i).click();
+  const uniform = sheet.locator('[data-testid^="pick-tr_"]'); // a Uniform Street asks for its trait too
+  if (await uniform.count()) await uniform.first().click();
+  await pickInstincts(sheet, slots);
   await sheet.getByTestId('run-start').click();
   await tab(page, 'Street');
-  await expect(page.getByTestId('street')).toContainText('District 5');
+  await expect(page.getByTestId('street')).toContainText(`District ${index + 1}`);
 });
 
 test('the Tour: choose a country, pack, travel, read the passport', async ({ page }) => {
-  await start(page, await milestone('tour-3', runOver));
+  let slots = 0, custom: CustomId = 'cu_echo';
+  await start(page, await milestone('tour-3', (g) => {
+    const next = nextRun(g, 'country');
+    slots = next.instincts.slots;
+    const open = next.customs!.filter((c) => !c.why && !c.resume).map((c) => c.id);
+    need(open.length, 'no new country is open');
+    if (!open.includes(custom)) custom = open[0]!;
+  }));
   await tab(page, 'Street');
   await page.getByTestId('run-open').first().click();
   const sheet = page.getByTestId('run-sheet');
-  await sheet.getByTestId('pick-cu_echo').click();
-  await expect(sheet.locator('.trade-gains')).toContainText('Echo');
-  for (let i = 0; i < 3; i++) await sheet.locator('[data-testid^="pick-in_"][aria-pressed="false"]').first().click();
-  await expect(sheet.getByTestId('run-start')).toHaveAttribute('aria-disabled', 'false');
+  await sheet.getByTestId(`pick-${custom}`).click();
+  await expect(sheet.locator('.trade-gains')).toContainText(name(custom).split(' ')[0]!);
+  await pickInstincts(sheet, slots);
   await sheet.getByTestId('run-start').click();
   await part(page, 'Map', 'tour');
   await expect(page.getByTestId('trip')).toBeVisible();
-  await page.getByTestId('cu_echo').click();
-  await expect(page.getByTestId('country-sheet')).toContainText('Echo Valley');
+  await page.getByTestId(custom).click();
+  await expect(page.getByTestId('country-sheet')).toContainText(name(custom));
 });
 
 test('Keys and luggage are locked on the Tour, until the free repack', async ({ page }) => {
-  await start(page, await milestone('tour-3', (g) => { g.s.run.repacks = 1; }));
+  await start(page, await milestone('tour-3', (g) => { isRun(g, 'country'); need(!g.s.run.complete && g.s.run.packed, 'nobody is travelling'); g.s.run.repacks = 1; }));
   await tab(page, 'Keys');
   await page.getByTestId('repack').click();
   const sheet = page.getByTestId('repack-sheet');
@@ -193,11 +230,18 @@ test('Keys and luggage are locked on the Tour, until the free repack', async ({ 
 });
 
 test('Eclipse: a law, a lamp that relights, a star, the Drafting Table', async ({ page }) => {
-  await start(page, await milestone('eclipse-3', (g) => { clear(g); g.s.run.lamps.won = g.s.run.lamps.lit + 1; g.s.moon.light = 500; }));
+  await start(page, await milestone('eclipse-3', (g) => {
+    roomy(g, 'eclipse', { jobs: 1 });
+    g.s.run.lamps.won = g.s.run.lamps.lit + 1;
+    g.s.moon.light = 500;
+    need(metaViews(g).sky().dark.length, 'nothing is dark that a lamp could light');
+    need(metaViews(g).stars().nodes.some((n) => !n.owned && !n.why), 'no star can be bought');
+  }));
   await part(page, 'Map', 'sky');
   await expect(page.getByTestId('laws').locator('.law')).toHaveCount(4);
   const dark = page.getByTestId('relight');
-  if (await dark.count()) { await dark.locator('.btn').first().click(); await expect(dark).toHaveCount(0); }
+  await dark.locator('.btn').first().click();
+  await expect(dark).toHaveCount(0);
   const buy = page.getByTestId('buy-star');
   const owned = page.locator('.sky-star.on');
   const had = await owned.count();
@@ -216,20 +260,26 @@ test('Eclipse: a law, a lamp that relights, a star, the Drafting Table', async (
 });
 
 test('Eclipse: the next one asks for its law', async ({ page }) => {
-  await start(page, await milestone('eclipse-2', runOver));
+  let slots = 0, eclipse = 0;
+  await start(page, await milestone('eclipse-2', (g) => { eclipse = g.s.run.index; slots = nextRun(g, 'eclipse').instincts.slots; }));
   await tab(page, 'Street');
   await page.getByTestId('run-open').first().click();
   const sheet = page.getByTestId('run-sheet');
   await sheet.locator('[data-testid^="pick-law_"]').first().click();
   await expect(sheet.locator('.trade-gains')).toContainText('Boon');
-  while (await sheet.getByTestId('run-start').getAttribute('aria-disabled') === 'true') await sheet.locator('[data-testid^="pick-in_"][aria-pressed="false"]').first().click();
+  await pickInstincts(sheet, slots);
   await sheet.getByTestId('run-start').click();
   await tab(page, 'Street');
-  await expect(page.getByTestId('street')).toContainText('Eclipse 3');
+  await expect(page.getByTestId('street')).toContainText(`Eclipse ${eclipse + 1}`);
 });
 
 test('Eclipse: an exam of two cards is laid and begins', async ({ page }) => {
-  await start(page, await milestone('first-exam', (g) => clear(g, [0])));
+  await start(page, await milestone('first-exam', (g) => {
+    roomy(g, 'eclipse');
+    const v = metaViews(g);
+    for (let i = 0; i < 30 && v.sky().exam.why === 'order' && v.offers().length; i++) { stand(g, 0); finishHouseNow(g, 0); } // exams come after the lots
+    need(!v.sky().exam.why, `no exam can be taken: ${v.sky().exam.why}`);
+  }));
   await part(page, 'Map', 'sky');
   await page.getByTestId('exam-open').click();
   const table = page.getByTestId('table');
@@ -243,7 +293,7 @@ test('Eclipse: an exam of two cards is laid and begins', async ({ page }) => {
 });
 
 test('a queue is filled and emptied; a house is left only after its first Topple; the way home from a country', async ({ page }) => {
-  await start(page, await milestone('tour-3', (g) => { clear(g); }));
+  await start(page, await milestone('tour-3', (g) => { roomy(g, 'country', { jobs: 1 }); need(!metaViews(g).whyBuild(1, { kind: 'tower' }), 'household 1 may not build a Tower'); }));
   await part(page, 'Map', 'town');
   await page.getByTestId('homes').locator('button').nth(1).click();
   const home = page.getByTestId('household');
@@ -264,7 +314,7 @@ test('a queue is filled and emptied; a house is left only after its first Topple
 });
 
 test('New Moon: an agreement with a farewell that is asked twice, then ropes, then the phase', async ({ page }) => {
-  await start(page, await milestone('moon-4', (g) => { clear(g); for (const j of g.s.run.jobs) j.state = 'done'; for (let i = 0; i < 3 && g.houses[0]; i++) g.dispatch({ type: 'leave', hh: 0 }); }));
+  await start(page, await milestone('moon-4', (g) => agreement(g, true)));
   await part(page, 'Map', 'moon');
   await expect(page.locator('.phases li')).toHaveCount(8);
   await page.getByTestId('contract').getByRole('button').click();
@@ -279,7 +329,7 @@ test('New Moon: an agreement with a farewell that is asked twice, then ropes, th
 
 test('the Last Push: every cat once, then you, then the Moon is on the table and the street goes on', async ({ page }) => {
   test.setTimeout(90_000);
-  await start(page, await milestone('push'));
+  await start(page, await milestone('moon-4', pushing));
   const push = page.getByTestId('push-moon');
   await expect(push).toBeFocused();
   for (let i = 0; i < 14; i++) { await expect(page.getByTestId('finale')).toContainText(`${i} of 14`); await push.click(); }
@@ -292,7 +342,7 @@ test('the Last Push: every cat once, then you, then the Moon is on the table and
 });
 
 test('after the end: endless streets, the house of the week, a seed', async ({ page }) => {
-  await start(page, await milestone('after', (g) => clear(g, [0])));
+  await start(page, await milestone('moon-4', ended));
   await part(page, 'Street', 'extras');
   await page.getByTestId('seed').fill('77');
   await page.getByTestId('seed-go').click();
@@ -307,7 +357,7 @@ test('after the end: endless streets, the house of the week, a seed', async ({ p
 });
 
 test('"What next" leads to the thing that waits', async ({ page }) => {
-  await start(page, await milestone('litter-3', (g) => { clear(g); g.dispatch({ type: 'respec' }); }));
+  await start(page, await milestone('litter-3', (g) => { clear(g); need(g.dispatch({ type: 'respec' }).ok && metaViews(g).keys().nodes.some((n) => !n.owned && !n.why), 'no Key can be bought'); }));
   await tab(page, 'Street');
   const next = page.getByTestId('what-next').first();
   await expect(next).toContainText('Running now');
@@ -316,9 +366,19 @@ test('"What next" leads to the thing that waits', async ({ page }) => {
   await expect(page.getByTestId('purse')).toBeVisible();
 });
 
-for (const id of ['first-keys', 'litter-3', 'town-4', 'tour-3', 'eclipse-3', 'moon-4', 'after']) {
+const STAGES = {
+  'first Keys': () => firstKeys(),
+  'a street': () => milestone('litter-3', (g) => { isRun(g, 'litter'); stand(g, 0, 1); }),
+  'a district': () => milestone('town-4', (g) => { roomy(g, 'district', { lots: 2, jobs: 1 }); stand(g, 0, 1); stand(g, 1); }),
+  'a country': () => milestone('tour-3', (g) => { roomy(g, 'country', { jobs: 1 }); stand(g, 0, 1); stand(g, 1); }),
+  'an Eclipse': () => milestone('eclipse-3', (g) => { roomy(g, 'eclipse'); stand(g, 0, 1); }),
+  'New Moon, no agreement': () => milestone('moon-4', (g) => agreement(g, false)),
+  'New Moon, agreement signed': () => milestone('moon-4', (g) => agreement(g, true)),
+  'the end': () => milestone('moon-4', ended),
+};
+for (const [id, state] of Object.entries(STAGES)) {
   test(`every page at ${id}: no complaint, nothing wider than the screen, targets of 44 px`, async ({ page }) => {
-    await start(page, await milestone(id));
+    await start(page, await state());
     const names = await page.locator('.tab:not(.tab-soon)').allTextContents() /* "Later" only says what comes */;
     for (const name of names) {
       const at = page.locator('.tab').filter({ hasText: name.replace(/\d+$/, '').trim() || name }).first();
@@ -354,8 +414,12 @@ function same(texts: string[]): void {
 for (const id of ['litter-3', 'town-4', 'tour-3']) {
   test(`${id}: head, goal note, household tabs and "What next" name the same times`, async ({ page }, info) => {
     await start(page, await milestone(id, (g) => {
-      g.advance(5);
-      if (id === 'town-4') { finishHouseNow(g, 0); }
+      const alone = id === 'litter-3';
+      roomy(g, alone ? 'litter' : id === 'town-4' ? 'district' : 'country', alone ? {} : { lots: 2, jobs: 2 });
+      stand(g, 0, 1);
+      onlyMoney(g);
+      if (!alone) { stand(g, 1); stand(g, 2); }
+      need(g.s.households.length === (alone ? 1 : 3) && g.s.households.every((h) => h.house), 'every household should have a house');
       g.dispatch({ type: 'policy', hh: 0, policy: null });
     }));
     const phone = info.project.name === 'phone';
@@ -371,6 +435,7 @@ for (const id of ['litter-3', 'town-4', 'tour-3']) {
     same([goal.head[0]!, goal.note[0]!]);
     if (phone) { await page.keyboard.press('Escape'); await page.locator('.tools-slim .tool').filter({ hasText: 'Next' }).click(); }
     for (const eta of await page.locator('[data-testid^=running-] .next-eta').all()) await expect(eta).toHaveText(/\d/); // one house is counted per frame
+    for (const time of await page.locator('.household').filter({ visible: true }).all()) await expect(time).toHaveText(/\u00b7.*\d/);
     const all = await read();
     same([all.head[0]!, all.topple[0]!.replace(/^Topple \d+ of \d+/, '')]);
     all.tabs.forEach((text, i) => same([text.split('\u00b7')[1]!, all.next[i]!]));
@@ -381,14 +446,17 @@ for (const id of ['litter-3', 'town-4', 'tour-3']) {
 
 // ---------------------------------------------------------------- what the critic of the first 30 minutes missed (reports/T2-feel.md)
 test('the first house ends at the top of its page: from 1 to a big number, news as rows, no bubbles', async ({ page }) => {
-  await start(page, await milestone('house1-topple-5', (g) => {
+  // a bot has played it to its last loop
+  await start(page, played(600, { until: (g) => { const h = g.houses[0]; return !!h && h.s.loop === h.spec.loops.length - 1; }, edit: (g) => {
+    need(g.houses[0]?.spec.kind === 'first', 'house 1 should stand');
     g.dispatch({ type: 'policy', hh: 0, policy: { ...LOOKAHEAD, topple: false } });
     for (let i = 0; i < 4000 && g.view(0)!.toppleWhy; i++) {
       g.advance(30);
       while (g.houses[0]!.s.drafts.length) if (!g.dispatch({ type: 'habit', hh: 0, card: 0 }).ok) g.dispatch({ type: 'skipDraft', hh: 0 });
     }
+    need(!g.view(0)!.toppleWhy, 'house 1 does not get ready for its last Topple');
     g.dispatch({ type: 'policy', hh: 0, policy: MANUAL });
-  }));
+  } }));
   await page.evaluate(() => scrollTo({ top: 9999 }));
   await page.getByRole('button', { name: /Topple/ }).last().click();
   const end = page.getByTestId('house-end');
@@ -404,7 +472,7 @@ test('the first house ends at the top of its page: from 1 to a big number, news 
 });
 
 test('three Keys: Helpful Human and Reflex lie on top, the tree is folded', async ({ page }) => {
-  await start(page, await milestone('first-keys'));
+  await start(page, firstKeys());
   await tab(page, 'Keys');
   const good = page.getByTestId('keys-good');
   await expect(good.locator('.node')).toHaveCount(2);
@@ -417,7 +485,7 @@ test('three Keys: Helpful Human and Reflex lie on top, the tree is folded', asyn
 });
 
 test('back to no house: the button leads to the doors', async ({ page }) => {
-  await start(page, await milestone('litter-1', (g) => clear(g)), 36_000);
+  await start(page, await milestone('litter-1', (g) => roomy(g, 'litter')), 36_000);
   const sheet = page.getByTestId('welcome');
   await sheet.getByRole('button', { name: 'Choose a house' }).click();
   await expect(sheet).toHaveCount(0);
@@ -425,7 +493,7 @@ test('back to no house: the button leads to the doors', async ({ page }) => {
 });
 
 test('as soon as there is a queue, the game says so; queuing ends it', async ({ page }) => {
-  await start(page, await milestone('litter-3', (g) => { g.dispatch({ type: 'queue', hh: 0, orders: [] }); }));
+  await start(page, await milestone('litter-3', (g) => roomy(g, 'litter', { lots: 3 })));
   await tab(page, 'Street');
   await page.getByTestId('move-in').first().click(); // the first house of the street; the page goes to it
   await tab(page, 'Street');
@@ -455,7 +523,7 @@ async function later(page: Page, sec: number): Promise<Page> {
 }
 
 test('after house 1 two houses are queued; after 8 hours away the cats have worked on both', async ({ page }) => {
-  await start(page, await milestone('first-keys', (g) => {
+  await start(page, firstKeys((g) => {
     g.dispatch({ type: 'build', hh: 0, order: { kind: 'lot', offer: metaViews(g).offers()[0]!.offer } });
     g.dispatch({ type: 'presence', away: true }); // house 2 has been played for two hours, by the hand that plays an absence
     g.advance(7200);
@@ -479,7 +547,7 @@ test('after house 1 two houses are queued; after 8 hours away the cats have work
 });
 
 const LOST = 'qc_short'; // Before Lunch: the only call with a time limit
-const board = (g: Game) => { clear(g, [0]); g.s.autos = []; g.s.calls = { ...g.s.calls, stored: [LOST], lost: [], nextAt: 0 }; };
+const board = (g: Game) => { roomy(g, 'litter'); need('sy_calls' in g.s.seen, 'nobody can call yet'); g.s.autos = []; g.s.calls = { ...g.s.calls, stored: [LOST], lost: [], nextAt: 0 }; };
 
 test('a Quick Call that ran out of time is told, lies beside the board, and can be tried again', async ({ page }) => {
   await start(page, await milestone('litter-3', (g) => {
@@ -514,9 +582,8 @@ test('a lost Quick Call can be sent away', async ({ page }) => {
 
 test('Union Rules: where the crew is picked it says who works and who rests', async ({ page }) => {
   let tired: string[] = [];
-  await start(page, await milestone('town-1', (g) => {
-    expect(g.s.run.bylaw).toBe('by_union');
-    clear(g, [1]);
+  await start(page, await milestone('litter-3', (g) => {
+    district(g, 'by_union');
     const v = metaViews(g);
     g.dispatch({ type: 'build', hh: 1, order: { kind: 'commission', job: g.s.run.jobs.findIndex((j) => j.state === 'open') } });
     g.dispatch({ type: 'presence', away: true });
@@ -533,3 +600,78 @@ test('Union Rules: where the crew is picked it says who works and who rests', as
   await expect(says.locator('p').filter({ hasText: 'Rested:' })).toHaveCount(1);
 });
 
+// ---------------------------------------------------------------- an update of the game
+test('after an update one quiet line says what is new; the list opens with a tap, the tabs are marked, and it comes only once', async ({ page }) => {
+  const gone = ['sy_dares', 'sy_sill', 'hb_sh4'];
+  await start(page, await milestone('litter-3', (g) => {
+    stand(g, 0);
+    for (const id of gone) { need(id in g.s.seen, `${id} should have come already`); delete g.s.seen[id]; }
+  }));
+  const line = page.getByTestId('caught-up');
+  await expect(line).toContainText('New in the house: 3 things');
+  await expect(page.locator('.toast')).toHaveCount(0); // one line, not one message each
+  for (const label of ['Street', 'Cats']) await expect(page.locator('.tab').filter({ hasText: label })).toContainText('new');
+  for (const b of await line.getByRole('button').all()) { const box = (await b.boundingBox())!; expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.5); }
+  await fine(page);
+  await line.getByRole('button').first().click();
+  const list = page.getByTestId('caught-list');
+  await expect(list.locator('li')).toHaveCount(3);
+  for (const id of gone) await expect(list).toContainText(name(id));
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveCount(0);
+  await page.reload(); // it is saved with the game
+  await expect(page.locator('.head')).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
+test('after an update and an absence the line is in the report, and there is none without news', async ({ page }) => {
+  await start(page, await milestone('litter-3', (g) => { clear(g); need('sy_dares' in g.s.seen, 'Dares should be open'); delete g.s.seen.sy_dares; }), 7200);
+  const line = page.getByTestId('caught-up');
+  await expect(page.getByTestId('welcome').locator(line)).toContainText('New in the house: 1 thing');
+  await line.locator('summary').click();
+  await expect(line).toContainText(name('sy_dares'));
+  await page.getByTestId('welcome').getByRole('button').last().click();
+  await expect(line).toHaveCount(0);
+});
+
+test('a save of this version has no such line', async ({ page }) => {
+  await start(page, await milestone('litter-3', (g) => clear(g)));
+  await expect(page.locator('.tab').first()).toBeVisible();
+  await expect(page.getByTestId('caught-up')).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- the longest runs on the narrowest phone
+const MOST = { district: RUNS.district!.length, stops: Math.max(...RUNS.country!.map((r) => r.lots)), lamps: Math.max(...RUNS.eclipse!.map((r) => r.commissions)) };
+const LONGEST: { what: string; from: string; kind: 'district' | 'country' | 'eclipse'; there: (g: Game) => boolean; street: string; map: string }[] = [
+  { what: 'the last district', from: 'town-8', kind: 'district', there: (g) => g.s.run.index === MOST.district, street: `District ${MOST.district}`, map: `${MOST.district - 1} of ${MOST.district}` },
+  { what: 'a trip with all its stops', from: 'tour-1', kind: 'country', there: (g) => g.s.run.total === MOST.stops, street: 'Trip', map: 'Passport' },
+  { what: 'an Eclipse with all its lamps', from: 'eclipse-1', kind: 'eclipse', there: (g) => g.s.run.jobs.length === MOST.lamps, street: `light ${MOST.lamps} lamps`, map: `light ${MOST.lamps} lamps` },
+];
+for (const { what, from, kind, there, street, map } of LONGEST) {
+  test(`360 px: ${what} fits, and the numbers come from the content`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await start(page, await milestone(from, (g) => {
+      for (let i = 0; i < 12 && !(g.s.run.kind === kind && !g.s.run.complete && there(g)); i++) {
+        nextRun(g, kind);
+        need(g.dispatch({ type: 'startRun', order: defaultRun(g) }).ok, `no ${kind} starts`);
+      }
+      need(g.s.run.kind === kind && there(g), `there is no such ${kind}`);
+      clear(g);
+    }));
+    const look = async (id: string) => {
+      await fine(page);
+      expect(await tooSmall(page), id).toEqual([]);
+      const out = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.meta *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && !x.closest('svg, .sr') && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map((x) => `${x.tagName} ${x.className}`));
+      expect(out, `${id}: beyond the edge`).toEqual([]);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${id}.png`, fullPage: true });
+    };
+    await tab(page, 'Street');
+    await expect(page.locator('.meta')).toContainText(street);
+    if (kind === 'country') await expect(page.locator('.lots .lot')).toHaveCount(MOST.stops);
+    if (kind === 'eclipse') await expect(page.getByRole('img', { name: new RegExp(`Lamps: \\d of ${MOST.lamps}$`) }).first()).toBeVisible();
+    await look(`${kind}-street`);
+    await tab(page, 'Map');
+    await expect(page.locator('.meta')).toContainText(map);
+    await look(`${kind}-map`);
+  });
+}

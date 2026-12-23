@@ -1,6 +1,17 @@
 // GDD 7.4, 20, 22 to 25: systems, first words, scenes, achievements, album, house names.
 import type { AchievementId, SceneId, SystemId } from '../engine/types.ts';
+import { BALANCE } from './balance.ts';
+import { INSTINCTS } from './build.ts';
+import { CATS } from './cats.ts';
+import { STAMPS, STARS } from './places.ts';
+import { RUNS } from './runs.ts';
+import { DARES } from './tasks.ts';
+import { TRAITS } from './traits.ts';
 import type { AchievementDef, SystemDef, Table } from './schema.ts';
+
+const DISTRICTS = RUNS.district!.length;
+/** Commissions until the first page of postcards is full: those of the whole town, then the first country */
+const FIRST_PAGE = RUNS.district!.reduce((n, r) => n + r.commissions, 0) + BALANCE.postcardsPerPage;
 
 export const SYSTEMS: Table<SystemId, SystemDef> = {
   sy_shelves: { from: 'X:0' },
@@ -23,7 +34,7 @@ export const SYSTEMS: Table<SystemId, SystemDef> = {
   sy_house3: { from: 'V:4' },
   sy_table: { from: 'V:6' },
   sy_world: { from: 'G:1' },
-  sy_luggage: { from: 'C:36' },
+  sy_luggage: { from: `C:${FIRST_PAGE}` },
   sy_stampuse: { from: 'K:1' },
   sy_ticket: { from: 'K:4' },
   sy_eclipse: { from: 'E:1' },
@@ -137,6 +148,9 @@ export const TALLIES = {
   autopilotRow: 'best', // Rematches in a row by Autopilot
 } as const;
 
+/** "All of them" follows the tables. */
+const all = (table: object): number => Object.keys(table).length;
+
 /** 72, each BALANCE.extra.achievement of push. */
 export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
   ac_1: { need: ['items', 1] },
@@ -162,22 +176,22 @@ export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
   ac_21: { need: ['lots', 3] },
   ac_22: { need: ['lots', 9] },
   ac_23: { need: ['majorsOnStreet', 6] },
-  ac_24: { need: ['majorsFinished', 12] },
+  ac_24: { need: ['majorsFinished', all(TRAITS)] },
   ac_25: { need: ['threeStarHouses', 1] },
   ac_26: { need: ['sheetStars', 25] },
   ac_27: { need: ['sheetStars', 60] },
   ac_28: { need: ['perfectStreets', 1] },
   ac_29: { need: ['dares', 1] },
   ac_30: { need: ['dares', 10] },
-  ac_31: { need: ['dares', 14] },
+  ac_31: { need: ['dares', all(DARES)] },
   ac_32: { need: ['keysSpent', 20] },
   ac_33: { need: ['fullBranches', 1] },
   ac_34: { need: ['respecs', 5] },
   ac_35: { need: ['litters', 1] },
   ac_36: { need: ['cats', 9] },
-  ac_37: { need: ['cats', 14] },
+  ac_37: { need: ['cats', all(CATS)] },
   ac_38: { need: ['instinctsUsed', 6] },
-  ac_39: { need: ['instinctsUsed', 12] },
+  ac_39: { need: ['instinctsUsed', all(INSTINCTS)] },
   ac_40: { need: ['catLevels', 1] },
   ac_41: { need: ['catLevels', 30] },
   ac_42: { need: ['catLevels', 70] },
@@ -186,14 +200,14 @@ export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
   ac_45: { need: ['calls', 50] },
   ac_46: { need: ['districtsStarted', 1] },
   ac_47: { need: ['favouritePairs', 2] },
-  ac_48: { need: ['districts', 8] },
+  ac_48: { need: ['districts', DISTRICTS] },
   ac_49: { need: ['towers', 1] },
   ac_50: { need: ['towers', 20] },
   ac_51: { need: ['landmarkLevel', 3] },
   ac_52: { need: ['favours', 24] },
   ac_53: { need: ['designed', 1] },
   ac_54: { need: ['stamps', 1] },
-  ac_55: { need: ['stamps', 8] },
+  ac_55: { need: ['stamps', all(STAMPS)] },
   ac_56: { need: ['tickets', 1] },
   ac_57: { need: ['postcards', 24] },
   ac_58: { need: ['lightCountries', 1], limit: 2, hidden: true },
@@ -202,8 +216,8 @@ export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
   ac_61: { need: ['boons', 4] },
   ac_62: { need: ['exams3', 1], limit: 3 },
   ac_63: { need: ['exams4Stars', 1], limit: 4 },
-  ac_64: { need: ['landmarksLit', 8] },
-  ac_65: { need: ['moonStars', 16] },
+  ac_64: { need: ['landmarksLit', DISTRICTS] },
+  ac_65: { need: ['moonStars', all(STARS)] },
   ac_66: { need: ['letters', 16] },
   ac_67: { need: ['phases', 4] },
   ac_68: { need: ['barePhases', 1], limit: 6 },
@@ -214,8 +228,8 @@ export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
 };
 
 /** Favours fv_1.., postcards pc_1.., letters lt_1..: how many exist. Found in this order; the lines are in src/text. */
-export const ALBUM = { fv: 32, pc: 32, lt: 24 };
-/** Extra frames fr_1..: one per BALANCE.towersPerFrame Towers once every landmark is at the top. They are not part of the 88. */
+export const ALBUM = { fv: 40, pc: 32, lt: 24 };
+/** Extra frames fr_1..: one per BALANCE.towersPerFrame Towers once every landmark is at the top. They are not part of the 96. */
 export const FRAMES = 12;
 /** Word lists A, B, C of house names have these lengths; the words are in src/text (HOUSE_WORDS). */
 export const NAME_WORDS: [number, number, number] = [12, 12, 8];

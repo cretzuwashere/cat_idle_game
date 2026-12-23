@@ -2,7 +2,7 @@
 import { signal, useSignal } from '@preact/signals';
 import type { CustomId, HouseholdId, LandmarkId } from '../../engine/index.ts';
 import { Landmark } from '../../art/index.tsx';
-import { BALANCE, CUSTOMS, LANDMARKS } from '../../content/index.ts';
+import { BALANCE, CUSTOMS, LANDMARKS, RUNS } from '../../content/index.ts';
 import { fmtTime } from '../../format.ts';
 import { entry, name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
@@ -60,7 +60,7 @@ function Town() {
   return (
     <>
       <div class="meta-main">
-        <Section title={t('town')} note={t('town.note')} testid="town" end={<span class="chip num">{t('ofAll', { n: v.done, all: 8 })}</span>}>
+        <Section title={t('town')} note={t('town.note')} testid="town" end={<span class="chip num">{t('ofAll', { n: v.done, all: RUNS.district!.length })}</span>}>
           <TownGrid selected={plot} onPick={(p) => { picked.value = p; }} />
           <p class="legend"><span class="road-key" aria-hidden="true" /> {t('town.legend')}</p>
         </Section>
@@ -143,7 +143,7 @@ function Tour() {
           {v.busy && <p class="note">{t('goHome.busy')}</p>}
         </Section>
       )}
-      <Section title={t('passport')} note={t('passport.note')} testid="passport" end={<span class="chip num">{t('ofAll', { n: v.stamps, all: 8 })}</span>}>
+      <Section title={t('passport')} note={t('passport.note')} testid="passport" end={<span class="chip num">{t('ofAll', { n: v.stamps, all: Object.keys(CUSTOMS).length })}</span>}>
         <ul class="passport">
           {v.list.map((c) => (
             <li key={c.id}><button class={`country country-${c.state}`} onClick={() => { open.value = c.id; }} data-testid={c.id}>

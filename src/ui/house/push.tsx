@@ -10,6 +10,11 @@ import { running } from './model.ts';
 
 const FALLING = 6; // at most so many in the air
 const SWIPE = 170;
+const PLUS = 620;
+/** In the last 40 ms of any movement Chrome runs the whole page in every frame, eight times a second for each piece. So none of them
+ *  ends while somebody is pushing: the pieces come to rest, invisible, and are taken back together when it has been quiet for a while. */
+const HOLD = 60_000;
+const QUIET = 700;
 const FLOOR_Y = 64 / 84; // where things stand in the drawing of a shelf
 
 /** The pieces that move. Mounted once inside the wall. */
@@ -36,6 +41,50 @@ const lowest = (): number => {
 
 let turn = 0;
 const busy = new WeakMap<Element, Animation>();
+const moving = new Set<Element>();
+const landing = new WeakMap<Element, number>();
+const drawing = new WeakMap<Element, string>();
+/** One animation per piece, for ever: with a second one on the same piece, even a finished one, Chrome moves both on the
+ *  main thread, frame by frame. */
+function move(el: Element, frames: Keyframe[], time: KeyframeAnimationOptions): void {
+  const a = busy.get(el);
+  if (!a) { busy.set(el, el.animate(frames, time)); return; }
+  a.cancel();
+  (a.effect as KeyframeEffect).setKeyframes(frames);
+  a.effect!.updateTiming({ easing: 'linear', ...time } as OptionalEffectTiming);
+  a.play();
+}
+let rest: ReturnType<typeof setTimeout>;
+function takeBack(): void {
+  for (const el of moving) busy.get(el)?.cancel();
+  moving.clear();
+}
+/** A movement of `ms`; then the piece rests like `after`. Its progress stands at 1 while it rests, and that costs no frame anything. */
+function brief(el: Element, frames: Keyframe[], ms: number, after: Keyframe): void {
+  moving.add(el);
+  move(el, [...frames, after], { duration: HOLD, easing: `linear(0, 1 ${100 * ms / HOLD}%, 1)` });
+}
+
+/** Where everything stands, relative to the wall. Asking makes the browser lay out the page at once, so a burst asks once a second. */
+interface Places { art: Element; key: string; until: number; unit: number; floor: number; deep: number; bar: number; things: Element[]; at: { x: number; y: number; w: number; h: number }[] }
+let places: Places | null = null;
+function measure(wall: HTMLElement, art: HTMLElement): Places {
+  const things = [...art.querySelectorAll('.good')].slice(0, 6); // the first few columns stand next to the paw
+  const key = `${things.length} ${scrollY} ${innerWidth} ${innerHeight}`;
+  const now = performance.now();
+  if (places?.art === art && places.key === key && now < places.until && things.every((x, i) => x === places!.things[i])) return places;
+  const w = wall.getBoundingClientRect();
+  const a = art.getBoundingClientRect();
+  const floor = wall.querySelector('.floor')!.getBoundingClientRect();
+  const boxes = things.map((x) => x.getBoundingClientRect());
+  return places = {
+    art, key, until: now + 1000, things, unit: art.querySelector('svg')!.getBoundingClientRect().width / 240,
+    floor: floor.top - w.top, deep: floor.height,
+    bar: (wall.nextElementSibling?.getBoundingClientRect().top ?? innerHeight) - w.top,
+    at: boxes.length ? boxes.map((b) => ({ x: b.left + b.width / 2 - w.left, y: b.bottom - w.top, w: b.width, h: b.height }))
+      : [{ x: a.left + a.width * 0.42 - w.left, y: a.top + a.height * FLOOR_Y - w.top, w: 20, h: 14 }],
+  };
+}
 
 export function playPush(wall: HTMLElement | null, fx: Fx | null): void {
   sound.cue('tap');
@@ -46,61 +95,61 @@ export function playPush(wall: HTMLElement | null, fx: Fx | null): void {
   const art = wall.querySelector<HTMLElement>(`[data-goods="${goods}"] .shelf-art`);
   if (!h || !layer || !art) return;
   const n = turn++;
-  const w = wall.getBoundingClientRect();
-  const a = art.getBoundingClientRect();
-  const unit = art.querySelector('svg')!.getBoundingClientRect().width / 240;
-  // the first few columns stand next to the paw; take them in turn, so that a burst does not look like a machine
-  const things = art.querySelectorAll<SVGGElement>('.good');
-  const thing = things[(n * 5) % Math.min(6, things.length || 1)];
-  const box = thing?.getBoundingClientRect();
-  const x = (box ? box.left + box.width / 2 : a.left + a.width * 0.42) - w.left;
-  const y = (box ? box.bottom : a.top + a.height * FLOOR_Y) - w.top;
-  // the floor, or what can be seen of it above the bar on a small phone
-  const floor = wall.querySelector('.floor')!.getBoundingClientRect();
-  const bar = wall.nextElementSibling?.getBoundingClientRect().top ?? innerHeight;
-  const ground = Math.min(floor.top + floor.height * (0.3 + (n % 3) * 0.16), bar - 5) - w.top;
+  const { unit, things, at: boxes, floor, deep: floorHeight, bar } = measure(wall, art);
+  const turnOf = (n * 5) % boxes.length; // in turn, so that a burst does not look like a machine
+  const thing = things[turnOf];
+  const { x, y, w: width, h: height } = boxes[turnOf]!;
+  const ground = Math.min(floor + floorHeight * (0.3 + (n % 3) * 0.16), bar - 5); // the floor, or what can be seen of it above the bar on a small phone
   // ---- nothing is read from the page below this line, or every tap would lay it out again
 
   const plus = layer.querySelectorAll<HTMLElement>('.plus')[n % FALLING]!;
-  plus.textContent = `+${fmt(h.spec.push * h.st.push, h.spec.decades)}`;
-  const up = y - (box?.height ?? 14) - 20;
+  const text = `+${fmt(h.spec.push * h.st.push, h.spec.decades)}`;
+  if (plus.textContent !== text) plus.textContent = text;
+  const up = y - height - 20;
   if (calm.peek()) { // the still version: the number appears where it belongs, and goes
     plus.style.transform = `translate(${x - 8 + (n % 3) * 18}px, ${up}px)`;
-    plus.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 600);
+    move(plus, [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 600 });
     return;
   }
   const side = x + 4 + ((n * 7) % 5) * 5;
-  plus.animate([
+  brief(plus, [
     { transform: `translate(${side}px, ${up + 8}px) scale(.7)`, opacity: 0 },
-    { transform: `translate(${side}px, ${up}px) scale(1.12)`, opacity: 1, offset: 0.16 },
-    { transform: `translate(${side}px, ${up - 14}px)`, opacity: 1, offset: 0.6 },
-    { transform: `translate(${side}px, ${up - 26}px)`, opacity: 0 },
-  ], { duration: 620, easing: 'ease-out' });
+    { transform: `translate(${side}px, ${up}px) scale(1.12)`, opacity: 1, offset: 0.1 },
+    { transform: `translate(${side}px, ${up - 14}px)`, opacity: 1, offset: 0.41, easing: 'ease-out' },
+  ], PLUS, { transform: `translate(${side}px, ${up - 26}px)`, opacity: 0 });
+  clearTimeout(rest);
+  rest = setTimeout(takeBack, QUIET);
 
   // who pushes: the cat of this shelf, unless she sleeps; then a paw comes in from the side
   const cat = house.peek()?.cats.find((c) => house.peek()!.shelves[c.pos]?.goods === goods);
   const seat = cat && cat.posture !== 'nap' ? art.querySelector('.seat > svg') : null;
   if (seat) {
-    seat.animate([{ transform: 'translateX(4px)' }, { transform: 'translateX(13px) rotate(5deg)', offset: 0.35 }, { transform: 'none' }], { duration: SWIPE, easing: 'ease-out' });
+    brief(seat, [{ transform: 'translateX(4px)' }, { transform: 'translateX(13px) rotate(5deg)', offset: 0.21, easing: 'ease-out' }], SWIPE, { transform: 'none' });
   } else {
     const arm = layer.querySelector<HTMLElement>('.paw-arm')!;
     const at = `translateY(${y - 34 * unit}px)`;
-    const reach = x - (box?.width ?? 20) / 2;
-    arm.animate([
+    const reach = x - width / 2;
+    brief(arm, [
       { transform: `translateX(${reach - 128}px) ${at}`, opacity: 1 },
       { transform: `translateX(${reach - 100}px) ${at} rotate(-2deg)`, opacity: 1, offset: 0.25 },
       { transform: `translateX(${reach - 92}px) ${at} rotate(-4deg)`, opacity: 1, offset: 0.45, easing: 'ease-in' },
-      { transform: `translateX(${reach - 225}px) ${at}`, opacity: 1 },
-    ], SWIPE + 90);
+      { transform: `translateX(${reach - 225}px) ${at}`, opacity: 1, offset: 1 },
+    ], SWIPE + 90, { transform: `translateX(${reach - 225}px) ${at}`, opacity: 0 });
   }
 
   const drop = layer.querySelectorAll<SVGElement>('.drop')[n % FALLING]!;
-  if (busy.get(drop)?.playState === 'running') return; // six are in the air: the number is enough
+  if ((landing.get(drop) ?? 0) > performance.now()) return; // six are in the air: the number is enough
   if (thing) {
-    const copy = thing.cloneNode(true) as SVGGElement;
-    copy.removeAttribute('transform');
-    drop.replaceChildren(copy);
-    thing.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'steps(3, jump-both)' }); // the next one is there at once; in steps, because it repaints the shelf
+    const what = `${goods} ${turnOf} ${thing.getAttribute('class')}`; // the same drawing as last time stays
+    if (drawing.get(drop) !== what) {
+      drawing.set(drop, what);
+      const copy = thing.cloneNode(true) as SVGGElement;
+      copy.removeAttribute('transform');
+      copy.removeAttribute('style');
+      drop.replaceChildren(copy);
+    }
+    // the next one is there at once, in three steps
+    brief(thing, [0.25, 0.5, 0.75].map((opacity, i) => ({ opacity, offset: i / 3, easing: 'step-end' })), 240, { opacity: 1 });
   }
   const size = 44 * unit;
   if (drop.style.width !== `${size}px`) { drop.style.width = `${size}px`; drop.style.height = `${size}px`; }
@@ -109,16 +158,16 @@ export function playPush(wall: HTMLElement | null, fx: Fx | null): void {
   const deep = Math.max(20, ground - y);
   const spin = n % 2 ? 150 : 95;
   const time = Math.max(300, Math.min(520, Math.sqrt(deep) * 34));
+  landing.set(drop, performance.now() + time);
   const place = (dx: number, dy: number, turned: number) => `translate(${from.x + dx}px, ${from.y + dy}px) rotate(${turned}deg)`;
-  const fall = drop.animate([
+  brief(drop, [
     { transform: place(0, 0, 0), opacity: 1, easing: 'ease-out' },
     { transform: place(go * 0.5, -5, 12), opacity: 1, offset: 0.24, easing: 'cubic-bezier(.45, 0, .9, .55)' },
-    { transform: place(go, deep, spin), opacity: 1 },
-  ], time);
-  busy.set(drop, fall);
-  fall.onfinish = () => {
+    { transform: place(go, deep, spin), opacity: 1, offset: 1 },
+  ], time, { transform: place(go, deep, spin), opacity: 0 });
+  setTimeout(() => {
     if (!wall.isConnected) return;
     fx?.crack(x + go, ground, goods + 1);
     sound.cue('stock', 1.5 + (n % 3) * 0.12);
-  };
+  }, time);
 }
