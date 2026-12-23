@@ -34,20 +34,21 @@ describe('session', () => {
     expect(s.game.s.t / 3600).toBeCloseTo(18, 6);
   });
 
-  it('clock forward, back and forward again pays once, also across a reload', async () => {
+  // D-025 changed this: before, nothing was paid until the clock had caught up with the latest value ever seen.
+  it('a clock turned back pays nothing for that step, and counts normally from there, also across a reload', async () => {
     const { clock, open } = setup();
     let s = open();
     clock.ms += 7_200_000;
     await s.tick();
-    const t = s.game.s.t;
-    for (const move of [-7_200_000, 3_600_000, 3_600_000]) {
+    for (const [move, pays] of [[-7_200_000, 0], [3_600_000, 1800], [3_600_000, 1800]] as const) {
+      const { t } = s.game.s;
       clock.ms += move;
       await s.tick();
       s.save();
       s = open();
       await s.tick();
+      expect(s.game.s.t - t).toBeCloseTo(pays, 6);
     }
-    expect(s.game.s.t).toBe(t);
   });
 
   it('a save from a newer version is left alone', () => {

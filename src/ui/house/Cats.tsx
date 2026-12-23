@@ -1,12 +1,13 @@
 // Who sits where, and how. Two ways in: per shelf (who sits here?) and per cat (where does she go?).
 import { useComputed } from '@preact/signals';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { CatId, HouseView, PostureId } from '../../engine/index.ts';
 import { fmt, fmtGain, fmtMul } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { act, frame, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { CatFace } from './art.tsx';
-import { crew, planWith, POSTURES, previewPlan, unlocked } from './model.ts';
+import { crew, markCatsSeen, planWith, POSTURES, previewPlan, seatsNow, unlocked } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
 const useCrew = () => useComputed(() => (house.value ? crew(house.value).join(' ') : ''));
@@ -16,21 +17,27 @@ export const list = <T extends string>(joined: string): T[] => joined.split(' ')
 /** Twice a second is enough for "what would it do" numbers. */
 const slow = () => Math.floor(frame.value / 5);
 
+interface OptionView { text: string; why: string | null; /** factor on the income, a Knead fully grown */ income: number }
+/** What it would do if this cat sat like this on this place. */
+function tryOption(v: HouseView, cat: CatId, pos: number, posture: PostureId): OptionView {
+  const here = v.cats.find((c) => c.cat === cat);
+  if (here && here.pos === pos && here.posture === posture) return { text: t('now'), why: null, income: 1 };
+  const p = previewPlan(planWith(v, { cat, pos, posture }));
+  if (p.why) return { text: t(p.why === 'noPost' ? 'why.noPost' : `why.${p.why}`), why: p.why as string, income: 0 };
+  if (posture === 'nap' && unlocked(v, 'sweep')) return { text: `${fmtMul(p.charge)} ${t('zoomies')}`, why: null, income: p.income };
+  if (posture === 'knead' && p.grown > p.income * 1.005) return { text: `${fmtGain(p.income)} … ${fmtGain(p.grown)}`, why: null, income: p.grown };
+  return { text: fmtGain(p.income), why: null, income: p.income };
+}
 function useOption(cat: CatId, pos: number, posture: PostureId) {
   const beat = useComputed(slow);
-  return useComputed(() => {
+  return useComputed<OptionView>(() => {
     beat.value;
     const v = house.peek();
-    if (!v) return { text: '', why: 'noHouse' as string | null };
-    const here = v.cats.find((c) => c.cat === cat);
-    if (here && here.pos === pos && here.posture === posture) return { text: t('now'), why: null };
-    const p = previewPlan(planWith(v, { cat, pos, posture }));
-    if (p.why) return { text: t(p.why === 'noPost' ? 'why.noPost' : `why.${p.why}`), why: p.why as string };
-    if (posture === 'nap' && unlocked(v, 'sweep')) return { text: `${fmtMul(p.charge)} ${t('zoomies')}`, why: null };
-    if (posture === 'knead' && p.grown > p.income * 1.005) return { text: `${fmtGain(p.income)} … ${fmtGain(p.grown)}`, why: null };
-    return { text: fmtGain(p.income), why: null };
+    return v ? tryOption(v, cat, pos, posture) : { text: '', why: 'noHouse', income: 0 };
   });
 }
+/** "2 of 2 posts taken": a post without a shelf is no post yet. */
+const postsText = (v: HouseView) => t(v.posts > v.shelves.length ? 'postsUsedLater' : 'postsUsed', { used: v.cats.length, all: seatsNow(v) });
 
 function Option({ cat, pos, posture }: { cat: CatId; pos: number; posture: PostureId }) {
   const option = useOption(cat, pos, posture);
@@ -55,7 +62,7 @@ export function SeatPicker({ pos }: { pos: number }) {
   const cats = useCrew();
   const postures = useOpenPostures();
   const here = useComputed(() => house.value?.cats.find((c) => c.pos === pos)?.cat ?? '');
-  const posts = useComputed(() => (house.value ? t('postsUsed', { used: house.value.cats.length, all: house.value.posts }) : ''));
+  const posts = useComputed(() => (house.value ? postsText(house.value) : ''));
   const ids = list<CatId>(cats.value).sort((a, b) => Number(b === here.value) - Number(a === here.value));
   return (
     <section class="seats">
@@ -85,11 +92,18 @@ function Where({ cat, here }: { cat: CatId; here?: number }) {
 /** The same per cat: posture and place without opening a shelf. */
 export function CatsPanel() {
   const cats = useCrew();
-  const posts = useComputed(() => (house.value ? t('postsUsed', { used: house.value.cats.length, all: house.value.posts }) : ''));
+  const posts = useComputed(() => (house.value ? postsText(house.value) : ''));
+  const loop = useComputed(() => `${house.value?.spec.seed} ${house.value?.loop}`);
+  // those without work come first. The order holds until the next loop: a row must not run away from the finger
+  const order = useMemo(() => {
+    const busy = new Set(house.peek()?.cats.map((c) => c.cat));
+    return list<CatId>(cats.value).sort((a, b) => Number(busy.has(a)) - Number(busy.has(b)));
+  }, [cats.value, loop.value]);
+  useEffect(markCatsSeen, [loop.value]);
   return (
     <div class="cats">
       <p class="chip num">{posts}</p>
-      {list<CatId>(cats.value).map((cat) => <CatRow key={cat} cat={cat} />)}
+      {order.map((cat) => <CatRow key={cat} cat={cat} />)}
     </div>
   );
 }
@@ -116,6 +130,19 @@ function CatRow({ cat }: { cat: CatId }) {
   /** the highest free shelf below the goal */
   const free = () => { const v = house.peek()!; for (let i = v.shelves.length - 1; i > 0; i--) if (!v.cats.some((c) => c.pos === i)) return i; return 0; };
   const sits = at.value >= 0;
+  const beat = useComputed(slow);
+  /** one short line per posture, on her shelf or on the one she would get; a leading * marks the best income */
+  const gains = useComputed(() => {
+    beat.value;
+    const v = house.value;
+    if (!v) return '';
+    const pos = at.value >= 0 ? at.value : free();
+    const all = list<PostureId>(postures.value).map((p) => tryOption(v, cat, pos, p));
+    const best = Math.max(...all.map((x) => x.income));
+    const worst = Math.min(...all.map((x) => x.income));
+    return all.map((x) => `${x.income === best && best > worst * 1.005 ? '*' : ''}${x.text}`).join('|');
+  });
+  const lines = gains.value.split('|');
   return (
     <div class="cat-row" data-testid={`row-${cat}`}>
       <CatFace cat={cat} size={44} />
@@ -125,8 +152,8 @@ function CatRow({ cat }: { cat: CatId }) {
         <button class="btn btn-bare" aria-label={t('moveDown', { cat: name(cat) })} disabled={!sits || at.value === 0} onClick={() => put(at.value - 1, posture.value as PostureId)}><Icon id="down" /></button>
       </div>
       <div class="seg seg-postures" role="group" aria-label={t('postureOf', { cat: name(cat) })}>
-        {list<PostureId>(postures.value).map((p) => (
-          <button key={p} aria-pressed={posture.value === p} onClick={() => put(sits ? at.value : free(), p)}><Icon id={p} size={18} /><span>{t(p)}</span></button>
+        {list<PostureId>(postures.value).map((p, i) => (
+          <button key={p} class={lines[i]?.startsWith('*') ? 'best' : ''} aria-pressed={posture.value === p} onClick={() => put(sits ? at.value : free(), p)}><Icon id={p} size={18} /><span>{t(p)}</span><small class="num">{lines[i]?.replace('*', '')}</small></button>
         ))}
         <button aria-pressed={!sits} onClick={() => { if (sits) act({ type: 'unplace', hh: shown.value, cat }); }}>{t('rest')}</button>
       </div>

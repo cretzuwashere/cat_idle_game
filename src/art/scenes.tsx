@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { SceneId } from '../engine/types.ts';
+import { chunk, tries, type Chunk } from '../chunk.ts';
 import { EARLY } from './scenes-early.tsx';
 
 type Draw = () => JSX.Element;
-let late: Draw[] | null = null;
+/** scenes 7 to 16 */
+export const lateScenes = chunk(() => import('./scenes-late.tsx'));
 
-/** Shows a picture that lives in another chunk; the dusk colour until it is there. */
-export function useLazy<T>(have: T | null, load: () => Promise<T>): T | null {
-  const [got, set] = useState<T | null>(have);
+/** What lives in another chunk; null (the plain colour) until it is there. Asks again when the connection is back. */
+export function useLazy<T extends object>(get: Chunk<T>): T | null {
+  const [got, set] = useState<T | null>(get.have);
   useEffect(() => {
     if (got) return;
     let on = true;
-    load().then((x) => { if (on) set(() => x); }, () => { /* offline: the plain colour stays */ });
+    get().then((x) => { if (on) set(x); }, () => { /* chunk() has said so */ });
     return () => { on = false; };
-  }, []);
+  }, [tries.value]);
   return got;
 }
-const loadLate = async (): Promise<Draw[]> => (late ??= (await import('./scenes-late.tsx')).LATE);
 
 export interface SceneProps { id: SceneId; label?: string }
 /** Fills its parent like a cover picture. Give the parent a size. */
@@ -33,6 +34,6 @@ function Drawn({ draw: Draw }: { draw: Draw }) {
   return useMemo(() => <Draw />, [Draw]);
 }
 function LateScene({ n }: { n: number }) {
-  const list = useLazy(late, loadLate);
-  return list && <Drawn draw={list[n - 7]!} />;
+  const late = useLazy(lateScenes);
+  return late && <Drawn draw={late.LATE[n - 7]!} />;
 }

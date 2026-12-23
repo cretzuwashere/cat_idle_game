@@ -188,62 +188,149 @@ describe('clock', () => {
     return { ...w, real, s, pass };
   }
 
-  it('turned back with the page open: the game goes on at its normal speed', async () => {
+  // D-025 (2026-12-23) replaced the rule "nothing until the clock passes the latest value ever seen".
+  it('turned back with the page open: the game goes on at its normal speed, and one line tells', async () => {
     const { s, pass } = await twoClocks();
     const t = s.game.s.t;
     await pass(100, -2 * HOUR);
+    expect(s.notice).toEqual({ kind: 'clock' });
+    s.notice = null;
     for (let i = 0; i < 100; i++) await pass(100);
     expect(s.game.s.t - t).toBeCloseTo(10.1, 6);
-    expect(s.clockAhead).toBeGreaterThan(HOUR);
-    expect(s.report).toBeNull();
+    expect([s.report, s.notice]).toEqual([null, null]);
   });
 
-  it('back and forth in any order, open or closed, never pays more than the time that has passed', async () => {
+  it('small corrections of the clock are not worth a word, and take nothing', async () => {
+    const { s, pass } = await twoClocks();
+    for (let i = 0; i < 100; i++) await pass(100, i % 2 ? 900 : -900);
+    expect(s.notice).toBeNull();
+    expect(s.game.s.t).toBeGreaterThanOrEqual(10 - 1e-9);
+  });
+
+  it('once a year ahead: the absence that shows it pays nothing, the next one pays in full', async () => {
+    const { s, clock, open } = await twoClocks();
+    clock.ms += 365 * 24 * HOUR;
+    await s.tick();
+    s.close();
+    clock.ms -= 365 * 24 * HOUR - 8 * HOUR;
+    const second = open();
+    const { t } = second.game.s;
+    await second.tick();
+    expect(second.game.s.t).toBe(t);
+    expect(second.notice).toEqual({ kind: 'clock' });
+    second.close();
+    clock.ms += 8 * HOUR;
+    const third = open();
+    await third.tick();
+    expect(third.game.s.t - t).toBeCloseTo(8 * 3600 * CREDIT, 6);
+    expect(third.notice).toBeNull();
+    expect(third.report?.credited).toBeGreaterThanOrEqual(8 * 3600 * CREDIT);
+  });
+
+  it('turned back while the page slept: nothing is paid, and the clock counts again', async () => {
+    const { s, pass } = await twoClocks();
+    const { t } = s.game.s;
+    await pass(8 * HOUR, -9 * HOUR);
+    expect(s.game.s.t - t).toBeLessThanOrEqual(8 * 3600);
+    expect(s.report).toBeNull();
+    const { t: later } = s.game.s;
+    await pass(HOUR);
+    expect(s.game.s.t - later).toBeCloseTo(3600 * CREDIT, 6);
+  });
+
+  it('back and forth in any order, open or closed: no step pays more than itself', async () => {
     let seed = 7;
     const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
     for (let round = 0; round < 20; round++) {
       const w = world();
-      const start = w.clock.ms;
       const real = { ms: 0 };
       let s = w.open({ mono: () => real.ms });
-      let highest = start; // the only thing that can be faked is a clock that runs ahead while nobody looks
       for (let i = 0; i < 25; i++) {
         const passed = random(HOUR / 4);
+        const wall = random(2) ? passed : passed - random(5 * HOUR);
+        const { t } = s.game.s;
         real.ms += passed;
-        w.clock.ms = start + real.ms - random(5 * HOUR); // anywhere in the last five hours, never in the future
-        highest = Math.max(highest, w.clock.ms);
+        w.clock.ms += wall;
         await s.tick();
+        expect(s.game.s.t - t).toBeLessThanOrEqual((Math.max(passed, wall) / 1000) * (1 + 1e-9));
         if (random(3) === 0) { s.save(); s = w.open({ mono: () => real.ms }); }
       }
-      expect(s.game.s.t).toBeLessThanOrEqual((real.ms / 1000) * (1 + 1e-9));
     }
   });
 
-  it('a jump forward is paid once, with the usual limit; going back and forward again pays nothing', async () => {
-    const { s, pass, clock } = await twoClocks();
+  it('a jump forward is paid once, with the usual limit; going back pays nothing', async () => {
+    const { s, pass } = await twoClocks();
     await pass(100, 400 * 24 * HOUR);
     const paid = s.game.s.t;
     expect(paid).toBeCloseTo(CAP * CREDIT, 0);
-    clock.ms -= 400 * 24 * HOUR;
-    await pass(100);
-    await pass(100, 399 * 24 * HOUR);
-    expect(s.game.s.t - paid).toBeCloseTo(0.2, 3);
+    await pass(100, -400 * 24 * HOUR);
+    expect(s.game.s.t - paid).toBeCloseTo(0.1, 3);
   });
 
-  it('an import or a reset does not turn the latest clock value back', async () => {
-    const { s, clock, open } = await twoClocks();
-    const old = s.exportFile().text;
-    clock.ms += 10 * HOUR;
+  it('an import or a reset starts with the present clock', async () => {
+    for (const how of ['import', 'reset'] as const) {
+      const { s, clock, open } = await twoClocks();
+      const text = s.exportFile().text;
+      clock.ms += 365 * 24 * HOUR;
+      await s.tick();
+      clock.ms -= 365 * 24 * HOUR;
+      const o = how === 'import' ? s.openImport(text) : s.askReset();
+      expect('confirm' in o && o.confirm()).toEqual({ ok: true });
+      const { t } = s.game.s;
+      clock.ms += 10 * HOUR;
+      const next = open();
+      await next.tick();
+      expect(next.game.s.t - t).toBeCloseTo(10 * 3600 * CREDIT, 6);
+    }
+  });
+});
+
+describe('the report', () => {
+  it('stays until it is closed, also over reloads; closing is saved', async () => {
+    const { s, clock, open } = await playing();
+    clock.ms += 5 * HOUR;
     await s.tick();
-    clock.ms -= 10 * HOUR;
-    const o = s.openImport(old);
-    expect(o.ok && o.confirm()).toEqual({ ok: true });
-    s.askReset().confirm();
-    const t = s.game.s.t;
-    clock.ms += 10 * HOUR;
+    const { report } = s;
+    expect(report).not.toBeNull();
+    let next = open(); // no closing save: the reload came at once
+    expect(next.report).toEqual(report);
+    await next.tick();
+    next.close();
+    next = open();
+    expect(next.report).toEqual(report);
+    next.report = null; // what the screen does
+    await next.tick();
+    expect(open().report).toBeNull();
+  });
+
+  it('unread, then another absence that is cut off in the middle: one report with both', async () => {
+    const { s, clock, open } = await playing();
+    clock.ms += 5 * HOUR;
+    await s.tick();
+    clock.ms += 20 * HOUR;
+    const dying = open({ piece: () => 0, pause: () => { dying.save(); return new Promise(() => {}); } });
+    void dying.tick();
+    await new Promise((r) => setTimeout(r, 5));
     const next = open();
     await next.tick();
-    expect(next.game.s.t).toBe(t);
-    expect(next.report).toBeNull();
+    expect(next.report).toMatchObject({ real: 25 * 3600, credited: 25 * 3600 * CREDIT });
+  });
+
+  it('belongs to its game: not in an imported or a new one', async () => {
+    const { s, clock, open } = await playing();
+    clock.ms += 5 * HOUR;
+    await s.tick();
+    const o = s.openImport(s.exportFile().text);
+    expect(o.ok && o.confirm()).toEqual({ ok: true });
+    expect([s.report, open().report]).toEqual([null, null]);
+  });
+
+  it('damaged or odd: dropped, the save opens; a save without one has the sum it always had', async () => {
+    const { s } = await playing();
+    const odd = { real: 1, houses: 'x' } as never;
+    const back = decode(encode(s.game.s, 5, null, 'a', odd));
+    expect([back.report, back.state.t]).toEqual([null, s.game.s.t]);
+    const raw = encode(s.game.s, 5, null, 'a', { real: 1, credited: 1, houses: 0, seen: [], gains: [], tip: null });
+    expect(() => decode(raw.replace('"real":1', '"real":9'))).toThrow();
   });
 });

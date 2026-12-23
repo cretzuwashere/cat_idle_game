@@ -1,5 +1,7 @@
 // Global numbers that belong to no single content row. ECONOMY E-1 to E-9.
 // The simulator may overwrite fields of this object in its own process for sensitivity runs. The game never does.
+import type { ToolId } from '../engine/types.ts';
+
 export const BALANCE = {
   tau: 3, // push per Topple
   loopSec: 300, // nominal loop at Pace 1
@@ -29,7 +31,10 @@ export const BALANCE = {
   lampsPerEclipse: 4,
   ropesPerPhase: 3,
   phaseStart: 5, // shelves, whatever the kit says
-  toolWeight: 1.2, // New Moon: ALLOW x this for each tool still in use, start value (E-6)
+  /** New Moon and finale: ALLOW x this for every tool still in use (E-6). Start values */
+  toolWeight: {
+    tl_keys: 1.2, tl_souvenirs: 1.2, tl_instincts: 1.2, tl_landmarks: 1.2, tl_stamps: 1.2, tl_quirks: 1.2, tl_stars: 1.2, tl_autos: 1.2,
+  } as Record<ToolId, number>,
   houseHabits: 8, // then a draft is a swap
   sidePosts: 3,
   luggageCats: 6,

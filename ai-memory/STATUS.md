@@ -2,9 +2,16 @@
 - Phases 0-3 DONE: research, concept, GDD+ECONOMY (patched after independent review), architecture + scaffold (60 tests).
 - Phase 4+5 RUNNING, wave 1 in parallel: W2 meta layers, W4 calibration+bots. Orchestrator: W11 CI/README.
 - W3 content DONE (405 ids, 50 tests). W7 art DONE (40 kB gzip; gallery.html, props in reports/W7.md). W8 sound + W9 saves DONE (119 tests; nobody has heard the sound). W1 house engine DONE (255 tests).
-- RUNNING ALSO: W4 phase B (whole-game tuning), W6 meta screens, W10 admin. NEXT: independent testing (phase 6), publish + second push (phase 7).
+- W2 hung 08:02-13:10 (tool call never returned); restarted in two parts, list in reports/W2-todo.md. RUNNING: W2b (W2a DONE 13:30, 81 tests, reports/W2.md), W4 phase B (whole-game tuning), W1 livelock, W5 feel round, W6 finale and texts. NEXT: T3 all stages in the browser, T4 simulation audit, T5 long-session performance after the tuning lands; then publish + second push (phase 7).
 - MUST PROVE: optimizer >= 240 h on every seed; cadence limits E-11; loops <=15 min median.
 - USER ACTION needed once: repo Settings > Pages > Source = GitHub Actions (workflow token cannot enable it).
 - INTEGRATION TODO: W2 export metaViews -> one line in src/app/browser.ts (offline credit); W5 13 texts (keys in reports/W9.md); measure absence with 3 late households in a browser.
 - W5 house UI DONE and looked at (reports/W5.md, design/visual.md). Polish later: phone header too tall in late game; hint bubble covers Zoomies bar; 'x1.3' vs multiplication sign in rule texts; helper switches untested.
-- FIRST WHOLE GAMES (untuned): optimizer 179 h, active 190 h; cause and fix in reports/W4.md (ALLOW far below real kit power).
+- WHOLE GAMES (untuned, simulator fault corrected, 6 seeds each): optimizer 174 h (167-176), active 183 h (175-199). Far below 240 h; cause: ALLOW far below real kit power (reports/W4.md). Tuning runs in a private copy (Van 60 s, new house 1 prices, ALLOW per run).
+- LOCAL COMMIT d8364bf NOT PUSHED: tests/meta/road.test.ts hit its 10 s hook timeout under CPU load (rerun 509/509 green). W2 asked to split it; push after that.
+- W6 outer screens DONE and looked at (reports/W6.md). Times come from one source, src/ui/times.ts. Playwright 99 passed, 1 skipped; unit 566 passed, 1 known red: milestone order in tests/sim/checkpoints.test.ts (W4 regenerates; eclipse-4 repair since fixed in sanitize.ts).
+- W10 admin DONE (Ctrl+Alt+M, ?admin, 3 s on the Moon; 32 unit + 8 browser tests; reports/W10.md). Offline credit wired. KNOWN: end of a house takes ~0.6 s in Eclipse 2 (estimateHouse in meta/spec.ts, W2); main bundle 565 kB / 191 kB gzip.
+- BLOCKER (W1 working): automation can sweep for ever and the house never topples. Two causes: Library Below + cheap Sweeps (15 s stop), and Phantom Paw + item limit (makesRoom). Needs regression tests + a general "always topples" test.
+- OPEN: uneven loops -> steeper Lean + loop weight by shelves, W4 verifies with full games (D-021, D-023); neither is released to W1/W2 yet. Decisions per hour of presence 15-23 (target 4). Unlock gaps too long: day 2-3 7.6 h (limit 7), later 13 h (limit 8).
+- T1 edge test DONE: no accidental save loss. W9 fixed its findings (144 tests; last 3 old games kept, clock rule D-025, blocked storage, unread report). Still open: W5 HouseDone crash, W6 finale chunk. Recheck all with tests-manual/findings.ts.
+- W5 feel round DONE and looked at (reports/W5.md): push animation, seven shelves fit on a phone, seat gains visible, HouseDone crash fixed, kept old games list. OPEN: main thread nearly full at 4x CPU slowdown while pushing 8/s -> agent P1 (UI performance).

@@ -340,6 +340,8 @@ export interface Rule<P = unknown> {
   buyCare?(h: House, p: P, st: RuleState): { from: HouseTime; left?: number };
   /** a Sweep closes something for good: only in the last seconds before the Topple */
   sweepLate?(h: House, p: P, st: RuleState): number;
+  /** seconds without pushing after a Sweep of your own: the Sweep must save more than that */
+  sweepStops?(h: House, p: P): number;
   /** true = no Packing in this house */
   blockPack?(h: House, p: P): boolean;
   /** how many more items may stand in the house, and how many in total */

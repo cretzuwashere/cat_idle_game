@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fmt, fmtGain, fmtMul, fmtTime, setNotation } from '../../src/format.ts';
+import { fmt, fmtGain, fmtMul, fmtRun, fmtTime, setNames, setNotation } from '../../src/format.ts';
 
-afterEach(() => setNotation('short'));
+afterEach(() => { setNotation('short'); setNames(true); });
 
 describe('numbers on the screen', () => {
   it('never says that something becomes nothing', () => {
@@ -20,5 +20,20 @@ describe('numbers on the screen', () => {
       for (let e = 0; e < 300; e += 7) expect(fmt(1.234 * 10 ** e)).toMatch(/^[\d.,]+( ?[A-Za-z]+|e\d+)?$/);
       expect(fmt(5, 400)).toMatch(/e/); // decades that the engine keeps apart
     }
+  });
+  it('has names up to 1e33, each three decades above the last', () => {
+    expect([1.5e6, 1.5e9, 1.5e12, 1.5e15, 1.5e18, 1.5e21, 1.5e24, 1.5e27, 1.5e30].map((x) => fmt(x))).toEqual(['M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'Non'].map((u) => `1.5 ${u}`));
+    expect(fmt(1e15)).toBe('1 Qa');
+    expect(fmt(999.9e12)).toBe('1 Qa');
+    expect(fmt(5, 20)).toBe('500 Qi'); // the display weight counts too
+  });
+  it('writes one way at a time: names or e, for amounts, running amounts and factors alike', () => {
+    for (const x of [1.57e14, 1.49e15, 2e32, 4e34]) for (const write of [fmt, fmtRun, fmtMul]) {
+      setNames(true);
+      expect(write(x)).not.toMatch(/e\d/); // also a little above 1e33: the format may not change before the Topple
+      setNames(false);
+      expect(write(x)).toMatch(/e\d+$/);
+    }
+    expect(fmt(123_456)).toBe('123,456');
   });
 });

@@ -1,8 +1,8 @@
 // The save format: a versioned, checksummed envelope around the game state. No storage and no clock in here.
-import type { GameState } from '../engine/index.ts';
+import type { AwayReport, GameState } from '../engine/index.ts';
 import { SaveError } from './error.ts';
 import { MIGRATIONS, VERSION, type Migration } from './migrations.ts';
-import { sanitize, sanitizeOwed } from './sanitize.ts';
+import { sanitize, sanitizeOwed, sanitizeReport } from './sanitize.ts';
 
 /**
  * An absence that is still being played. It is saved together with the state, so the save is right at every moment:
@@ -18,9 +18,11 @@ export interface Owed {
 }
 interface Envelope {
   v: number;
-  /** the latest wall clock value ever seen, ms. Never goes back, so turning the clock back and forth earns nothing. */
+  /** wall clock up to which time has been paid or refused, ms */
   at: number;
   owed?: Owed;
+  /** of an absence, until the player has closed it */
+  report?: AwayReport;
   /** random name of the session that wrote it, so that two tabs never write the same text. Not part of the sum */
   by?: string;
   sum: string;
@@ -29,6 +31,7 @@ interface Envelope {
 export interface Loaded {
   at: number;
   owed: Owed | null;
+  report: AwayReport | null;
   state: GameState;
   /** version that wrote it */
   v: number;
@@ -44,7 +47,8 @@ function checksum(text: string): string {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16);
 }
-const sumOf = (e: Omit<Envelope, 'sum'>) => checksum(`${e.v}|${e.at}|${JSON.stringify(e.owed) ?? ''}|${e.data}`);
+const sumOf = (e: Omit<Envelope, 'sum'>) =>
+  checksum(`${e.v}|${e.at}|${JSON.stringify(e.owed) ?? ''}|${e.data}${e.report ? `|${JSON.stringify(e.report)}` : ''}`);
 
 const refuse = (key: string, v: unknown): unknown => {
   // JSON would silently turn NaN and Infinity into null: refuse instead, the last good save stays
@@ -52,9 +56,9 @@ const refuse = (key: string, v: unknown): unknown => {
   return v;
 };
 
-export function encode(state: GameState, latest: number, owed: Owed | null = null, by?: string): string {
+export function encode(state: GameState, latest: number, owed: Owed | null = null, by?: string, report?: AwayReport | null): string {
   const data = JSON.stringify(state, refuse);
-  const e = { v: VERSION, at: latest, ...(owed && { owed }), ...(by && { by }), data };
+  const e = { v: VERSION, at: latest, ...(owed && { owed }), ...(report && { report }), ...(by && { by }), data };
   return JSON.stringify({ ...e, sum: sumOf(e) } satisfies Envelope, refuse);
 }
 
@@ -82,7 +86,7 @@ export function decode(raw: string, version = VERSION, steps: Record<number, Mig
     // the text is what was written, so this build is at fault: keep the save for a repaired one
     throw err instanceof SaveError ? err : new SaveError('unloadable', String(err));
   }
-  return { at: e.at, owed: sanitizeOwed(e.owed), v: e.v, ...sanitize(state) };
+  return { at: e.at, owed: sanitizeOwed(e.owed), report: sanitizeReport(e.report), v: e.v, ...sanitize(state) };
 }
 
 /** For the export box. */

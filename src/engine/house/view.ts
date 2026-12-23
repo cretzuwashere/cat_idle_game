@@ -52,7 +52,7 @@ export function houseView(h: House, now: HouseTime): HouseView {
   const shelves: ShelfView[] = h.goodsAt.map((g, pos) => {
     const price = h.price(g);
     let why: Reason | null = h.whyStock(g);
-    if (!why && cash < price) why = 'cash';
+    if (!why && !h.pays(price, cash)) why = 'cash';
     return {
       goods: g, pos, items: s.items[g]!, need: g === h.top ? h.need : null, price, why, eta: seconds(price),
       factor: factors.find((x) => x.kind === 'shelf' && x.goods === g)?.value ?? 1, gain: itemGain(h, g),

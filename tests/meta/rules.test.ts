@@ -1,86 +1,14 @@
-// The rules around the houses: which cards are drawn, the map, tickets, queues, what plays by itself, the views, `forceRun`.
+// The rules around the houses: the map, tickets, exams, what plays by itself, the views, `forceRun`. Cards: generator.test.ts.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS, AUTOS, BALANCE, BYLAWS, CUSTOMS, LAWS, MINORS, PHASES, TRAITS } from '../../src/content/index.ts';
+import { ACHIEVEMENTS, AUTOS, BALANCE, BYLAWS, CUSTOMS, LAWS, PHASES } from '../../src/content/index.ts';
 import {
   type BylawId, type CatId, type CustomId, defaultRun, finishHouseNow, finishRunNow, forceRun, Game, type GameState, type HouseOrder, type LawId,
-  metaStats, metaViews, type MetaViews, type Offer, type RunKind, type RunOrder, type TraitId,
+  metaViews, type MetaViews, type RunKind, type RunOrder, type TraitId,
 } from '../../src/engine/index.ts';
-import { play, shortHouses } from './player.ts';
+import { at, build, clashes, NEVER_TOGETHER, offers, OK } from './common.ts';
+import { shortHouses, WHOLE_GAME } from './player.ts';
 
 shortHouses();
-const OK = { ok: true };
-const offers = (g: Game): Offer[] => metaViews(g).offers().map((x) => x.offer);
-const build = (g: Game, order: HouseOrder, hh: 0 | 1 | 2 = 0) => g.dispatch({ type: 'build', hh, order });
-function at(kind: RunOrder['kind'], seed = 5, more: object = {}): Game {
-  const g = Game.create(seed);
-  expect(forceRun(g, { kind, instincts: [], plot: 0, customs: ['cu_frost'], law: 'law_up', kit: metaViews(g).kit(), ...more } as never)).toEqual(OK);
-  while (g.houses[0] && g.dispatch({ type: 'leave', hh: 0 }).ok); // the Old Address house; nobody leaves the finale
-  return g;
-}
-
-/** GDD 7.5, written down once more by hand: the test must not ask the code that it tests. */
-const NEVER_TOGETHER = [
-  'tr_glass tr_carpet', 'tr_glass tr_night', 'tr_clingy tr_doors', 'tr_library tr_night', 'tr_restless tr_doors', 'tr_studio tr_doors', 'tr_topheavy tr_glass',
-  'tr_restless tr_watched', 'tr_topheavy tr_clingy', 'tr_night tr_carpet', 'tr_topheavy cu_pilgrim', 'mi_basket tr_heatwave',
-  'law_nobreak tr_glass', 'law_nobreak tr_carpet', 'law_nobreak tr_night', 'law_nobreak tr_topheavy',
-  'law_landing tr_heatwave', 'law_landing tr_carpet', 'law_landing tr_topheavy', 'law_landing tr_glass', 'law_dough tr_glass', 'law_nobreak law_landing',
-  'law_nobreak cu_echo', 'law_nobreak cu_pilgrim', 'cu_border cu_plateau', 'cu_frost cu_ferry', 'cu_frost law_landing',
-].map((x) => x.split(' '));
-const clashes = (ids: string[]): string[] => NEVER_TOGETHER.filter(([a, b]) => ids.includes(a!) && ids.includes(b!)).map((x) => x.join(' + '));
-
-describe('generator', () => {
-  it('draws only legal, unlocked, different houses in every run of a whole game', () => {
-    const seen = new Set<string>();
-    const wrong: string[] = [];
-    const firstTime = new Set<string>();
-    let twoMajors = 0;
-    const p = play(11, {
-      watch(g) {
-        const { run } = g.s;
-        run.slots.forEach((slot, lot) => {
-          const key = `${run.no}/${lot}/${slot.rerolls}`;
-          if (seen.has(key)) return;
-          seen.add(key);
-          const address = run.firstAddress + lot;
-          const say = (what: string) => wrong.push(`${run.kind} ${run.index} lot ${lot}: ${what}`);
-          if (slot.offers.length !== metaStats(g).offerCards) say(`${slot.offers.length} cards`);
-          for (const o of slot.offers) {
-            const world = [...(run.law ? [run.law] : []), ...run.customs];
-            const mixes = o.turns ? o.majors.map((id) => [id]) : [o.majors];
-            for (const mix of mixes) { const bad = clashes([...mix, ...o.minors, ...world]); if (bad.length) say(bad.join()); }
-            if (![...o.majors, ...o.minors].every((id) => id in g.s.seen)) say(`locked trait ${[...o.majors, ...o.minors].join()}`);
-            if (!o.majors.length || new Set([...o.majors, ...o.minors]).size < o.majors.length + o.minors.length) say('no major, or one twice');
-            if (o.majors.length > 1) twoMajors++;
-            if (o.majors.length === 1 && o.minors.length && !run.uniform && o.kind !== 'capital') {
-              const most = address <= 3 ? 2 : address <= 8 ? 3 : address <= 20 ? 4 : 6;
-              if (o.pips > most) say(`${o.pips} pips at address ${address}`);
-              if (address <= 3) say('minor on the first three addresses');
-            }
-            if (o.pips !== o.majors.reduce((n, id) => n + TRAITS[id]!.pips, 0) + o.minors.reduce((n, id) => n + MINORS[id]!.pips, 0)) say('pips do not add up');
-            for (const id of o.majors) {
-              if (firstTime.has(id)) continue;
-              firstTime.add(id);
-              if (o.majors.length > 1 || o.minors.some((m) => MINORS[m]!.pips > 0)) say(`${id} comes for the first time with company`);
-            }
-          }
-          const majors = slot.offers.map((o) => [...o.majors].sort().join());
-          if (!run.uniform && new Set(majors).size < majors.length && run.kind !== 'eclipse') say(`equal cards ${majors.join(' | ')}`);
-        });
-      },
-    });
-    p.until((g) => g.s.run.kind === 'endless' && g.s.run.complete);
-    expect(wrong).toEqual([]);
-    expect(firstTime.size).toBe(Object.keys(TRAITS).length);
-    expect(twoMajors).toBeGreaterThan(20);
-  });
-
-  it('the same save draws the same cards, another save others', () => {
-    const cards = (seed: number) => offers(at('litter', seed)).map((o) => ({ ...o, estimate: 0 }));
-    expect(cards(1)).toEqual(cards(1));
-    expect(cards(1)).not.toEqual(cards(2));
-  });
-});
-
 describe('the town', () => {
   it.each([1, 2, 3, 4, 5, 6])('map %i: all bylaws once, a district can always be placed, never more than two Quiet Plots', (seed) => {
     const g = at('district', seed);
@@ -272,7 +200,7 @@ describe('forceRun', () => {
 
 describe('views', () => {
   let games: Partial<Record<RunKind, Game>>;
-  beforeAll(() => { games = { first: Game.create(5), litter: at('litter'), district: at('district'), country: at('country'), eclipse: at('eclipse'), moon: at('moon'), endless: at('endless') }; });
+  beforeAll(() => { games = { first: Game.create(5), litter: at('litter'), district: at('district'), country: at('country'), eclipse: at('eclipse'), moon: at('moon'), endless: at('endless') }; }, WHOLE_GAME);
 
   const all = (v: MetaViews): unknown[] => (Object.keys(v) as (keyof MetaViews)[]).map((key) => {
     switch (key) {

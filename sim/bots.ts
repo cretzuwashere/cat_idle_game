@@ -2,10 +2,10 @@
 // Profiles: ECONOMY E-10. The clock belongs to simulate.ts, which wakes a bot whenever something has happened.
 import { BALANCE, BRANCH_PAIRS, KEYS, LANDMARKS, STARS } from '../src/content/index.ts';
 import {
-  metaViews, NEVER, rng, type Action, type CatId, type Game, type House, type HouseholdId, type HouseOrder, type InstinctId, type KeyId,
+  metaViews, NEVER, rng, type Action, type CallId, type CatId, type Game, type House, type HouseholdId, type HouseOrder, type InstinctId, type KeyId,
   type LandmarkId, type MetaViews, type OfferView, type Plan, type Policy, type QueuedOrder, type RunOrder, type SouvenirId, type StarId,
 } from '../src/engine/index.ts';
-import { choose, chooseHabit, STYLES, type Style } from './house-player.ts';
+import { choose, chooseHabit, lazy, STYLES, WAYS, type Style, type Way } from './house-player.ts';
 import { withCats, type Choice } from './reference.ts';
 
 export interface Bot {
@@ -21,6 +21,8 @@ export interface Bot {
   leave?(g: Game): void;
   /** visits a day; missing = always there */
   day?: { visits: number; minutes: number };
+  /** told about every action just before it happens */
+  onAct?: ((a: Action) => void) | null;
 }
 
 export interface Profile {
@@ -33,6 +35,14 @@ export interface Profile {
   cards: 'fast' | 'curious' | 'any';
   /** plans compared for a side household; 0 = leaves the last plan standing */
   sidePlans: number;
+  /** who gets the best cats. Default: the front */
+  bestCats?: 'sides';
+  /** New Moon: the order in which tools are put away. Default: TASTE.tools, what is missed least goes first */
+  farewells?: readonly string[];
+  /** plays worse on purpose */
+  way?: Way;
+  /** Keys bought before all others */
+  keys?: readonly KeyId[];
 }
 export const PROFILES: Record<Profile['id'], Profile> = {
   optimizer: { id: 'optimizer', style: 'optimizer', calls: 1, cards: 'fast', sidePlans: 16 },
@@ -85,6 +95,7 @@ export class Player implements Bot {
   readonly day: Bot['day'];
   /** refused actions: a sign of a mistake here or in the engine */
   readonly refused: string[] = [];
+  onAct: Bot['onAct'] = null;
   private g!: Game;
   private v!: MetaViews;
   private readonly profile: Profile;
@@ -98,16 +109,15 @@ export class Player implements Bot {
   private lit: number[] = [];
   private crewed = '';
   private worn = '';
-  /** the call answered last and how often in a row: some have a time limit */
-  private call = { id: '', from: 0, tries: 0 };
-  private callRun = -1;
+  /** lost calls that were tried once more */
+  private readonly retried = new Set<CallId>();
   private readonly branches: KeyId[];
 
   constructor(profile: Profile, seed: number) {
     this.profile = profile;
     this.seed = seed;
-    this.id = profile.id;
-    this.style = STYLES[profile.style];
+    this.id = profile.id + (profile.way ? `:${profile.way}` : '');
+    this.style = lazy(STYLES[profile.style], profile.way);
     this.react = this.style.react;
     this.day = profile.day;
     this.side = { ...this.style, effort: { ...this.style.effort, plans: profile.sidePlans, climb: 0, rules: this.style.effort.rules.slice(0, 2) } };
@@ -147,6 +157,7 @@ export class Player implements Bot {
   }
 
   private do(a: Action): boolean {
+    this.onAct?.(a);
     const r = this.g.dispatch(a);
     if (!r.ok) this.refused.push(`${(this.g.s.t / 3600).toFixed(2)} h ${JSON.stringify(a).slice(0, 200)}: ${r.why}`);
     return r.ok;
@@ -156,7 +167,7 @@ export class Player implements Bot {
     const { on } = this.g.s.auto;
     for (const id of ['au_house', 'au_move'] as const) if (this.owns(id) && (on[id] !== false) === here) this.do({ type: 'auto', patch: { on: { ...on, [id]: !here } } });
   }
-  private dice(...key: (string | number)[]) { return rng(this.seed, this.id, ...key); }
+  private dice(...key: (string | number)[]) { return rng(this.seed, this.profile.id, ...key); }
   private owns(id: string): boolean { return (this.g.s.autos as string[]).includes(id); }
 
   // ---------------------------------------------------------------- inside a house
@@ -256,7 +267,8 @@ export class Player implements Bot {
       return lamps ? jobs[0] ?? card : card ?? jobs[0] ?? null;
     }
     if (jobs[0]) return jobs[0];
-    if (run.kind === 'district') { const card = this.card(hh); if (card) return card; }
+    // the last lot is for the front: it would only wait while a smaller, slower crew builds it
+    if (run.kind === 'district' && run.slots.filter((x) => x.state === 'open').length > 1) { const card = this.card(hh); if (card) return card; }
     // a Tower takes hours, and the next phase needs its ropes
     return run.kind !== 'moon' && free({ kind: 'tower' }) ? { kind: 'tower' } : null;
   }
@@ -318,17 +330,21 @@ export class Player implements Bot {
       if (dare && this.do({ type: 'build', hh: 0, order: { kind: 'dare', id: dare.id } })) return;
     }
     const calls = v.calls();
-    if (!busy && calls.stored.length && !calls.why) {
-      const id = calls.stored[0]!;
+    let asked = busy || !!calls.why;
+    const answer = (id: CallId): boolean => { asked = true; return this.do({ type: 'build', hh: 0, order: { kind: 'call', id } }); };
+    const [fresh] = calls.stored;
+    if (fresh && !asked) {
       // decided once per call; the others stay on the board until it is full
       const wanted = this.dice('call', s.calls.arrived - calls.stored.length).int(100) < 100 * this.profile.calls || calls.stored.length >= calls.max;
-      // lost twice: this one can wait until the next street
-      const again = this.call.id === id && this.call.from === s.calls.answered;
-      const tries = again ? this.call.tries : 0;
-      if (wanted && (tries < 2 || this.callRun !== s.run.no) && this.do({ type: 'build', hh: 0, order: { kind: 'call', id } })) {
-        this.call = { id, from: s.calls.answered, tries: this.callRun === s.run.no ? tries + 1 : 1 };
-        this.callRun = s.run.no;
-      }
+      if (wanted) answer(fresh);
+    }
+    // lost against the clock: one more try, then away with it
+    const trying = [s.households[0]!.order, s.households[0]!.parked?.order].flatMap((o) => (o?.kind === 'call' ? o.id : []));
+    for (const id of this.retried) if (!calls.lost.includes(id) && !trying.includes(id)) this.retried.delete(id);
+    for (const id of [...calls.lost]) {
+      if (trying.includes(id)) continue;
+      if (this.retried.has(id)) { this.do({ type: 'dismissCall', id }); this.retried.delete(id); }
+      else if (!asked && answer(id)) this.retried.add(id);
     }
     if (s.treats && g.houses[0] && order?.kind !== 'phase' && s.households[0]!.treatUntil <= s.t && !v.households()[0]!.treat) this.do({ type: 'treat', hh: 0 });
   }
@@ -383,7 +399,7 @@ export class Player implements Bot {
     const { v } = this;
     const moon = v.moon();
     const phase = moon.phases.find((p) => !p.done);
-    const tool = byTaste(moon.tools.filter((t) => !t.away).map((t) => t.id), TASTE.tools)[0];
+    const tool = byTaste(moon.tools.filter((t) => !t.away).map((t) => t.id), this.profile.farewells ?? TASTE.tools)[0];
     if (!phase || !tool) return false;
     const r = this.dice('phase', phase.id);
     const laws = phase.lawChoice ? r.sample(v.sky().laws, 4).map((x) => x.id) : [undefined];
@@ -460,7 +476,7 @@ export class Player implements Bot {
         again = false;
         const { nodes, left, why } = v.keys();
         if (why || left < 1) break;
-        const wish = [...TASTE.trunk.slice(0, 7), ...this.branches, ...TASTE.trunk.slice(7)] as KeyId[];
+        const wish = [...new Set([...(this.profile.keys ?? []), ...TASTE.trunk.slice(0, 7), ...this.branches, ...TASTE.trunk.slice(7)])] as KeyId[];
         const node = wish.map((id) => nodes.find((n) => n.id === id)!).find((n) => !n.owned && (!n.why || n.why === 'cost'));
         if (node && !node.why) again = this.do({ type: 'buyKey', id: node.id as KeyId });
       }
@@ -502,9 +518,12 @@ export class Player implements Bot {
     if (state === this.crewed) return;
     this.crewed = state;
     const posts = v.households()[0]!.posts;
-    const rest = cats.filter((id) => (packed ? !packed.includes(id) : cats.indexOf(id) >= Math.min(posts, cats.length - BALANCE.sidePosts)));
     // Union Rules: a crew of four works in pairs
-    const each = Math.min(v.households()[1]!.posts + Number(s.run.bylaw === 'by_union'), Math.floor(rest.length / sides.length));
+    const most = v.households()[1]!.posts + Number(s.run.bylaw === 'by_union');
+    const front = Math.min(posts, cats.length - BALANCE.sidePosts);
+    const rest = cats.filter((id) => (packed ? !packed.includes(id)
+      : this.profile.bestCats ? cats.indexOf(id) < Math.min(most * sides.length, cats.length - 1) : cats.indexOf(id) >= front));
+    const each = Math.min(most, Math.floor(rest.length / sides.length));
     // dealt like cards, so that both get something good
     sides.forEach((h, i) => {
       const crew = rest.filter((_, n) => n % sides.length === i).slice(0, each);
@@ -564,3 +583,20 @@ export class Player implements Bot {
 
 export const BOTS: Record<string, (seed: number) => Player> = Object.fromEntries(
   Object.values(PROFILES).map((p) => [p.id, (seed: number) => new Player(p, seed)]));
+
+/**
+ * A profile with a habit of its own: 'active', 'optimizer:sides' (the best cats work in the side households),
+ * 'active:keys-stars-autos' (tools put away in this order, the others after them as usual), 'active:nosweep', 'active:shove', 'active:waits'.
+ */
+export function botOf(name: string, seed: number): Player {
+  const [id, change] = name.split(':') as [Profile['id'], string?];
+  const profile = PROFILES[id];
+  if (!profile) throw new Error(`no bot "${name}", have: ${Object.keys(BOTS).join(', ')}`);
+  if (!change) return new Player(profile, seed);
+  if (change === 'sides') return new Player({ ...profile, bestCats: 'sides' }, seed);
+  if (change === 'helper') return new Player({ ...profile, keys: ['key_t2', 'key_t3'] }, seed); // comfort before strength
+  if ((WAYS as string[]).includes(change)) return new Player({ ...profile, way: change as Way }, seed);
+  const first = change.split('-').map((x) => `tl_${x}`);
+  for (const tool of first) if (!TASTE.tools.includes(tool)) throw new Error(`no such tool: ${tool}`);
+  return new Player({ ...profile, farewells: [...first, ...TASTE.tools.filter((x) => !first.includes(x))] }, seed);
+}

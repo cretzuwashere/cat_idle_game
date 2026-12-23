@@ -1,8 +1,8 @@
 // Two tabs of the same game: only one plays and writes, and changing over loses nothing.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { tabLock } from '../../src/app/lock.ts';
+import { tabLock, type Locks } from '../../src/app/lock.ts';
 import type { Session } from '../../src/app/session.ts';
-import { decode } from '../../src/save/envelope.ts';
+import { decode, fromText } from '../../src/save/envelope.ts';
 import { automate, Disk, FakeChannel, FakeLocks, MAIN, rest, world } from './harness.ts';
 
 let locks: FakeLocks;
@@ -191,6 +191,46 @@ describe('without Web Locks', () => {
     a.save();
     admin.save();
     expect([...w.disk.map.keys()].sort()).toEqual(['cat_idle_game:admin:save', 'cat_idle_game:admin:save.day', 'cat_idle_game:save', 'cat_idle_game:save.day']);
+  });
+});
+
+describe('the browser refuses locks (site data blocked)', () => {
+  const denied = () => Object.assign(new Error('denied'), { name: 'SecurityError' });
+  const refusing: [string, Locks][] = [
+    ['later', { request: () => Promise.reject(denied()) }],
+    ['at once', { request: () => { throw denied(); } }],
+  ];
+  it.each(refusing)('%s: the game runs in memory, says so, and can be exported', async (_when, no) => {
+    const w = world();
+    w.disk.blocked = true;
+    const s = w.open({ locks: no, channel: new FakeChannel() });
+    await rest();
+    expect([s.state, s.problem]).toEqual(['running', 'blocked']);
+    w.clock.ms += 5000;
+    await s.tick();
+    expect(s.game.s.t).toBe(5);
+    expect(s.save()).toBe(false);
+    expect(decode(fromText(s.exportFile().text)).state.t).toBe(5);
+    expect(s.copies()).toEqual([]);
+  });
+
+  it('only locks are refused, storage works: the game is saved', async () => {
+    const w = world();
+    const s = w.open({ locks: refusing[0]![1], channel: null });
+    await rest();
+    expect([s.state, s.problem, s.save()]).toEqual(['running', null, true]);
+  });
+
+  it('refused only when it is taken by force: "Play here" works all the same', async () => {
+    const w = world();
+    const a = w.open({ locks, channel: null });
+    await rest();
+    const b = w.open({ channel: null, locks: { request: (n, o, run) => (o.steal ? Promise.reject(denied()) : locks.request(n, o, run)) } });
+    await rest();
+    expect([a.state, b.state]).toEqual(['running', 'elsewhere']);
+    await b.takeOver();
+    expect(b.state).toBe('running');
+    expect(a.save()).toBe(false); // the comparison before each write stops the other one
   });
 });
 

@@ -11,8 +11,8 @@ import { toast } from './toasts.ts';
 export const frame = signal(0);
 /** household on screen */
 export const shown = signal<HouseholdId>(0);
-/** last refused action; the toast is shown by act() */
-export const refused = signal<string | null>(null);
+/** The last refused purchase or Sweep: that button shakes and says what is missing. `n` tells two taps apart. */
+export const refusal = signal<{ type: 'stock' | 'sweep'; goods: number; why: string; n: number } | null>(null);
 
 let current: Session;
 export const session = (): Session => current;
@@ -50,8 +50,10 @@ export const counter = (id: keyof Game['s']['counters']): number => current.game
 // ---------------------------------------------------------------- changing
 export function act(a: Action): Result {
   const result = current.act(a);
-  refused.value = result.ok ? null : result.why;
-  if (!result.ok) toast({ kind: 'refused', text: t(`why.${result.why}`), key: 'refused' });
-  frame.value++;
+  if (!result.ok) {
+    if (a.type === 'stock' || a.type === 'sweep') refusal.value = { type: a.type, goods: a.goods, why: result.why, n: (refusal.peek()?.n ?? 0) + 1 };
+    else toast({ kind: 'refused', text: t(`why.${result.why}`), key: 'refused' });
+  }
+  if (a.type !== 'push') frame.value++; // eight taps a second: their picture is there at once, the numbers follow with the next tick
   return result;
 }

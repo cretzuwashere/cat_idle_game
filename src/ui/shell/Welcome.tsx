@@ -3,7 +3,8 @@ import { useComputed } from '@preact/signals';
 import { fmt, fmtTime } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
 import { CatPic } from '../house/art.tsx';
-import { frame, progress, session } from '../bridge.ts';
+import { frame, game, progress, session } from '../bridge.ts';
+import { goTo } from '../registry.ts';
 import { Sheet } from './Sheet.tsx';
 import { Slot } from './Slot.tsx';
 
@@ -24,6 +25,7 @@ export function Welcome() {
   const r = report.value;
   if (!r) return null;
   const close = () => { session().report = null; frame.value++; };
+  const home = !!game().houses[0]; // nothing stands in front: "back to the shelves" would lead to an empty wall
   const found = r.seen.filter((id) => name(id) !== id);
   return (
     <Sheet title={t('welcome')} onClose={close} testid="welcome">
@@ -39,7 +41,7 @@ export function Welcome() {
       {found.length > 0 && <p><b>{t('welcome.found')}</b> {found.slice(0, 6).map(name).join(', ')}{found.length > 6 && t('andOthers', { n: found.length - 6 })}</p>}
       <Slot name="welcome" />
       {r.tip && <p class="tip story">{t(r.tip)}</p>}
-      <button class="btn btn-main btn-wide" onClick={close}>{t('welcome.go')}</button>
+      <button class="btn btn-main btn-wide" onClick={() => { close(); if (!home) goTo('house'); }}>{t(home ? 'welcome.go' : 'welcome.choose')}</button>
     </Sheet>
   );
 }

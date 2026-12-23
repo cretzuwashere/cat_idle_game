@@ -65,6 +65,7 @@ export function sweepGain(h: House, g: number): number {
 
 /** Hand Luggage: a Sweep of cheap things makes room for better ones, as many as a minute of income can pay. */
 function makesRoom(h: House, g: number): number {
+  if (h.st.phantom) return 1; // the items stay where they are
   let gain = 1;
   for (const r of h.rules) {
     if (!r.impl.room || r.impl.room(h, r.p, h.ruleState(r)).left > 0) continue;
@@ -84,6 +85,22 @@ function sweepsOwed(h: House): number {
   let owed = 0;
   for (const r of h.rules) if (r.impl.sweepsOwed) owed = Math.max(owed, r.impl.sweepsOwed(h, r.p, h.ruleState(r)));
   return owed;
+}
+
+/**
+ * Library Below: does a Sweep bring the Topple closer, although nobody pushes after it? Without this question cheap Sweeps
+ * follow each other for ever: each is worth it by its gain, and nothing is ever saved. Once the Topple is nearer than
+ * the silence the answer is no, so the Lean ends every loop (ECONOMY E-14.6). Stops do not add up: the second of two
+ * Sweeps at the same moment costs no time.
+ */
+function savesTime(h: House, gain: number): boolean {
+  let stop = 0;
+  for (const r of h.rules) if (r.impl.sweepStops) stop = Math.max(stop, r.impl.sweepStops(h, r.p));
+  const missing = h.goalCost() - h.s.cash;
+  if (!stop || missing <= 0 || h.gross <= 0) return true;
+  const van = h.vanLeft();
+  const eta = missing / h.gross;
+  return Math.max(van, stop + eta / gain) <= Math.max(van, Math.max(0, h.s.stopAt - h.s.at) + eta);
 }
 
 /** When the bank holds this much. */
@@ -107,9 +124,10 @@ function nextSweep(h: House): Move | null {
     const gain = anything ? h.rubbleAfter(g) / s.rubble[g]! : sweepGain(h, g);
     if (gain > bestGain) { bestGain = gain; best = g; }
   }
-  if (best < 0) return pack;
+  if (best < 0 || (!anything && !savesTime(h, bestGain))) return pack;
   const cost = h.sweepCost(best);
-  const want = cost === 0 ? 0 : Math.max(cost, policy.onlyWhenFull ? h.st.zoomBank : cost + policy.keepZoom);
+  // Zoomies are kept for a better moment, but Sweeps that the Topple waits for have none
+  const want = cost === 0 || anything ? cost : Math.max(cost, policy.onlyWhenFull ? h.st.zoomBank : cost + policy.keepZoom);
   // a bank that never fills cannot be waited for
   let at = policy.onlyWhenFull && h.charge <= 0 ? zoomTime(h, cost) : zoomTime(h, want);
   let within = policy.withinTopple ?? Infinity;
@@ -185,7 +203,7 @@ function nextStock(h: House): Move | null {
   const van = h.vanLeft();
   const eta = Math.max(van, Math.max(0, goal - s.cash) / income);
   const owed = sweepsOwed(h) > 0; // then a shelf is worth filling even when the goal is paid
-  const affordable = (cost: number): HouseTime => (s.cash >= cost ? s.at : h.income > 0 ? s.at + (cost - s.cash) / h.income : NEVER);
+  const affordable = (cost: number): HouseTime => (h.pays(cost) ? s.at : h.income > 0 ? s.at + (cost - s.cash) / h.income : NEVER);
 
   const offers: Offer[] = [];
   if (policy.stock && (owed || eta > policy.saveForTop)) {

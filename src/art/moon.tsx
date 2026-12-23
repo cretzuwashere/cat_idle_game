@@ -1,6 +1,6 @@
 import { Svg } from './kit.tsx';
 
-export type MoonFace = 'none' | 'calm' | 'worried' | 'oops';
+export type MoonFace = 'none' | 'calm' | 'worried' | 'oops' | 'asleep';
 /** The Moon as a group: r = radius, 0,0 = middle. Soft light around it is three flat rings, no filter. */
 export function MoonBody({ r, face = 'none', glow = true }: { r: number; face?: MoonFace; glow?: boolean }) {
   return (
@@ -13,6 +13,7 @@ export function MoonBody({ r, face = 'none', glow = true }: { r: number; face?: 
       {face !== 'none' && (
         <g stroke="#6b4a3f" stroke-width="3" fill="none" stroke-linecap="round">
           {face === 'calm' && <path d="M-22 0Q-16 5-10 0M8 0Q14 5 20 0M-6 13Q-1 17 4 13" />}
+          {face === 'asleep' && <path d="M-24-3Q-16 5-8-3M6-3Q14 5 22-3M-4 15Q-1 12 2 15" />}
           {face === 'worried' && <><path d="M-24-11-12-14M22-11 10-14M-6 16Q-1 12 4 16" /><g fill="#6b4a3f" stroke="none"><circle cx="-16" cy="0" r="4" /><circle cx="14" cy="0" r="4" /></g></>}
           {face === 'oops' && <><circle cx="-16" cy="-2" r="7" fill="#fff" /><circle cx="14" cy="-2" r="7" fill="#fff" /><g fill="#6b4a3f" stroke="none"><circle cx="-16" cy="0" r="3" /><circle cx="14" cy="0" r="3" /><ellipse cx="-1" cy="18" rx="5" ry="7" /></g></>}
         </g>

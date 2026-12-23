@@ -1,11 +1,20 @@
 // Numbers as text. Engine values stay small; the display weight of a house (spec.decades) is added here and only here.
+import { signal } from '@preact/signals';
 
-/** short: 12.3 M, 1.23e45. scientific: 1.23e7. engineering: 12.3e6. All of them write 1,234 below a million. */
+/** short: 12.3 M, 4.56 Qi, or 1.23e45 in a loop that goes further. scientific: 1.23e7. engineering: 12.3e6. All write 1,234 below a million. */
 export type Notation = 'short' | 'scientific' | 'engineering';
-let notation: Notation = 'short';
-export const setNotation = (n: Notation): void => { notation = n; };
+/** Signals, so that every text on the screen follows a change at once and two ways of writing never stand side by side. */
+const notation = signal<Notation>('short');
+export const setNotation = (n: Notation): void => { notation.value = n; };
+/** `short` only: names or e-notation? Decided once per loop (house/numbers.ts), never in the middle of one. */
+const names = signal(true);
+export const setNames = (on: boolean): void => { names.value = on; };
+/** a loop that ends above this many decades is written with e from its start */
+export const NAMES_UP_TO = 33;
+/** from 1e6 up. "Non", because "2.04 No per second" reads like a refusal. Those after it are the reserve for a loop that ran further than expected: better a rare name than a new format. */
+const UNITS = ['M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'Non', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc', 'OcDc', 'NonDc'];
 
-/** 1,234 / 12.3 M / 1.23e45 / e1,234. `decades` moves the number up without ever leaving the range of a double. */
+/** 1,234 / 12.3 M / 4.56 Qi / 1.23e45 / e1,234. `decades` moves the number up without ever leaving the range of a double. */
 export function fmt(value: number, decades = 0): string { return write(value, decades, trim); }
 
 /** For amounts that run: keeps its zeros and drops small change, so the text does not change length all the time. */
@@ -23,13 +32,14 @@ function write(value: number, decades: number, tidy: (t: string) => string): str
     const v = value * 10 ** decades;
     return v < 10 ? tidy(v.toFixed(2)) : v < 1000 ? tidy(v.toFixed(1)) : group(Math.floor(v));
   }
-  if (notation === 'short' && log < 15) {
-    let unit = Math.floor(log / 3);
+  if (notation.value === 'short' && names.value) {
+    let unit = Math.floor((log + 1e-9) / 3);
     let v = 10 ** (log - unit * 3);
     if (v >= 999.5) { v /= 1000; unit++; }
-    if (unit < 5) return `${three(v, tidy)} ${['', '', 'M', 'B', 'T'][unit]}`;
+    const word = UNITS[unit - 2];
+    if (word) return `${three(v, tidy)} ${word}`;
   }
-  const step = notation === 'engineering' ? 3 : 1;
+  const step = notation.value === 'engineering' ? 3 : 1;
   let exp = Math.floor((log + 1e-9) / step) * step;
   if (exp >= 1000) return `e${group(exp)}`;
   let m = 10 ** (log - exp);

@@ -5,6 +5,7 @@ import { fmtTime } from '../../format.ts';
 import { houseName as nameOfHouse, ruleAt } from '../../text/content.ts';
 import { entry, name, t } from '../../text/index.ts';
 import { game, house, shown } from '../bridge.ts';
+import { Emblem } from '../../art/index.tsx';
 import { Icon } from '../shell/Icon.tsx';
 import { Sheet } from '../shell/Sheet.tsx';
 import { list } from './Cats.tsx';
@@ -26,7 +27,7 @@ function houseName(): string {
   return v ? t(`house.${v.spec.kind}`, { n: v.spec.address }) : '';
 }
 
-export function HouseHead() {
+export function HouseHead({ slim = false }: { slim?: boolean }) {
   const title = useComputed(houseName);
   const pace = usePace();
   const ids = useRules();
@@ -41,6 +42,17 @@ export function HouseHead() {
   const [loop, all, floor, floors] = loops.value.split(' ').map(Number) as [number, number, number, number];
   const perFloor = all / floors;
   const major = list(ids.value)[0];
+  const packing = useComputed(() => house.value?.packing ?? false);
+  if (slim) return (
+    <section class="house-head">
+      <button class="rules-slim" onClick={() => open('traits')} aria-label={`${title.value}, ${t('loopOf', { n: loop + 1, all })}. ${t('rulesTitle')}: ${list(ids.value).map(name).join(', ')}`} data-testid="rules">
+        <span class="rule-pics">{list(ids.value).slice(0, 4).map((id) => <Emblem key={id} id={id} size={26} />)}</span>
+        <span class="rules-text"><b class="story">{title}</b>
+          <small class="num loops" aria-label={t('loopOf', { n: loop + 1, all })}>{t('loopOf', { n: loop + 1, all })}{lean.value ? <span class="lean-line"> · {lean}</span> : clocks.value ? ` · ${clocks.value.split('|')[0]}` : packing.value ? <span class="pack-line"> · {t('packingShort')}</span> : list(ids.value).length ? ` · ${list(ids.value).map(name).join(', ')}` : ''}</small></span>
+        <Icon id="down" size={18} />
+      </button>
+    </section>
+  );
   return (
     <section class="house-head">
       <div class="house-title">
@@ -75,6 +87,7 @@ export function RulesSheet() {
   const ids = useRules();
   return (
     <Sheet title={t('rulesTitle')} onClose={() => { sheet.value = null; }}>
+      {!ids.value && <p class="muted">{t('noRules')}</p>}
       <ul class="rule-list">
         {list(ids.value).map((id) => {
           const e = entry(id);

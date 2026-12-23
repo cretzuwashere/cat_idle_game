@@ -20,7 +20,8 @@ export interface House1 {
   unlocks: { id: string; t: number }[];
 }
 
-export function playHouse1(style: Style, seed: number, maxHours = 3): House1 {
+/** `presses` = times a second that this player presses Push while nothing can be bought, in the first two loops. */
+export function playHouse1(style: Style, seed: number, maxHours = 3, presses = 0): House1 {
   const g = Game.create(seed);
   const r: House1 = { firstBuy: NaN, firstTopple: NaN, sec: NaN, loops: [], pauses: [], unlocks: [] };
   // the best of the loop before, and when it was passed
@@ -76,7 +77,9 @@ export function playHouse1(style: Style, seed: number, maxHours = 3): House1 {
     if (h.whyTopple()) ready = NaN;
     else if (Number.isNaN(ready)) ready = now;
     else if (now - ready >= style.topple) { g.dispatch({ type: 'topple', hh: 0 }); ready = NaN; }
-    g.advanceTo(now + Math.min(style.react, 5));
+    const next = now + Math.min(style.react, 5);
+    if (presses && h.s.loop < 2) for (let t = now + 1 / presses; t < next; t += 1 / presses) { g.advanceTo(t); g.dispatch({ type: 'push', hh: 0 }); }
+    g.advanceTo(next);
   }
   return r;
 }

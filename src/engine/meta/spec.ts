@@ -8,51 +8,16 @@ import type { BylawDef, DareDef, RunDef } from '../../content/schema.ts';
 import type { Game } from '../game.ts';
 import { House } from '../house/house.ts';
 import { candidatePlans } from '../house/plans.ts';
-import { estimateHouse, LOOKAHEAD } from '../house/view.ts';
 import type { HouseholdId, HouseOrder, LotResult, Offer, Recipe, Run } from '../meta-types.ts';
 import { hash, rng } from '../rng.ts';
 import { BASE_CAT, buildSheet } from '../sheet.ts';
-import type { CatId, CatSheet, HabitId, HouseKind, HouseSpec, LawId, LoopSpec, Policy, SourceUse, TraitId } from '../types.ts';
+import type { CatId, CatSheet, HabitId, HouseKind, HouseSpec, LawId, LoopSpec, SourceUse, TraitId } from '../types.ts';
 import { isOpen, isSide, rowNow, runRow } from './base.ts';
 import { catSheet, teamOf } from './cats.ts';
+import { easeOf, stairsOf } from './ease.ts';
+import { Estimate, savedOrBest } from './estimates.ts';
 import { actsInside, extraOf, kitSources, metaStats } from './kit.ts';
 import { capitalsOf, drawMajors, fits, majorsFor, rulesOf, seenMajors } from './mix.ts';
-
-// ---------------------------------------------------------------- Topple bonus table (ECONOMY E-5)
-const cell = (world: string, major: string, posts: number, k: number): number | undefined => EASE[world]?.[major]?.[posts]?.[k];
-const nearest = (list: number[], x: number): number => list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
-
-/** One row of the table. A missing cell takes the nearest one and moves it like the row without traits. */
-function row(world: string, major: string, posts: number, k: number): number | null {
-  const exact = cell(world, major, posts, k);
-  if (exact !== undefined) return exact;
-  const rows = EASE[world]?.[major];
-  const allPosts = Object.keys(rows ?? {}).map(Number);
-  if (!rows || !allPosts.length) return null;
-  const p = nearest(allPosts, posts);
-  const ks = Object.keys(rows[p]!).map(Number);
-  if (!ks.length) return null;
-  const q = nearest(ks, k);
-  const from = rows[p]![q]!;
-  if (world === 'none' && major === 'none') return from;
-  return from + (row('none', 'none', posts, k) ?? 0) - (row('none', 'none', p, q) ?? 0);
-}
-
-/**
- * E of a loop: the first world and the first major count in full, every further one with BALANCE.extraMajor.
- * A capital, Dare or phase without a row of its own is no world here (worldsOf falls back to its custom).
- */
-export function easeOf(worlds: readonly string[], majors: readonly string[], posts: number, k: number): number {
-  const plain = row('none', 'none', posts, k) ?? 0;
-  const known = worlds.filter((w) => EASE[w]);
-  const [w0 = 'none'] = known;
-  const [m0 = 'none'] = majors;
-  const pair = EASE[w0]?.[m0] ? row(w0, m0, posts, k) : null;
-  let e = pair ?? (row(w0, 'none', posts, k) ?? plain) + (row('none', m0, posts, k) ?? plain) - plain;
-  for (const w of known.slice(1)) e += BALANCE.extraMajor * ((row(w, 'none', posts, k) ?? plain) - plain);
-  for (const m of majors.slice(1)) e += BALANCE.extraMajor * ((row('none', m, posts, k) ?? plain) - plain);
-  return e;
-}
 
 // ---------------------------------------------------------------- loops
 /**
@@ -196,7 +161,7 @@ export function phaseRecipe(g: Game, seed: number, rope: boolean): Recipe {
 interface Frame {
   kind: HouseKind;
   address: number;
-  /** push before EXTRA */
+  /** push before EXTRA, as the front household gets it; buildSpec adds RunDef.side */
   push: number;
   pace: number;
   van: number;
@@ -236,12 +201,18 @@ export function hardnessOf(g: Game, no: number, last: boolean): number {
   return from * (to / from) ** (n > 1 ? Math.min(1, (no - 1) / (n - 1)) : 1) * ticket;
 }
 
-/** Expected EXTRA of the present run; in New Moon also what the tools in use are worth. */
+/**
+ * Expected EXTRA of the present run; in New Moon also what the tools still in use are worth. The tool of a signed contract is
+ * already away. Multiplied in the order of the table: the order of the farewells never matters, not even in the last bit.
+ */
 export function allowNow(g: Game): number {
-  const { s } = g;
-  const away = s.moon.toolsAway.length + (s.moon.contract ? 1 : 0);
-  const tools = s.run.kind === 'moon' || s.run.kind === 'finale' ? BALANCE.toolWeight ** Math.max(0, 8 - away) : 1;
-  return rowNow(g).allow * tools;
+  const { run, moon } = g.s;
+  let { allow } = rowNow(g);
+  if (run.kind !== 'moon' && run.kind !== 'finale') return allow;
+  for (const [tool, weight] of Object.entries(BALANCE.toolWeight)) {
+    if (!moon.toolsAway.some((id) => id === tool) && moon.contract?.tool !== tool) allow *= weight;
+  }
+  return allow;
 }
 
 const startShelves = (g: Game, end: number): number => Math.max(2, Math.min(end, metaStats(g).startShelves));
@@ -460,7 +431,7 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
     start: f.start, end: recipe.end, floors: f.floors, posts: f.posts, habits: habitsAt,
     cap: (i) => Math.min(...flat, ...ruling(i).map((id) => TRAITS[id]!.maxShelves ?? Infinity), Infinity),
     ease: f.ease ? (i, k) => easeOf(worlds, ruling(i), f.posts, k) : null,
-    stairs: recipe.laws.some((id) => LAWS[id]!.rules?.landing) ? STAIRS_LANDING : 0,
+    stairs: stairsOf(recipe.laws, recipe.majors.some((id) => TRAITS[id]!.rules?.noPack)),
   });
 
   // who acts in it
@@ -479,7 +450,8 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
   const sheets = f.bare ? { cats: catSheets(first), tempers: catSheets(first) } : sheetsFor(g, teamOf(g, hh), f.kind, side);
   const d = bylaw.drafts;
   return {
-    kind: f.kind, seed: recipe.seed, address: f.address, decades: f.bare ? 0 : weightAt(g, f.address), pace: f.pace, push: f.push,
+    kind: f.kind, seed: recipe.seed, address: f.address, decades: f.bare ? 0 : weightAt(g, f.address), pace: f.pace,
+    push: f.push * (side && !f.bare ? rowNow(g).side ?? 1 : 1),
     extra: f.bare ? 1 : extraOf(g, hh), loops,
     majors: [...recipe.majors], minors: [...recipe.minors], laws: [...recipe.laws], customs: [...recipe.customs], bylaw: recipe.bylaw,
     reversed: !!f.reversed || recipe.laws.some((id) => LAWS[id]!.reversed), sources,
@@ -499,20 +471,11 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
     startZoom: f.startZoom ?? 0,
   };
 }
-/** Decades every loop upstairs gets under Always Landing, which carries everything up the stairs (E-5.1, C-12). */
-const STAIRS_LANDING = -1;
 
-/** The nominal player, buying once a second: within 5% of buying at once, and up to ten times faster to compute late in the game. */
-export const WHOLE_HOUSE: Policy = { ...LOOKAHEAD, stockEvery: 1 };
-
-/** The estimate on a card: a real run with the saved plan of the front household. */
+export { WHOLE_HOUSE } from './estimates.ts';
+/** The estimate on a card: a real run with the saved plan of the front household, or the best of a dozen if there is none. */
 export function estimateOffer(g: Game, offer: Offer): number {
   const spec = specOf(g, 0, { kind: 'lot', offer });
   return spec ? estimateSpec(g, 0, spec) : 0;
 }
-export function estimateSpec(g: Game, hh: HouseholdId, spec: HouseSpec): number {
-  const house = House.start(spec);
-  const saved = g.s.households[hh]!.plan;
-  const plan = saved.length ? saved : candidatePlans(house)[0] ?? [];
-  return estimateHouse(house, plan, WHOLE_HOUSE, 400_000).sec;
-}
+export const estimateSpec = (g: Game, hh: HouseholdId, spec: HouseSpec): number => new Estimate(spec, savedOrBest(g.s.households[hh]!.plan)).finish();

@@ -83,6 +83,8 @@ export function drawn(items: number, most: number): number {
   if (items <= 8) return Math.min(Math.max(0, Math.floor(items)), most);
   return Math.min(most, 8 + Math.floor((most - 8) * Math.min(1, Math.log(items / 8) / Math.log(12.5))));
 }
+/** From 25 items on the top of the pile turns to gold, one more thing every 25: 110 looks like more than 12. */
+export const golden = (items: number): number => Math.max(0, Math.floor(items / 25));
 /** Heap of 0 to 7 steps: x1.3 is visible, x100 is a mess. */
 export const heap = (rubble: number): number => (rubble > 1.01 ? Math.min(7, Math.ceil(Math.log10(rubble) * 3.2)) : 0);
 
@@ -120,7 +122,7 @@ export type ShelfMark = 'flooded' | 'closed' | 'wet' | 'packed' | 'next';
 export interface ShelfArtProps { shelf: number; items: number; rubble?: number; marks?: ShelfMark[]; ghost?: boolean; label?: string }
 /** One shelf, 240 x 84. The left 72 units are free for a cat. `ghost` = not open yet. */
 export function ShelfArt({ shelf, items, rubble = 1, marks, ghost, label }: ShelfArtProps) {
-  const g = good(shelf), n = ghost ? 0 : drawn(items, cap(g)), level = ghost ? 0 : heap(rubble), key = marks?.join() ?? '';
+  const g = good(shelf), n = ghost ? 0 : drawn(items, cap(g)), gold = n - Math.min(n, golden(items)), level = ghost ? 0 : heap(rubble), key = marks?.join() ?? '';
   return useMemo(() => {
     const has = (m: ShelfMark) => key.split(',').includes(m);
     const spare = (ROOM - Math.floor(ROOM / g.w) * g.w) / 2;
@@ -131,7 +133,7 @@ export function ShelfArt({ shelf, items, rubble = 1, marks, ghost, label }: Shel
           {seq(n).map((i) => {
             const col = Math.floor(i / g.high), row = i % g.high;
             const x = LEFT + spare + g.w * (col + .5) + (g.high > 1 ? (rnd(i, shelf) - .5) * (shelf === 9 ? 13 : 3.4) : 0);
-            return <g key={i} transform={`translate(${r1(x)} ${r1(FLOOR - row * g.rise)})`}>{g.draw(i)}</g>;
+            return <g key={i} class={i >= gold ? 'good good-gold' : 'good'} transform={`translate(${r1(x)} ${r1(FLOOR - row * g.rise)})`}>{g.draw(i)}</g>;
           })}
           {level > 0 && <Rubble colors={g.colors} level={level} salt={shelf} />}
           {has('packed') && <g transform="translate(222 64)"><path d="M-13-15H13V0H-13Z" fill="#c99a63" /><path d="M-13-15-17-20H-5L-2-15ZM13-15 17-20H5L2-15Z" fill="#e0b783" /><path d="M-9-15Q-5-20-1-16T8-15Z" fill={g.colors[0]} /><path d="M-13-9H13" stroke="var(--art-rose)" stroke-width="2.4" /></g>}
@@ -142,7 +144,7 @@ export function ShelfArt({ shelf, items, rubble = 1, marks, ghost, label }: Shel
         {has('next') && <path d="M66 40 74 45 66 50Z" fill="var(--art-lamp-2)" stroke="var(--art-lamp-2)" stroke-width="3" stroke-linejoin="round" />}
       </Svg>
     );
-  }, [shelf, n, level, key, ghost, label]);
+  }, [shelf, n, gold, level, key, ghost, label]);
 }
 
 /** One item as a picture for buttons and lists. */

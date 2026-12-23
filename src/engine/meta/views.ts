@@ -15,7 +15,7 @@ import type {
 } from '../types.ts';
 import { moonInstincts, whyRaise, whyTreat } from './actions.ts';
 import { eraOf, isOpen, isSide, rowNow } from './base.ts';
-import { allCats, legalCats } from './cats.ts';
+import { allCats, legalCats, restOf } from './cats.ts';
 import { parOf } from './finish.ts';
 import { landmarkCards } from './generate.ts';
 import {
@@ -104,11 +104,16 @@ function runView(g: Game): RunView {
 // ---------------------------------------------------------------- people
 function households(g: Game): HouseholdView[] {
   const guests = g.s.run.bylaw ? BYLAWS[g.s.run.bylaw]!.posts ?? 0 : 0;
-  return g.s.households.map((h) => ({
-    id: h.id, building: g.houses[h.id]?.spec.kind ?? null, order: h.order, parked: h.parked?.order ?? null, queue: h.queue, queueSize: queueSize(g),
-    treatLeft: Math.max(0, h.treatUntil - g.s.t), treat: whyTreat(g, h.id),
-    posts: isSide(h.id) ? BALANCE.sidePosts + guests : g.houses[h.id]?.loopSpec.posts ?? metaStats(g).posts + guests,
-  }));
+  return g.s.households.map((h) => {
+    const house = g.houses[h.id];
+    const rest = house && restOf(house);
+    return {
+      id: h.id, building: house?.spec.kind ?? null, order: h.order, parked: h.parked?.order ?? null, queue: h.queue, queueSize: queueSize(g),
+      treatLeft: Math.max(0, h.treatUntil - g.s.t), treat: whyTreat(g, h.id),
+      posts: isSide(h.id) ? BALANCE.sidePosts + guests : house?.loopSpec.posts ?? metaStats(g).posts + guests,
+      ...(rest ? { rest } : {}),
+    };
+  });
 }
 
 function where(g: Game, id: CatId): 'front' | 'side1' | 'side2' | 'sill' | 'free' {
@@ -266,10 +271,14 @@ export function metaViews(g: Game): MetaViews {
       finale: nextKind(g) === 'finale' ? whyStart(g) : s.run.kind === 'finale' ? 'notNow' : 'locked',
     }),
     dares: () => keysOf<DareId>(DARES).filter((id) => id in s.seen).map((id) => ({ id, done: s.dares.includes(id), why: whyBuild(g, 0, { kind: 'dare', id }) })),
-    calls: () => ({
-      stored: s.calls.stored, max: metaStats(g).callStore, nextIn: s.calls.nextAt ? Math.max(0, s.calls.nextAt - s.t) : null, treats: s.treats,
-      why: s.calls.stored[0] ? whyBuild(g, 0, { kind: 'call', id: s.calls.stored[0] }) : 'needMore',
-    }),
+    calls() {
+      const { stored, lost, nextAt } = s.calls;
+      const id = stored[0] ?? lost[0];
+      return {
+        stored, lost, max: metaStats(g).callStore, nextIn: nextAt ? Math.max(0, nextAt - s.t) : null, treats: s.treats,
+        why: id ? whyBuild(g, 0, { kind: 'call', id }) : 'needMore',
+      };
+    },
     replays: () => s.history.filter((lot) => lot.kind !== 'phase').map((lot) => ({
       lot, rematch: whyBuild(g, 0, { kind: 'again', mode: 'rematch', lot: lot.id }), stroll: whyBuild(g, 0, { kind: 'again', mode: 'stroll', lot: lot.id }),
     })),
@@ -293,6 +302,12 @@ export function metaViews(g: Game): MetaViews {
     advice(hh) {
       const house = askable(g, hh);
       if (!house || !('ba_advice' in s.seen)) return [];
+      const rest = restOf(house); // the Professor thinks of the next loop, too
+      if (rest && rest.most < house.seats) {
+        const { spec, loop } = house.s;
+        house.s.spec = { ...spec, loops: spec.loops.map((l, i) => (i === loop ? { ...l, posts: Math.min(l.posts, rest.most) } : l)) };
+        house.arrange();
+      }
       return candidatePlans(house).slice(0, 24)
         .map((plan): { plan: Plan; sec: number; finished: boolean } => ({ plan, ...estimateLoop(house, plan, house.s.at, undefined, 20_000 * house.spec.pace) }))
         .filter((x) => x.finished).sort((a, b) => a.sec - b.sec).slice(0, 3).map(({ plan, sec }) => ({ plan, sec }));

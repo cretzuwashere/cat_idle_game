@@ -12,7 +12,7 @@ import { isMain, mean, parallel } from './pool.ts';
 import { bestChoice, FULL, label, playOut, QUICK, SWEEP_RULES, type Choice, type Effort } from './reference.ts';
 
 // ---------------------------------------------------------------- keep: is the old way good enough?
-interface KeepJob { world: string; major: string; posts: number; from: number; to: number }
+interface KeepJob { world: string; major: string; posts: number; from: number; to: number; quick?: boolean }
 interface KeepCell { k: number; best: number; plan: number; rule: number; both: number; how: string; old: string }
 
 const LIMIT = 4000;
@@ -41,7 +41,8 @@ const time = (h: House, plan: Plan, policy: Policy): number => {
   return e.finished ? e.sec : LIMIT;
 };
 
-function keep({ world, major, posts, from, to }: KeepJob): KeepCell[] {
+/** How much slower the ordinary way is than the best one, loop by loop. */
+export function keep({ world, major, posts, from, to, quick }: KeepJob): KeepCell[] {
   const majors = major === 'none' ? [] : [major as Case['majors'][number]];
   const plain = House.start(weigh({ world: 'none', majors: [], posts, shelves: [from, to] }));
   const h = House.start(weigh({ world, majors, posts, shelves: [from, to] }));
@@ -50,7 +51,7 @@ function keep({ world, major, posts, from, to }: KeepJob): KeepCell[] {
   let b: Choice[] = [];
   for (let k = from; k <= to; k++) {
     const old = bestChoice(plain, QUICK, a);
-    const best = bestChoice(h, FULL, b);
+    const best = bestChoice(h, quick ? QUICK : FULL, b);
     const bent = bend(h, old.plan);
     const plan = Math.min(...SWEEP_RULES.map((policy) => time(h, bent, policy)));
     const rule = withoutAdvice(() => time(h, best.plan, old.policy));

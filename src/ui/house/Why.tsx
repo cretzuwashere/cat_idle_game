@@ -1,5 +1,6 @@
 // "Why this number": straight from the engine, so it always adds up. Four groups, three lines each, the rest on demand.
 import { useComputed, useSignal } from '@preact/signals';
+import { BALANCE } from '../../content/index.ts';
 import { explainIncome, type Factor } from '../../engine/index.ts';
 import { fmt, fmtMul } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
@@ -33,6 +34,13 @@ function explain(): GroupView[] {
   let push = false;
   for (const f of explainIncome(h)) {
     if (f.kind === 'push') push = true;
+    if (f.kind === 'loop') { // what the player did, and what the house weighs: two lines, or the first Topple looks like a punishment
+      const mine = BALANCE.tau ** h.s.loop;
+      const rest = f.value / mine;
+      add('house', { key: 'topples', text: t('topples'), value: mine, shown: fmtMul(mine) });
+      if (Math.abs(rest - 1) > 1e-6) add('house', { key: 'weight', text: t(rest < 1 ? 'houseHeavy' : 'houseLight'), value: rest, shown: fmtMul(rest) });
+      continue;
+    }
     add(groupOf(f), { key: `${f.kind}:${f.id}:${f.goods ?? ''}`, text: label(f), value: f.value, shown: f.kind === 'push' ? fmt(f.value, decades) : fmtMul(f.value) });
   }
   if (!push) add('house', { key: 'push', text: t('push'), value: 1, shown: fmt(1, decades) }); // the engine leaves out a factor of 1

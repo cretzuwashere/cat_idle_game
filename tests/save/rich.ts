@@ -66,7 +66,7 @@ export function rich(): GameState {
     autopilot: { on: true, hh: 1, lots: [0, 3] },
   };
   const call = one(C.CALLS);
-  s.calls = { stored: [call, call], nextAt: s.t + 60, arrived: 9, answered: 7, best: { [call]: 99.5 } };
+  s.calls = { stored: [call, call], lost: [call], nextAt: s.t + 60, arrived: 9, answered: 7, best: { [call]: 99.5 } };
   s.treats = 2;
   s.town = { plots: [{ bylaw, done: true, landmark: one(C.LANDMARKS), level: 2, lit: true, shines: false }, { bylaw: null, done: false, landmark: null, level: 0, lit: false, shines: true }], towers: 5, raises: 1 };
   s.stamps = { [one(C.STAMPS)]: { lit: true } };

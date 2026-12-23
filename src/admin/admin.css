@@ -1,0 +1,41 @@
+/* The admin strip stands above the game in the flow of the page, never over it. The open panel is a column on the right where that leaves the game its three columns. */
+#admin { --adm: var(--alert); position: sticky; top: 0; z-index: 40; font-size: var(--t-sm); background: var(--night-950); color: var(--text); box-shadow: 0 2px 0 var(--adm); }
+body.adm { --adm-bar: 40px; }
+body.adm .head { top: calc(var(--adm-top, var(--adm-bar))); }
+.adm-bar { display: flex; align-items: center; gap: 6px; height: var(--adm-bar); padding: 0 6px 0 10px; }
+.adm-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--adm); }
+#admin button, #admin select, #admin input:not([type='checkbox']), .adm-login input {
+  min-height: 34px; padding: 0 9px; border: 1px solid var(--stitch); border-radius: var(--r-sm); background: var(--cloth-2); color: var(--text); font-size: var(--t-sm); font-weight: 600;
+}
+#admin button:hover { border-color: var(--lamp-2); }
+#admin button:disabled { opacity: 0.45; cursor: default; }
+#admin button[aria-pressed='true'] { background: var(--lamp); color: var(--ink); }
+#admin select, #admin input:not([type='checkbox']), .adm-login input { min-width: 0; background: var(--night-900); font-size: 16px; font-weight: 400; } /* 16 px: iPhones zoom in on less */
+.adm-body { max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; background: var(--cloth); }
+.adm-body details { border-top: 1px solid var(--stitch); }
+.adm-body summary { min-height: 38px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.adm-body summary::before { content: '+'; width: 1.2em; color: var(--adm); }
+.adm-body details[open] > summary::before { content: '-'; }
+.adm-body h4 { margin: 8px 0 2px; color: var(--lamp-2); font-size: var(--t-sm); }
+.adm-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 5px 0; }
+.adm-line > label { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; }
+.adm-line input:not([type='checkbox']) { flex: 1 1 5rem; width: 5rem; }
+.adm-line .adm-name { flex: 1 0 7.2rem; }
+.adm-line .adm-now { min-width: 4rem; text-align: right; }
+.adm-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#admin .adm-chips button { min-height: 32px; padding: 0 7px; font-weight: 400; }
+.adm-rows { width: 100%; border-collapse: collapse; }
+.adm-rows td { padding: 2px 4px 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+.adm-rows td:nth-child(2) { font-variant-numeric: tabular-nums; }
+.adm-rows small { display: block; color: var(--text-2); font-size: var(--t-xs); }
+.adm-note { min-height: 1.4em; margin: 4px 0; color: var(--lamp-2); overflow-wrap: anywhere; }
+.adm-body .meter { color: var(--lamp); flex: 1; }
+.adm-body textarea { font-size: 16px; min-height: 4rem; }
+.adm-login label { display: grid; gap: 6px; }
+.adm-start { display: grid; gap: var(--s-2); }
+
+@media (min-width: 1500px) {
+  .adm-body { position: fixed; top: var(--adm-bar); right: 0; bottom: 0; width: 370px; max-height: none; padding: 0 12px 24px; box-shadow: -2px 0 0 var(--adm); }
+  body.adm-open #app { margin-right: 370px; }
+  body.adm-open .toasts { right: calc(370px + var(--s-5)); }
+}

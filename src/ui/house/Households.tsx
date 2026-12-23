@@ -4,6 +4,7 @@ import type { HouseholdId } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
 import { t } from '../../text/index.ts';
 import { frame, game, live, shown } from '../bridge.ts';
+import { houseTime } from '../times.ts';
 import { Icon } from '../shell/Icon.tsx';
 
 const count = live(() => game().s.households.length);
@@ -23,12 +24,19 @@ function HouseholdChip({ id }: { id: HouseholdId }) {
     const h = game().houses[id];
     return h ? `${h.s.loop + 1} ${h.spec.loops.length} ${h.s.drafts.length ? 1 : 0}` : '';
   });
-  const eta = useComputed(() => { const v = game().view(id); frame.value; return v ? (v.toppleWhy === null ? t('ready') : fmtTime(v.goalEta)) : t('idle'); });
+  const eta = useComputed(() => { // to the end of the house, the same as in "What next"
+    frame.value;
+    const h = game().houses[id];
+    if (!h) return t('idle');
+    if (h.whyTopple() === null) return t('ready');
+    const left = houseTime(game(), id);
+    return left === null ? '' : fmtTime(left);
+  });
   const [loop, all, draft] = state.value.split(' ').map(Number);
   return (
     <button class="household" aria-pressed={shown.value === id} onClick={() => { shown.value = id; }}>
       <b class="story">{t(id === 0 ? 'household.front' : 'household.side', { n: id })}</b>
-      <span class="num muted">{loop ? `${loop}/${all} · ` : ''}{eta}</span>
+      <span class="num muted">{loop ? `${loop}/${all}` : ''}{loop && eta.value ? ' · ' : ''}{eta}</span>
       {draft === 1 && <span class="badge"><Icon id="card" size={14} /><span class="sr">{t('chooseHabit')}</span></span>}
     </button>
   );

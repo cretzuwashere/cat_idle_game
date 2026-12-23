@@ -1,4 +1,4 @@
-// node sim/stairs.ts [--shift -0.6] [--at -0.5,-1,-1.5] [--only law_landing]
+// node sim/stairs.ts [--shift=-0.6] [--at=-0.5,-1,-1.5] [--only law_landing] [--majors tr_glass,tr_glass+tr_library]
 // How many decades must every loop upstairs get less, so that the second floor is as long as the first? (ECONOMY C-12)
 // One number for houses without a law and one per law. Upstairs you bring all Habits and the boxes of the last loop below.
 import { parseArgs } from 'node:util';
@@ -18,8 +18,8 @@ const run = parallel('stairs', import.meta.url, ({ c, style, shift, stairs }: Jo
 });
 
 if (isMain(import.meta.url)) {
-  const { values } = parseArgs({ options: { shift: { type: 'string', default: '-0.6' }, at: { type: 'string', default: '-0.5,-1,-1.5' }, only: { type: 'string', default: '' } } });
-  const some: TraitId[][] = [[], ['tr_heatwave'], ['tr_library'], ['tr_restless'], ['tr_doors'], ['tr_clingy'], ['tr_vacuum'], ['tr_watched'], ['tr_night']];
+  const { values } = parseArgs({ options: { shift: { type: 'string', default: '-0.6' }, at: { type: 'string', default: '-0.5,-1,-1.5' }, only: { type: 'string', default: '' }, majors: { type: 'string', default: 'none,tr_heatwave,tr_library,tr_restless,tr_doors,tr_clingy,tr_vacuum,tr_watched,tr_night' } } });
+  const some = values.majors.split(',').map((x) => (x === 'none' ? [] : x.split('+') as TraitId[]));
   const at = values.at.split(',').map(Number);
   const groups = ['none', ...Object.keys(LAWS)].filter((id) => id.includes(values.only));
   const jobs: (Job & { group: string })[] = groups.flatMap((world) => at.flatMap((stairs) => some.filter((m) => fits([world, ...m]))

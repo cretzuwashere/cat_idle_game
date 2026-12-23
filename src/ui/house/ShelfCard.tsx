@@ -1,11 +1,11 @@
 // Everything about one shelf: what a Sweep would change, and who sits here.
 import { useComputed, type ReadonlySignal } from '@preact/signals';
-import { fmt, fmtGain, fmtMul } from '../../format.ts';
+import { fmt, fmtGain, fmtMul, fmtTime } from '../../format.ts';
 import { entry, t } from '../../text/index.ts';
 import { act, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { SeatPicker } from './Cats.tsx';
-import { selected, sweepOffers, unlocked } from './model.ts';
+import { selected, sweepOffers, sweepReturns, unlocked } from './model.ts';
 
 export function ShelfCard({ pos }: { pos: number }) {
   const row = useComputed(() => house.value?.shelves[pos]);
@@ -41,6 +41,15 @@ function SweepPreview({ goods }: { goods: number }) {
   const change = pick((x) => fmtGain(x.income));
   const cost = pick((x) => (x.cost > 0 ? t('sweepCost', { n: fmt(x.cost) }) : ''));
   const blocked = useComputed(() => (!o.value ? 'locked' : o.value.why ?? (o.value.gain <= 1 ? 'noGain' : '')));
+  /** what the Sweep gives back: the way to the income of now, and the income with the same items */
+  const gives = useComputed(() => !!o.value && o.value.gain > 1 && o.value.items > 0);
+  const back = useComputed(() => {
+    const r = sweepReturns.value[goods];
+    if (!gives.value || !r) return '–';
+    if (o.value!.income >= 1) return t('atOnce');
+    return r.back === null ? t('backLong') : t('about', { time: fmtTime(Math.max(1, r.back)) });
+  });
+  const then = useComputed(() => { const r = sweepReturns.value[goods]; return gives.value && r ? fmtMul(r.then) : '–'; });
   const packing = useComputed(() => house.value?.packing ?? false);
   return (
     <section class="sweep-preview">
@@ -50,6 +59,8 @@ function SweepPreview({ goods }: { goods: number }) {
           <tr><th scope="row">{t('items')}</th><td>{items}</td><td>0</td></tr>
           <tr><th scope="row">{t('rubble')}</th><td>{rubble0}</td><td class="better">{rubble1}</td></tr>
           <tr><th scope="row">{t('incomeNow')}</th><td>{income0}</td><td>{income1} <small>{change}</small></td></tr>
+          <tr><th scope="row">{t('backToNow')}</th><td colSpan={2}>{back}</td></tr>
+          <tr><th scope="row">{t('thenIncome')}</th><td colSpan={2} class="better">{then}</td></tr>
         </tbody>
       </table>
       <p class="note">{t(packing.value ? 'sweepNotePack' : 'sweepNote')}</p>

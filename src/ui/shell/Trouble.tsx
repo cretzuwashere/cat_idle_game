@@ -55,7 +55,7 @@ export function SaveNotice() {
     const n = session().notice;
     if (!n) return '';
     return n.kind === 'restored' ? t('notice.restored', { date: new Date(n.at).toLocaleString() })
-      : n.kind === 'repaired' ? t('notice.repaired', { count: n.count }) : t('notice.lost');
+      : n.kind === 'clock' ? t('notice.clock') : n.kind === 'repaired' ? t('notice.repaired', { count: n.count }) : t('notice.lost');
   });
   if (!saveProblem.value && !notice.value) return null;
   return (

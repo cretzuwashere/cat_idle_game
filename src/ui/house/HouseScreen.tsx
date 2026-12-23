@@ -3,23 +3,25 @@ import { useComputed, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { CatId } from '../../engine/index.ts';
-import { sound } from '../../sound/index.ts';
 import { FxLayer } from '../../art/index.tsx';
 import { name, t } from '../../text/index.ts';
-import { act, house, onGame, shown } from '../bridge.ts';
+import { act, frame, house, onGame, refusal, shown } from '../bridge.ts';
+import { waits } from '../registry.ts';
 import { Icon, type IconId } from '../shell/Icon.tsx';
 import { Sheet } from '../shell/Sheet.tsx';
 import { filled, Slot } from '../shell/Slot.tsx';
 import { CatPic } from './art.tsx';
 import { CatsPanel, list } from './Cats.tsx';
-import { attachFx, playEvent } from './effects.ts';
+import { afterMoment, attachFx, falling, playEvent, pushed } from './effects.ts';
 import { Goal } from './Goal.tsx';
 import { DraftSheet, HabitsPanel } from './Habits.tsx';
 import { HelpersPanel, PlansPanel, useHelpers, usePlans } from './Helpers.tsx';
 import { Hint } from './Hints.tsx';
 import { HouseDone } from './HouseDone.tsx';
 import { Households } from './Households.tsx';
-import { amount, crew, open, sheet, shows, type Amount, type SheetId } from './model.ts';
+import { amount, betterSeat, chooseAmount, crew, open, sheet, seatsNow, shows, type Amount, type SheetId } from './model.ts';
+import { HouseFall, StampView } from './Moments.tsx';
+import { PushLayer } from './push.tsx';
 import { HouseHead, RulesSheet } from './Rules.tsx';
 import { Shelf, shelfName } from './Shelf.tsx';
 import { ShelfCard, usePlace } from './ShelfCard.tsx';
@@ -44,33 +46,36 @@ export function HouseScreen() {
   const helpers = useHelpers();
   const plans = usePlans();
   const later = useLater();
+  const slim = useComputed(() => !two.value && !!house.value && (house.value.spec.kind !== 'first' || house.value.shelves.length >= 4));
   const see = useComputed(() => Object.entries(shows.value).filter(([, on]) => on).map(([k]) => k).join(' '));
-  if (!has.value) return <><Households /><HouseDone /></>;
+  if (!has.value) return <><Households />{falling.value ? <HouseFall /> : <HouseDone />}</>;
   const cats = <Panel title={t('cats')} id="cats"><CatsPanel /></Panel>;
   return (
     <main class="house">
       <div class="room">
         <Households />
-        <HouseHead />
+        <HouseHead slim={slim.value} />
         <Slot name="houseHead" />
-        {see.value.includes('goal') && <Goal />}
-        {!two.value && see.value.includes('cats') && <Tools plans={plans.value} helpers={helpers.value !== ''} />}
+        {see.value.includes('goal') && !slim.value && <Goal />}
+        {!two.value && see.value.includes('cats') && <Tools plans={plans.value} helpers={helpers.value !== ''} slim={slim.value} />}
         <Wall />
         <ActionBar />
       </div>
       {three.value && (
         <aside class="side side-left">
+          <Slot name="aside" />
           {see.value.includes('why') && <Panel title={t('whyTitle')} id="why"><WhyPanel /></Panel>}
           {later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
         </aside>
       )}
       {two.value && (
         <aside class="side side-right">
+          {!three.value && <Slot name="aside" />}
           {see.value.includes('cats') && <><SelectedShelf />{cats}</>}
           {!three.value && later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
           {plans.value && <Panel title={t('plans')} id="plans"><PlansPanel /></Panel>}
           {helpers.value && <Panel title={t('helpers')} id="helpers"><HelpersPanel /></Panel>}
-          <Slot name="aside" />
+          <Slot name="asideEnd" />
         </aside>
       )}
       <Sheets />
@@ -92,15 +97,18 @@ function Wall() {
   const box = useRef<HTMLDivElement>(null);
   const places = useComputed(() => { const k = house.value?.shelves.length ?? 0; return shows.value.top ? k : Math.min(1, k); });
   const roomy = useComputed(() => (house.value?.shelves.length ?? 9) <= 2);
+  const tight = useComputed(() => (house.value?.shelves.length ?? 0) >= 6);
   const lean = useComputed(() => `--lean:${Math.min(5, house.value?.lean ?? 0)}`);
   useEffect(() => onGame((e) => { if ('hh' in e && e.hh === shown.peek() && box.current) playEvent(e, box.current); }), []);
   return (
-    <div class={`wall${roomy.value ? ' wall-roomy' : ''}`} ref={box} style={lean}>
-      <ol class="shelves" aria-label={t('shelves')}>
+    <div class={`wall${roomy.value ? ' wall-roomy' : ''}${tight.value ? ' wall-tight' : ''}`} ref={box} style={lean}>
+      <ol class={`shelves${tight.value ? ' shelves-tight' : ''}`} aria-label={t('shelves')}>
         {Array.from({ length: places.value }, (_, i) => <Shelf key={places.value - 1 - i} pos={places.value - 1 - i} />)}
       </ol>
       <Floor />
       <div class="fx"><FxLayer onReady={attachFx} /></div>
+      <PushLayer />
+      <StampView />
     </div>
   );
 }
@@ -132,40 +140,45 @@ const useLater = () => useComputed(() => (house.value?.loop ?? 0) > 0 || (house.
 function ActionBar() {
   const later = useLater();
   const ready = useComputed(() => house.value?.toppleWhy === null);
+  const no = useComputed(() => { const r = refusal.value; return r ? `${t(r.type)}: ${t(`why.${r.why}`)}${r.n % 2 ? '' : ' '}` : ''; });
   const hh = shown.value;
   return (
     <div class="action-bar">
-      {later.value && (
+      <button class={`btn push${later.value ? '' : ' btn-main'}`} onClick={() => { if (act({ type: 'push', hh }).ok) pushed(); }}><Icon id="paw" />{t('push')}</button>
+      <Hint at="push" />
+      {later.value && ( // right of Push, so that it never appears under a finger that pushes
         <div class="seg" role="group" aria-label={t('amount')}>
-          {AMOUNTS.map((x) => <button key={x} aria-pressed={amount.value === x} onClick={() => { amount.value = x; }}>{x === 'max' ? t('max') : `×${x}`}</button>)}
+          {AMOUNTS.map((x) => <button key={x} aria-pressed={amount.value === x} onClick={() => { chooseAmount(x); }}>{x === 'max' ? t('max') : `×${x}`}</button>)}
         </div>
       )}
       <Hint at="amount" />
-      <button class={`btn push${later.value ? '' : ' btn-main'}`} onClick={() => { sound.cue('tap'); act({ type: 'push', hh }); }}><Icon id="paw" />{t('push')}</button>
-      <Hint at="push" />
-      <button class={`btn topple${ready.value ? ' btn-main topple-ready' : ''}`} aria-disabled={!ready.value} onClick={() => { if (act({ type: 'topple', hh }).ok && house.value?.draft) sheet.value = 'draft'; }}>
+      <button class={`btn topple${ready.value ? ' btn-main topple-ready' : ''}`} aria-disabled={!ready.value} onClick={() => { if (act({ type: 'topple', hh }).ok) afterMoment(() => { if (house.value?.draft) sheet.value = 'draft'; }); }}>
         {t('topple')}
       </button>
+      <p class="sr" role="status">{no}</p>{/* the eye sees the button shake */}
     </div>
   );
 }
 
 /** Doors to the sheets on a phone. */
-function Tools({ plans, helpers }: { plans: boolean; helpers: boolean }) {
-  const cats = useComputed(() => (house.value ? `${house.value.cats.length}/${house.value.posts}` : ''));
+function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; slim: boolean }) {
+  const cats = useComputed(() => (house.value ? `${house.value.cats.length}/${seatsNow(house.value)}` : ''));
   const habits = useComputed(() => String(house.value?.habits.length ?? 0));
   const later = useLater();
   const draft = useComputed(() => !!house.value?.draft);
-  const Tool = ({ id, icon, label, count, hot }: { id: SheetId; icon: IconId; label: string; count?: ComponentChildren; hot?: boolean }) => (
-    <button class={`btn tool${hot ? ' tool-hot' : ''}`} onClick={() => { sheet.value = id; }}><Icon id={icon} size={18} /><span>{label}</span>{count !== undefined && <b class="num">{count}</b>}</button>
+  const next = useComputed(() => { frame.value; return waits.value() || undefined; });
+  const goal = useComputed(() => { const top = house.value?.shelves.find((s) => s.need !== null); return top ? `${top.items}/${top.need}` : ''; });
+  const Tool = ({ id, icon, label, count, hot, dot }: { id: SheetId; icon: IconId; label: string; count?: ComponentChildren; hot?: boolean; dot?: boolean }) => (
+    <button class={`btn tool${hot ? ' tool-hot' : ''}`} onClick={() => { sheet.value = id; }}><Icon id={icon} size={18} /><span>{label}</span>{count !== undefined && <b class="num">{count}</b>}{dot && <i class="tool-dot" data-testid="better-seat"><span class="sr">{t('betterSeat')}</span></i>}</button>
   );
   return (
-    <div class="tools">
-      <Tool id="cats" icon="cat" label={t('cats')} count={cats} />
-      {later.value && (draft.value ? <Tool id="draft" icon="card" label={t('chooseHabitShort')} hot /> : <Tool id="habits" icon="card" label={t('habits')} count={habits} />)}
+    <div class={`tools${slim ? ' tools-slim' : ''}`}>
+      {slim && <><Tool id="goal" icon="down" label={t('goalShort')} count={goal} /><Hint at="goal" /></>}
+      <Tool id="cats" icon="cat" label={t('cats')} count={cats} dot={betterSeat.value} />
+      {later.value && (draft.value ? <Tool id="draft" icon="card" label={t(slim ? 'habitShort' : 'chooseHabitShort')} {...(slim ? { count: '!' } : {})} hot /> : <Tool id="habits" icon="card" label={t('habits')} count={habits} />)}
       {plans && <Tool id="plans" icon="plan" label={t('plans')} />}
       {helpers && <Tool id="helpers" icon="helper" label={t('helpers')} />}
-      {filled('aside') && <Tool id="more" icon="more" label={t('more')} />}
+      {filled('aside') && <Tool id="more" icon="street" label={t('nextShort')} count={next.value === undefined ? undefined : <span class="badge">{next}<span class="sr"> {t('waiting')}</span></span>} />}
       <Hint at="cats" />
     </div>
   );
@@ -177,7 +190,8 @@ const SIMPLE: Partial<Record<SheetId, [title: string, body: () => ComponentChild
   cats: ['cats', () => <CatsPanel />],
   plans: ['plans', () => <PlansPanel />],
   helpers: ['helpers', () => <HelpersPanel />],
-  more: ['more', () => <Slot name="aside" />],
+  goal: ['goal', () => <Goal />],
+  more: ['nextShort', () => <div class="more-sheet"><Slot name="aside" /><Slot name="asideEnd" /></div>],
 };
 
 function Sheets() {

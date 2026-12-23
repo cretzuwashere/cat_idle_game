@@ -1,17 +1,21 @@
 // Numbers of the house screen that the engine does not hand out ready-made. Everything is read from the real house or
 // from a silent copy of it, so nothing here can drift from what a tap really does. No state is written.
-import { signal } from '@preact/signals';
-import { previewSweep, type CatId, type House, type HouseView, type Placement, type Plan, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
-import { game, house, live, seen, shown } from '../bridge.ts';
+import { computed, signal } from '@preact/signals';
+import { BALANCE, HABITS } from '../../content/index.ts';
+import { MANUAL, previewSweep, type CatId, type House, type HouseView, type HabitId, type Placement, type Plan, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
+import { frame, game, house, live, seen, shown } from '../bridge.ts';
+import { change, settings } from '../settings.ts';
+import { clockChange } from '../times.ts';
 
 export const POSTURES: PostureId[] = ['shove', 'knead', 'stare', 'nap'];
 
 /** How many items one tap on a price tag buys. */
 export type Amount = 1 | 10 | 'max';
-export const amount = signal<Amount>(1);
+export const amount = signal<Amount>(settings.peek().amount);
+export const chooseAmount = (x: Amount): void => { amount.value = x; change({ amount: x }); };
 /** place of the shelf whose card is open */
 export const selected = signal<number | null>(null);
-export type SheetId = 'why' | 'habits' | 'cats' | 'plans' | 'helpers' | 'shelf' | 'draft' | 'traits' | 'more';
+export type SheetId = 'why' | 'habits' | 'cats' | 'plans' | 'helpers' | 'shelf' | 'draft' | 'traits' | 'more' | 'goal';
 export const sheet = signal<SheetId | null>(null);
 /** Beside the wall there is a panel for it already: point at that one. Otherwise a sheet opens. */
 export function open(id: SheetId): void {
@@ -53,11 +57,11 @@ export interface StockOffer {
   why: Reason | null;
 }
 
-/** One entry per goods, for the chosen amount. Once per frame, one copy of the house for all shelves. */
-export const stockOffers = live<StockOffer[]>(() => {
+/** Once per frame, one copy of the house for all shelves. */
+const counted = live<{ offers: StockOffer[]; full: string }>(() => {
   const h = running();
   const v = house.value;
-  if (!h || !v) return [];
+  if (!h || !v) return { offers: [], full: '' };
   const copy = h.fork();
   copy.settle(now());
   const before = copy.product(null);
@@ -79,8 +83,22 @@ export const stockOffers = live<StockOffer[]>(() => {
     items[g] = have;
     offers[g] = { count, cost, gain, eta: shelf.eta, why: shelf.why };
   }
-  return offers;
+  // one item more changes nothing for her: she is at her limit
+  const full = copy.s.posts.filter((p) => {
+    if (p.posture !== 'shove') return false;
+    const g = copy.goodsAt[p.pos]!;
+    const now = copy.effect(p);
+    items[g]!++;
+    const more = copy.effect(p);
+    items[g]!--;
+    return now > 1 && more <= now;
+  }).map((p) => p.pos).join(' ');
+  return { offers, full };
 });
+/** One entry per goods, for the chosen amount. */
+export const stockOffers = computed(() => counted.value.offers);
+/** places whose Shove cat does not get stronger with more items, joined */
+export const shoveFull = computed(() => counted.value.full);
 
 // ---------------------------------------------------------------- sweeping
 export interface SweepOffer extends SweepPreview {
@@ -90,14 +108,15 @@ export interface SweepOffer extends SweepPreview {
 let sweepKey = '';
 let sweepCache: SweepOffer[] = [];
 
-/** One entry per goods. A preview only changes when something happened in the house, so between two events it is kept. */
+/** One entry per goods. A preview only changes when something happened in the house, so between two events it is kept.
+ *  `next` moves with every event; the time of the house also moves with every push, and that changes nothing here. */
 export const sweepOffers = live<SweepOffer[]>(() => {
   const h = running();
   const v = house.value;
   if (!h || !v || !unlocked(v, 'sweep')) { sweepKey = ''; return []; }
   const { s } = h;
   const paid = v.shelves.map((x) => v.zoom >= h.sweepCost(x.goods)).join();
-  const key = `${game().s.seed}|${shown.value}|${s.spec.seed}|${s.loop}|${s.at}|${s.items}|${s.habits}|${s.posts.map((p) => p.cat + p.pos + p.posture)}|${paid}`;
+  const key = `${game().s.seed}|${shown.value}|${s.spec.seed}|${s.loop}|${h.next}|${s.items}|${s.rubble}|${s.habits}|${s.posts.map((p) => p.cat + p.pos + p.posture)}|${paid}`;
   if (key !== sweepKey) {
     sweepKey = key;
     sweepCache = [];
@@ -108,6 +127,112 @@ export const sweepOffers = live<SweepOffer[]>(() => {
   }
   return sweepCache;
 });
+
+export interface SweepReturn {
+  /** game seconds until the income is where it was, if everything is bought again; null = not within ten minutes */
+  back: number | null;
+  /** factor on the income once the same items stand there again */
+  then: number;
+}
+let returns: (SweepReturn | undefined)[] = [];
+let returnsOf = '';
+
+function countReturn(h: House, goods: number): SweepReturn {
+  const copy = h.fork();
+  copy.settle(now());
+  const before = copy.gross;
+  const items = copy.s.items[goods]!;
+  copy.s.zoom = Math.max(copy.s.zoom, copy.sweepCost(goods));
+  if (!copy.sweep(goods).ok || !(before > 0)) return { back: null, then: 1 };
+  const same = copy.fork();
+  same.s.items[goods] = items;
+  const then = same.product(null) / before;
+  copy.s.policy = { ...MANUAL, stock: true };
+  copy.refresh();
+  const from = copy.s.at;
+  const end = from + 600 / h.spec.pace;
+  while (copy.gross < before && !copy.s.done && copy.next <= end) copy.step();
+  return { back: copy.gross >= before ? (copy.s.at - from) * h.spec.pace : null, then };
+}
+
+/** One entry per goods. Plays the buying on a copy, up to 2 ms: one shelf per frame, so every shelf about once a second. */
+export const sweepReturns = live<(SweepReturn | undefined)[]>(() => {
+  const h = running();
+  const v = house.peek();
+  if (!h || !v) return returns = [];
+  const key = `${shown.value} ${v.spec.seed} ${v.loop}`;
+  if (key !== returnsOf) { returnsOf = key; returns = []; }
+  const goods = v.shelves[frame.value % v.shelves.length]!.goods;
+  const offer = sweepOffers.value[goods];
+  const next = [...returns];
+  next[goods] = offer && offer.gain > 1 ? countReturn(h, goods) : undefined;
+  return returns = next;
+});
+
+// ---------------------------------------------------------------- the last stretch
+/** One top item is missing: from here on every tap is a question of time (T2 item 9). */
+export const lastStretch = live(() => {
+  const v = house.value;
+  const top = v?.shelves.find((s) => s.need !== null);
+  return !!top && v!.toppleWhy !== null && top.need! - top.items === 1;
+});
+let labels = new Map<string, number>();
+let answered = new Set<string>();
+let second = -1;
+/** Seconds by which this tap moves the Topple, null = no answer. Asked at most once per second and button. */
+export function clockLabel(type: 'stock' | 'sweep', goods: number): number | null {
+  const beat = Math.floor(frame.value / 10);
+  if (!lastStretch.value) return null;
+  if (beat !== second) { second = beat; answered = new Set(); }
+  const count = goods === house.peek()?.shelves.find((s) => s.need !== null)?.goods ? 1 : amount.value;
+  const id = `${shown.value} ${type} ${goods} ${count}`;
+  if (!answered.has(id)) {
+    const change = clockChange(game(), shown.value, type === 'stock' ? { type, goods, count } : { type, goods });
+    if (change === null) labels.delete(id);
+    else { labels.set(id, change); answered.add(id); }
+  }
+  return labels.get(id) ?? null;
+}
+
+// ---------------------------------------------------------------- Habits
+export type HabitEffect =
+  | { what: 'income'; x: number; /** with ten items on every shelf, because nothing stands there yet */ later: boolean }
+  | { what: 'zoomies'; x: number }
+  | { what: 'rubble'; before: number; after: number; goods: number }
+  | { what: 'needs'; posture: PostureId }
+  | { what: 'sweep' }
+  | { what: 'later' };
+
+/** What this Habit would do here and now, tried on a copy: to the income, to the Zoomies, or to the rubble of your best shelf. */
+export function habitEffect(id: HabitId): HabitEffect {
+  const h = running();
+  if (!h) return { what: 'later' };
+  const start = h.fork();
+  start.settle(now());
+  const { s } = start;
+  const low = start.goodsAt.filter((g) => g !== start.top);
+  const later = low.every((g) => !s.items[g]);
+  if (later) { for (const g of low) s.items[g] = 10; start.refresh(); }
+  const taken = start.fork();
+  taken.takeHabit(id);
+  const income = taken.gross / start.gross;
+  if (start.gross > 0 && Math.abs(income - 1) > 0.004) return { what: 'income', x: income, later };
+  // rubble: with the items of now, or as many as stood on one shelf in the last loop
+  const log = h.s.log.at(-1);
+  const best = low.map((g) => ({ goods: g, items: Math.max(later ? 0 : s.items[g]!, (g === 0 ? log?.maxItems : g >= 2 ? log?.maxItemsHigh : 0) ?? 0, 5) }));
+  let found: Extract<HabitEffect, { what: 'rubble' }> | null = null;
+  for (const { goods, items } of best) {
+    start.s.items[goods] = items;
+    taken.s.items[goods] = items;
+    const [before, after] = [start.rubbleAfter(goods), taken.rubbleAfter(goods)];
+    if (after > before * 1.001 && (!found || after > found.after)) found = { what: 'rubble', before, after, goods };
+  }
+  if (found) return found;
+  if (start.charge > 0 && Math.abs(taken.charge / start.charge - 1) > 0.004) return { what: 'zoomies', x: taken.charge / start.charge };
+  const { posture } = HABITS[id]!;
+  if (posture && !s.posts.some((p) => p.posture === posture)) return { what: 'needs', posture };
+  return { what: /^hb_(sw|sh1|sh5|mx2)/.test(id) ? 'sweep' : 'later' };
+}
 
 // ---------------------------------------------------------------- cats
 export const unlocked = (v: HouseView, id: PostureId | 'sweep' | CatId): boolean => v.loop >= (v.spec.gates[id] ?? 0);
@@ -146,7 +271,37 @@ export function previewPlan(plan: Plan): PlanPreview {
   return { why: null, income, grown: copy.product(null) / before, charge: charge > 0 ? copy.charge / charge : 1 };
 }
 
+/** Posts that can be used now: a cat needs a shelf. */
+export const seatsNow = (v: HouseView): number => Math.min(v.posts, v.shelves.length);
+
+/** A cat who would at least double the income by sitting differently on her own shelf. Said once per loop, at the Cats button. */
+let hintKey = '';
+let hintOn = false;
+export const catsSeen = signal('');
+const loopKey = (v: HouseView) => `${shown.value} ${v.spec.seed} ${v.loop}`;
+export const markCatsSeen = (): void => { const v = house.peek(); if (v) catsSeen.value = loopKey(v); };
+export const betterSeat = live(() => {
+  const v = house.value;
+  if (!v || catsSeen.value === loopKey(v)) return false;
+  const key = `${loopKey(v)} ${Math.floor(frame.value / 20)}`; // every two seconds
+  if (key !== hintKey) {
+    hintKey = key;
+    hintOn = v.income > 0 && v.cats.some((c) => c.works && POSTURES.some((posture) => {
+      if (posture === c.posture || !unlocked(v, posture)) return false;
+      const p = previewPlan(planWith(v, { cat: c.cat, pos: c.pos, posture }));
+      return !p.why && p.income >= 2;
+    }));
+  }
+  return hintOn;
+});
+
 // ---------------------------------------------------------------- the goal
+/** Game seconds in which the whole house has to fall for the second star; null = this house has none. Same rule as `parOf` of the engine (tests/ui/house.test.ts). */
+export function starTime({ spec }: Pick<HouseView, 'spec'>): number | null {
+  const share = BALANCE.star2[spec.base.vanSec ?? 0];
+  return share === undefined ? null : share * spec.loops.length * BALANCE.loopSec * spec.pace;
+}
+
 export interface Reward {
   upstairs: boolean;
   end: boolean; // the house is finished

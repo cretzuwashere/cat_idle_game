@@ -1,7 +1,10 @@
 // Runs a bot against the engine without a clock and writes down what happened: loops, houses, unlocks, decisions, numbers.
 // Used by run.ts (whole games on many threads), by tests, and for saves.
 import { BALANCE } from '../src/content/index.ts';
-import { Game, metaViews, type GameEvent, type HouseKind, type HouseholdId } from '../src/engine/index.ts';
+import {
+  estimateHouse, Game, House, LOOKAHEAD, metaViews, withoutKit, type Action, type GameEvent, type HouseKind, type HouseSpec, type HouseholdId,
+} from '../src/engine/index.ts';
+import { OUTER_TIMERS } from '../src/engine/meta/timers.ts';
 import type { Bot } from './bots.ts';
 
 export interface SimOptions {
@@ -12,6 +15,8 @@ export interface SimOptions {
   stop?: (g: Game) => boolean;
   /** the bot keeps its visiting hours (bot.day). Without this everybody is always there */
   calendar?: boolean;
+  /** compare every n-th house in front with the same house without the player's build; costs time. Default never */
+  strength?: number;
   /** called after every step that brought news */
   watch?: (g: Game, news: GameEvent[]) => void;
   /** every event at its moment, before the next house begins */
@@ -32,6 +37,7 @@ export interface LoopRow {
   shelves: number;
   floor: number;
   sec: number; // game seconds at normal speed
+  pace: number; // sec / pace = house seconds
   vanShare: number; // V / loop
   after: number; // share of the loop after the first top item
   peak: number;
@@ -55,6 +61,8 @@ export interface HouseRow {
   handsOff: boolean;
   majors: string;
   away: boolean;
+  /** the strength line of the house-end card: time without the build / with it */
+  strength?: number;
 }
 export interface RunRow { stretch: Stretch; index: number; start: number; end: number; rules: string }
 
@@ -67,37 +75,76 @@ export interface SimReport {
   attendedHours: number;
   /** the Moon fell */
   finished: boolean;
-  /** nothing happened in front for a day of game time */
+  /** a fault, not slow play: six hours of presence without a Topple or a new house in front. `state` = the game as it stood then */
   stuck: string | null;
+  state?: string;
   loops: LoopRow[];
   houses: HouseRow[];
   runs: RunRow[];
-  /** unlocks, without mere text and pictures */
-  seen: { id: string; t: number }[];
+  /**
+   * Unlocks: whatever enters GameState.seen for the first time (content, automations, landmarks, stamps, Boons, stars...), without mere text
+   * and pictures; in New Moon also the farewells and the phases (D-017). day = real days until the player sees it
+   */
+  seen: { id: string; t: number; day: number }[];
   /** decisions and finished goals. ECONOMY E-11 */
-  moments: { t: number; what: string }[];
+  moments: { t: number; what: string; day: number }[];
   /** game seconds without a house in front, while the player was here */
   idle: Partial<Record<Stretch, number>>;
   peakLog10: number;
   refused: string[];
   actions: number;
+  /**
+   * What a player who plays like this bot presses, for every minute of game time he was here (null = away): Buy Max on a shelf, Sweep and
+   * Topple until they are automated, every cat that is moved, every choice. The policies of the bots are no presses, what they do is.
+   */
+  taps: (number | null)[];
+  /** what this player chose himself: Habits, seats, houses, districts, Keys, crews... Not what is only pressed (ROUTINE). hh = -1: outside the houses */
+  chosen: { t: number; what: Action['type']; hh: number }[];
   ms: number;
 }
 
+/** The houses the road is made of. */
+export const ROAD: ReadonlySet<HouseKind> = new Set<HouseKind>(['lot', 'corner', 'capital', 'exam', 'phase', 'finale']);
 /** What makes a player look at the screen. */
 const NEWS = new Set<GameEvent['type']>(['topple', 'houseStart', 'houseEnd', 'idle', 'choice', 'gain', 'level', 'seen', 'runStart', 'runEnd', 'draft', 'moonPush', 'moonFalls']);
+/** Presses that need no thought, or are the business of an automation later. */
+const ROUTINE = new Set<Action['type']>(['policy', 'auto', 'presence', 'stock', 'sweep', 'dash', 'topple', 'treat', 'pushMoon']);
 const DAY = 86400;
-const STUCK = DAY;
+const STUCK = 6 * 3600;
+
+/**
+ * Handles the next event that is due by `until`, and leaves the clock there. False when there was none: then it is `until`.
+ * Game.advanceTo(until, 1) would run on to `until` when nothing else is due after that event, and nobody could answer it in time.
+ */
+function step(g: Game, until: number): boolean {
+  let at = Infinity;
+  for (const timer of OUTER_TIMERS) at = Math.min(at, timer.next(g));
+  g.houses.forEach((house, hh) => {
+    const { t, h, rate } = g.s.households[hh]?.clock ?? { t: 0, h: 0, rate: 1 };
+    if (house) at = Math.min(at, t + (house.next - h) / rate);
+  });
+  if (at > until) { g.advanceTo(until); return false; }
+  g.advanceTo(Math.max(at, g.s.t), 1);
+  return true;
+}
+
+/** How many times faster the last house in front was than the same house without Keys, souvenirs, stamps, levels... */
+function strengthOf(g: Game): number {
+  const { spec, plan, habits } = g.ended[0]!;
+  const time = (x: HouseSpec): number => estimateHouse(House.start(x), plan, { ...LOOKAHEAD, stockEvery: 1 }, 4_000_000, habits).sec;
+  return time(withoutKit(spec)) / time(spec);
+}
 
 export function simulate(bot: Bot, o: SimOptions): SimReport {
   const g = o.from ?? Game.create(o.seed);
   const started = performance.now();
   const r: SimReport = {
     bot: bot.id, seed: o.seed, hours: 0, calendarDays: 0, attendedHours: 0, finished: false, stuck: null, loops: [], houses: [], runs: [], seen: [], moments: [], idle: {},
-    peakLog10: 0, refused: [], actions: 0, ms: 0,
+    peakLog10: 0, refused: [], actions: 0, taps: [], chosen: [], ms: 0,
   };
+  const start = g.s.t;
   let news: GameEvent[] = [];
-  let lastTopple = g.s.t;
+  let waited = 0; // seconds of presence since the last Topple or new house in front
   let idleFrom: number | null = null;
   const open: ({ pace: number; kind: HouseKind; majors: string } | null)[] = [];
   const stretch = (): Stretch => STRETCH[g.s.run.kind];
@@ -105,16 +152,43 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
     const { pace, kind, majors } = g.houses[hh]!.spec;
     return open[hh] = { pace, kind, majors: majors.join('+') };
   };
-  const moment = (what: string) => r.moments.push({ t: g.s.t, what });
+  /** real seconds: attended time runs with the game, and what happens in an absence is seen at the next visit */
+  let clock = { real: 0, t: g.s.t, back: null as number | null };
+  const today = (): number => (clock.back ?? clock.real + g.s.t - clock.t) / DAY;
+  const moment = (what: string) => r.moments.push({ t: g.s.t, what, day: today() });
+  const unlock = (id: string) => r.seen.push({ id, t: g.s.t, day: today() });
+  const known = new Set(Object.keys(g.s.seen));
+  const lookAround = () => {
+    if (Object.keys(g.s.seen).length === known.size) return;
+    for (const id of Object.keys(g.s.seen)) if (!known.has(id)) { known.add(id); if (!/^(sc|lt|pc|fv)_/.test(id)) unlock(id); }
+  };
+  let signed = 0;
+  let phases = g.s.moon.phases.length;
+  /** New Moon has little to unlock: what counts there is the tool you give up and the phase you win */
+  const moonNews = () => {
+    const { contract, phases: won } = g.s.moon;
+    if (won.length > phases) { phases = won.length; unlock(`phase ${won.at(-1)}`); }
+    if (contract && won.length + 1 > signed) { signed = won.length + 1; unlock(`farewell ${contract.tool}`); }
+  };
+  let fronts = 0;
+  const minute = () => Math.floor(g.s.t / 60);
+  const tap = (n: number) => { if (!g.s.away) r.taps[minute()] = (r.taps[minute()] ?? 0) + n; };
+  const byHand = (id: 'au_stock' | 'au_sweep') => !g.s.autos.includes(id) || g.s.run.kind === 'finale';
+  bot.onAct = (a) => {
+    if (a.type === 'policy' || a.type === 'auto' || a.type === 'presence') return;
+    const now = a.type === 'plan' ? g.houses[a.hh]?.s.plan ?? [] : [];
+    const n = a.type === 'plan' ? a.plan.filter((p) => !now.some((q) => q.cat === p.cat && q.pos === p.pos && q.posture === p.posture)).length : 1;
+    tap(n);
+    if (n && !ROUTINE.has(a.type) && !g.s.away) r.chosen.push({ t: g.s.t, what: a.type, hh: 'hh' in a ? a.hh : -1 });
+  };
 
   g.onEvent = (e) => {
     o.onEvent?.(g, e);
-    if (NEWS.has(e.type)) news.push(e);
+    if ((e.type === 'buy' && byHand('au_stock')) || (e.type === 'sweep' && byHand('au_sweep'))) tap(1);
+    if (NEWS.has(e.type)) { news.push(e); lookAround(); moonNews(); }
     switch (e.type) {
-      case 'seen':
-        if (!/^(sc|lt|pc|fv)_/.test(e.id)) r.seen.push({ id: e.id, t: e.t });
-        break;
       case 'houseStart':
+        if (e.hh === 0) waited = 0;
         if (e.hh === 0 && idleFrom !== null) {
           if (!g.s.away) r.idle[stretch()] = (r.idle[stretch()] ?? 0) + e.t - idleFrom;
           idleFrom = null;
@@ -123,9 +197,9 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
       case 'topple': {
         const { record: x } = e;
         const { pace, kind, majors } = look(e.hh);
-        if (e.hh === 0) lastTopple = e.t;
+        if (e.hh === 0) waited = 0;
         r.loops.push({
-          t: e.t, hh: e.hh, stretch: stretch(), kind, loop: e.loop, shelves: x.shelves, floor: x.floor, sec: x.sec * pace,
+          t: e.t, hh: e.hh, stretch: stretch(), kind, loop: e.loop, shelves: x.shelves, floor: x.floor, sec: x.sec * pace, pace,
           vanShare: g.houses[e.hh]!.st.vanSec / x.sec, after: x.firstTop ? 1 - x.firstTop / x.sec : 0, peak: x.peak, sweeps: x.sweeps, majors,
         });
         break;
@@ -139,6 +213,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
           t: e.t, hh: e.hh, stretch: stretch(), run: g.s.run.index, kind, address: e.address ?? 0, sec: e.sec, loops: e.log.length, stars: e.stars,
           mode: order?.kind === 'again' ? order.mode : order?.kind === 'dare' || order?.kind === 'call' ? order.id : order?.kind === 'designed' ? order.use : '',
           keys: e.keys, moonlight: e.moonlight ?? 0, handsOff: e.handsOff, majors: open[e.hh]?.majors ?? '', away: g.s.away,
+          ...(o.strength && e.hh === 0 && ROAD.has(kind) && fronts++ % o.strength === 0 ? { strength: strengthOf(g) } : {}),
         });
         moment(`house ${kind}`);
         break;
@@ -157,7 +232,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
     }
   };
 
-  const start = g.s.t;
+  if (o.from && g.s.run.kind !== 'first') r.runs.push({ stretch: stretch(), index: g.s.run.index, start, end: 0, rules: '' });
   const end = start + o.maxHours * 3600;
   const going = () => g.s.t < end && !r.finished && !r.stuck && !o.stop?.(g);
   /** Lets the time pass; a player who is here reacts to what happens. */
@@ -166,7 +241,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
     while (g.s.t < until && !r.finished) {
       const before = news.length;
       if (g.houses[0]) idleFrom = null; // the house that waited goes on
-      if (g.advanceTo(until, 1)) break;
+      if (!step(g, until)) break;
       if (news.length > before) {
         o.watch?.(g, news.slice(before));
         if (here) until = Math.min(until, g.s.t + bot.react);
@@ -177,13 +252,22 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
   const attend = (to: number) => {
     while (going() && g.s.t < to) {
       const something = news.length > 0 || !r.actions;
+      const from = minute();
+      const since = g.s.t;
       news = [];
       r.actions++;
       const next = bot.decide(g, something);
+      if (something) { lookAround(); moonNews(); }
       if (news.length) o.watch?.(g, news);
       // answers to what the bot itself has just caused come a moment later
       pass(Math.min(end, to, Math.max(next, g.s.t + 0.5), news.length ? g.s.t + bot.react : Infinity), true);
-      if (g.s.t - lastTopple > STUCK && !g.s.away) r.stuck = `${(g.s.t / 3600).toFixed(1)} h, ${stretch()}: ${JSON.stringify(g.s.households.map((h) => h.order?.kind ?? null))}`;
+      for (let i = from; i <= minute(); i++) r.taps[i] ??= 0;
+      waited += g.s.t - since;
+      if (waited > STUCK && !g.s.away) {
+        const h = g.houses[0];
+        r.stuck = `${(g.s.t / 3600).toFixed(1)} h, ${stretch()}: ${h ? `${h.spec.kind} ${[...h.spec.majors, ...h.spec.laws, ...h.spec.customs].join('+')}, loop ${h.s.loop + 1}` : 'no house in front'}`;
+        r.state = JSON.stringify(g.s);
+      }
     }
   };
 
@@ -199,10 +283,11 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
     for (let n = 0; going(); n++) {
       const at = Math.floor(n / visits) * DAY + (n % visits) * between;
       if (at > real) {
+        clock.back = at;
         pass(Math.min(end, g.s.t + offlineSeconds(g, at - real)), false);
         real = at;
       }
-      lastTopple = g.s.t;
+      clock = { real, t: g.s.t, back: null };
       const here = g.s.t;
       attend(here + minutes * 60);
       real += g.s.t - here;
@@ -216,6 +301,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
   r.refused = (bot as { refused?: string[] }).refused ?? [];
   r.ms = performance.now() - started;
   g.onEvent = null;
+  bot.onAct = null;
   return r;
 }
 

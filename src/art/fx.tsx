@@ -9,8 +9,10 @@ const K = { x: 0, y: 1, vx: 2, vy: 3, turn: 4, spin: 5, size: 6, age: 7, life: 8
 export interface Fx {
   /** items of a shelf (1-12) burst at x, y and fall out of the picture */
   smash(x: number, y: number, shelf: number, count?: number): void;
-  /** the whole house comes down: `shelves` rows over the whole layer, bottom row first */
-  topple(shelves: number): void;
+  /** one thing breaks on the floor: 3 to 5 small pieces and a little dust. Made for eight times a second. */
+  crack(x: number, y: number, shelf: number): void;
+  /** the whole house comes down: one row per entry (items lost, lowest shelf first) over the whole layer. 100 plates are not 7. */
+  topple(items: number[]): void;
   /** a little dust, for a landing item */
   puff(x: number, y: number): void;
   clear(): void;
@@ -45,7 +47,10 @@ function create(canvas: HTMLCanvasElement): Fx & { stop(): void } {
     } else {
       p[i + K.vx] = rand(-45, 45); p[i + K.vy] = rand(-40, -8); p[i + K.spin] = 0; p[i + K.size] = rand(5, 12); p[i + K.life] = .55;
     }
+    return i;
   }
+  /** pieces for so many items: 7 -> 8, 30 -> 15, 100 -> 26 */
+  const pieces = (items: number) => (items > 0 ? Math.min(30, 2 + Math.round(Math.sqrt(items) * 2.4)) : 0);
   const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); } };
 
   function step(now: number) {
@@ -85,13 +90,23 @@ function create(canvas: HTMLCanvasElement): Fx & { stop(): void } {
       for (let i = 0; i < 4; i++) add(1, x + rand(-34, 34), y, c[0]!);
       start();
     },
-    topple(shelves) {
+    crack(x, y, shelf) {
       if (still.matches || document.hidden) return;
-      const row = h / Math.max(1, shelves), each = Math.min(24, Math.floor(200 / Math.max(1, shelves)));
-      for (let s = 0; s < shelves; s++) {
-        const c = colors(s + 1);
-        for (let i = 0; i < each; i++) add(0, w * rand(.3, .98), h - row * (s + .4), c[i % c.length]!, s * .05 + rand(0, .1));
+      const c = colors(shelf), n = 3 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const k = add(0, x + rand(-5, 5), y - 2, c[i % c.length]!);
+        p[k + K.vx] = rand(-110, 130); p[k + K.vy] = rand(-250, -110); p[k + K.size] = rand(3.4, 6.8); p[k + K.life] = .45;
       }
+      add(1, x, y, c[0]!);
+      start();
+    },
+    topple(items) {
+      if (still.matches || document.hidden) return;
+      const row = h / Math.max(1, items.length);
+      items.forEach((n, s) => {
+        const c = colors(s + 1);
+        for (let i = pieces(n); i > 0; i--) add(0, w * rand(.3, .98), h - row * (s + .4), c[i % c.length]!, s * .05 + rand(0, .1));
+      });
       start();
     },
     puff(x, y) {

@@ -291,8 +291,11 @@ export interface GameState {
   dares: DareId[]; // cleared
   autos: AutoId[];
   auto: AutoSettings;
-  /** nextAt 0 = the board is full or closed. arrived counts all calls ever */
-  calls: { stored: CallId[]; nextAt: number; arrived: number; answered: number; best: Partial<Record<CallId, number>> };
+  /**
+   * nextAt 0 = the board is full or closed. arrived counts all calls ever.
+   * lost: tried and lost. They lie beside the board, take no place on it, and can be tried again or sent away. Each at most once.
+   */
+  calls: { stored: CallId[]; lost: CallId[]; nextAt: number; arrived: number; answered: number; best: Partial<Record<CallId, number>> };
   treats: number;
   /** plots 0..11, four in a row. raises: landmark levels waiting to be placed */
   town: { plots: Plot[]; towers: number; raises: number };
@@ -350,6 +353,7 @@ export type Action =
   | { type: 'buyDust' }
   // small things
   | { type: 'treat'; hh: HouseholdId }
+  | { type: 'dismissCall'; id: CallId } // sends a lost call away
   | { type: 'repeatTower'; hh: HouseholdId; on: boolean }
   | { type: 'auto'; patch: Partial<AutoSettings> }
   | { type: 'presence'; away: boolean }
@@ -370,6 +374,7 @@ export type GameEvent =
       par?: number; // game seconds for the second star
       moonlight?: number;
       treats?: number;
+      lost?: true; // the time limit ran out: nothing is paid
     }
   | { type: 'idle'; hh: HouseholdId; t: number }
   | { type: 'runStart'; t: number; kind: RunKind; index: number }
@@ -536,6 +541,11 @@ export interface HouseholdView {
   treatLeft: number; // game seconds
   treat: Reason | null; // why no Treat can be given now
   posts: number;
+  /**
+   * Only in a house under Union Rules: who has to rest in this loop, who may work, and how many cats a saved plan or an automation seats
+   * at most (half of them, rounded up). By hand every post can be filled; who works now rests in the next loop.
+   */
+  rest?: { tired: CatId[]; rested: CatId[]; most: number };
 }
 
 export interface AwayReport {
@@ -562,7 +572,8 @@ export interface MetaViews {
   sky(): SkyView;
   moon(): MoonView;
   dares(): { id: DareId; done: boolean; why: Reason | null }[];
-  calls(): { stored: CallId[]; max: number; nextIn: number | null; treats: number; why: Reason | null };
+  /** `why` = why no call can be answered now, the same for stored and lost ones */
+  calls(): { stored: CallId[]; lost: CallId[]; max: number; nextIn: number | null; treats: number; why: Reason | null };
   replays(): ReplayView[];
   achievements(): AchievementView[];
   pending(): PendingChoice[];

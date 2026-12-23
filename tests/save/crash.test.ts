@@ -119,7 +119,7 @@ describe('damaged texts', () => {
     const s = w.open();
     expect(s.notice).toEqual({ kind: 'lost' });
     expect(s.save()).toBe(true);
-    expect(s.copies()).toContainEqual({ id: 'corrupt', summary: null });
+    expect(s.copies()).toContainEqual({ id: 'corrupt', summary: null, old: false, drops: [] });
   });
 
   it('damaged, and no room to set it aside: nothing is overwritten', () => {

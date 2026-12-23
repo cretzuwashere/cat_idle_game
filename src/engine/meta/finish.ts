@@ -6,10 +6,10 @@ import {
 import type { Game } from '../game.ts';
 import type { House } from '../house/house.ts';
 import type { HouseholdId, HouseOrder, LotResult, Recipe } from '../meta-types.ts';
-import type { CustomId, HouseSpec, LawId, LoopRecord, TraitId } from '../types.ts';
+import type { CallId, CustomId, HouseSpec, LawId, LoopRecord, TraitId } from '../types.ts';
 import { addOnce, eraOf, rowNow, sum } from './base.ts';
 import { giveSouvenirs, postcardId, sheetStars, variety } from './kit.ts';
-import { cardCount, giveBack, isLotOrder, lawsIn, majorsIn, placeOf } from './lots.ts';
+import { cardCount, giveBack, isLotOrder, lawsIn, majorsIn, openBoard, placeOf } from './lots.ts';
 import { pipsOf } from './mix.ts';
 import { designedRecipe, NO_TRAITS, offerRecipe, phaseRecipe } from './spec.ts';
 import { limitOf, tally } from './tally.ts';
@@ -271,12 +271,23 @@ function finishDare(g: Game, id: keyof typeof DARES): number {
   return BALANCE.keys.dare;
 }
 
-function finishCall(g: Game, id: `qc_${string}`, r: Result): void {
+/** Takes a call from the board, or a lost one from beside it. False = there is none. */
+function takeCall(g: Game, id: CallId): boolean {
+  const { calls } = g.s;
+  const list = [calls.lost, calls.stored].find((x) => x.includes(id)); // the lost one first: that is what is being tried again
+  if (!list) return false;
+  list.splice(list.indexOf(id), 1);
+  openBoard(g);
+  return true;
+}
+/** A call that is lost gives its place on the board free. The same one lost twice is there once. */
+function loseCall(g: Game, id: CallId): void {
+  if (takeCall(g, id)) g.s.calls.lost.push(id);
+}
+
+function finishCall(g: Game, id: CallId, r: Result): void {
   const { calls, t } = g.s;
-  const i = calls.stored.indexOf(id);
-  if (i < 0) return;
-  calls.stored.splice(i, 1);
-  if (!calls.nextAt) calls.nextAt = t + BALANCE.callHours * 3600;
+  if (!takeCall(g, id)) return;
   calls.answered++;
   calls.best[id] = Math.min(calls.best[id] ?? Infinity, r.sec);
   g.emit({ type: 'gain', t, what: 'call', id, n: 1 });
@@ -340,7 +351,8 @@ export function finishHouse(g: Game, hh: HouseholdId, house: House): void {
   if (hh === 0) countEmpty(g, r);
   const other = s.households[hh === 0 ? 3 : 0]; // Fat Crescent
 
-  if (house.s.lost) giveBack(g, order);
+  if (house.s.lost && order?.kind === 'call') loseCall(g, order.id);
+  else if (house.s.lost) giveBack(g, order);
   else if (!order) keys = finishFirst(g, r);
   else if (isLotOrder(order)) ({ keys, moonlight } = finishLot(g, hh, order, r));
   else switch (order.kind) {
@@ -364,6 +376,7 @@ export function finishHouse(g: Game, hh: HouseholdId, house: House): void {
   g.emit({
     type: 'houseEnd', hh, t: s.t, stars: house.s.lost ? 0 : r.stars, keys, sec: r.sec, log: r.log, left: false, handsOff: r.handsOff, order, kind: r.spec.kind,
     address: r.spec.address, moonlight, treats: s.treats - treats, ...(r.par === null ? {} : { par: r.par }),
+    ...(house.s.lost ? { lost: true as const } : {}),
   });
 }
 

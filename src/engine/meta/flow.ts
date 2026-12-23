@@ -2,15 +2,15 @@
 import { BALANCE, KEYS, PHASES } from '../../content/index.ts';
 import type { Game } from '../game.ts';
 import { House, MANUAL } from '../house/house.ts';
-import { candidatePlans } from '../house/plans.ts';
+import { rankPlans } from '../house/view.ts';
 import type { Household, HouseholdId, HouseOrder, StandingOrder } from '../meta-types.ts';
 import type { HabitId, HouseSpec, KeyId, Plan, Policy, TraitId } from '../types.ts';
 import { isSide, rowNow } from './base.ts';
-import { restCats, teamOf } from './cats.ts';
+import { restCats, shiftOf, teamOf } from './cats.ts';
 import { finishHouse, leaveHouse } from './finish.ts';
 import { isAway, setTree, whyWear } from './kit.ts';
 import {
-  autoOn, complete, defaultOrder, giveBack, isInterlude, openSlot, placeOf, queueSize, reserve, resultOf, savesPlan, whyBuild,
+  autoOn, complete, defaultOrder, giveBack, isInterlude, openSlot, placeOf, reserve, resultOf, savesPlan, whyBuild,
 } from './lots.ts';
 import { blankHousehold } from './new-game.ts';
 import { checkRun, startPlannedRun } from './runs.ts';
@@ -107,13 +107,13 @@ function openingPlan(g: Game, h: Household, spec: HouseSpec, own: Plan | undefin
 /** The arrangement that comes back in every loop. */
 export const savedPlan = (h: Household, house: House): Plan => (savesPlan(h.order) && h.plan.length ? h.plan : house.s.plan).map((p) => ({ ...p }));
 
-/** Seats the saved plan as far as this loop allows; the rest waits (GDD 17). */
+/** Seats the saved plan as far as this loop allows; the rest waits (GDD 17). By hand every post may be filled, also under Union Rules. */
 export function seat(g: Game, hh: HouseholdId, plan: Plan, byPlayer = false): void {
   const h = g.s.households[hh]!;
   if (!g.houses[hh]) return;
   g.withHouse(hh, (house) => {
     if (house.spec.fixedPlan) return { ok: true };
-    const done = house.setPlan(plan, true);
+    const done = house.setPlan(byPlayer ? plan : shiftOf(house, plan), true);
     house.s.plan = plan.map((p) => ({ ...p })); // the wish as it was made, not as this loop bends it
     return done;
   }, byPlayer);
@@ -173,8 +173,8 @@ export function begin(g: Game, hh: HouseholdId, given: HouseOrder, own?: Plan): 
   const plan = openingPlan(g, h, spec, own, rule);
   startHouse(g, hh, spec, order);
   if (rule?.then.sweepGain !== undefined) { h.sweepGain = rule.then.sweepGain; applyPolicy(g, hh); }
-  // nobody has ever sat here: the first legal plan, so that no house is left to itself for days
-  seat(g, hh, plan.length || own ? plan : candidatePlans(g.houses[hh]!, 1)[0] ?? []);
+  // nobody has ever sat here: the best of a dozen, as the estimate on the card has it, so that no house is left to itself for days
+  seat(g, hh, plan.length || own ? plan : rankPlans(g.houses[hh]!, 0, 12)[0]?.plan ?? []);
   if (hh === 0 && s.households[3] && !s.households[3].house) begin(g, 3, { kind: 'phase', half: 1 });
 }
 
@@ -261,12 +261,12 @@ function answerDrafts(g: Game, hh: HouseholdId): void {
   const taste = autoOn(g, 'au_habits') ? g.s.auto.taste : null;
   if (!taste && !g.s.away) return;
   if (g.s.households[hh]!.order?.kind === 'finale' && g.s.away) return;
-  house.settle(g.houseNow(hh));
   while (house.s.drafts.length && !house.s.done) {
     const { cards } = house.s.drafts[0]!;
     const rank = (id: HabitId) => { const i = taste?.indexOf(id) ?? -1; return i < 0 ? Infinity : i; };
     const best = cards.reduce((a, b, i) => (rank(b) < rank(cards[a]!) ? i : a), 0);
     if (!g.s.away && rank(cards[best]!) === Infinity) return; // you are here and no card is on the list: your choice
+    house.settle(g.houseNow(hh)); // not before: a draft left open must not touch the house, or a save and load changes the last digit
     let lowest: HabitId | null = null;
     if (house.dropNeeded) {
       lowest = house.s.habits.reduce((a, b) => (rank(b) >= rank(a) ? b : a));
@@ -320,7 +320,6 @@ export function wake(g: Game): void {
     if (startPlannedRun(g)) continue;
     if (!g.s.households.some((h) => !h.house && h.id !== 3 && nextHouse(g, h.id))) break;
   }
-  refillQueues(g);
   restCats(g);
 }
 
@@ -348,25 +347,14 @@ function nextHouse(g: Game, hh: HouseholdId): boolean {
     if (!why) return go(order as HouseOrder, plan);
     giveBack(g, order as HouseOrder);
   }
-  // no long Tower while something better is about to become free
-  if (!waits && h.repeatTower && autoOn(g, 'au_tower') && !whyBuild(g, hh, { kind: 'tower' })) return go({ kind: 'tower' });
-  if (!autoOn(g, 'au_move') && !autoOn(g, 'au_house')) return false;
-  if (s.run.complete) return false; // a finished Eclipse is not played on without being asked
-  const order = defaultOrder(g, hh, false);
-  return order ? go(order) : false;
-}
-
-/** With House Hunter's List every queue fills itself inside the current run. */
-function refillQueues(g: Game): void {
-  if (!autoOn(g, 'au_house') || g.s.run.complete) return;
-  for (const h of g.s.households) {
-    while (h.id !== 3 && h.queue.length < queueSize(g)) {
-      const order = defaultOrder(g, h.id, true);
-      if (!order) break;
-      reserve(g, order);
-      h.queue.push(order);
-    }
+  // Automation chooses only now, for a household that is free: what is reserved in advance keeps another one waiting.
+  // A finished Eclipse is not played on without being asked.
+  if ((autoOn(g, 'au_move') || autoOn(g, 'au_house')) && !s.run.complete) {
+    const order = defaultOrder(g, hh);
+    if (order) return go(order);
   }
+  // no long Tower while something better is about to become free
+  return !waits && h.repeatTower && autoOn(g, 'au_tower') && !whyBuild(g, hh, { kind: 'tower' }) ? go({ kind: 'tower' }) : false;
 }
 
 export function syncTeams(g: Game): void {

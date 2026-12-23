@@ -10,7 +10,7 @@ import type {
   PostState, PostureId, Reason, Result, Rule, RuleName, RuleState, RuleUse, SourceId, Stats, SweepHow,
 } from '../types.ts';
 import { nextMove, type Move } from './automation.ts';
-import { usefulHabits } from './needs.ts';
+import { familiarHabits, usefulHabits } from './needs.ts';
 import { skill } from './plans.ts';
 import { POSTURES } from './postures.ts';
 import { RULES } from './rules.ts';
@@ -26,8 +26,13 @@ export const MANUAL: Policy = {
   onlyWhenFull: false, onlyFree: false, dash: false,
 };
 
-/** A house that nobody finishes keeps leaning and stacking. These bounds keep its numbers finite (ECONOMY E-14.13). */
-const LEAN_MAX = 200;
+/**
+ * A house that nobody finishes keeps leaning and stacking. These bounds keep its numbers finite (ECONOMY E-14.13).
+ * The Lean goes far enough to end any loop: 2^600 is more than a goal can cost.
+ */
+const LEAN_MAX = 600;
+/** Savings that miss a price only by rounding are enough, see pays(). */
+const PAID = 1 - 1e-12;
 const INCOME_MAX = 1e200;
 const RUBBLE_MAX = 1e150;
 /** GDD 17, plan not allowed: what a cat does instead. */
@@ -676,14 +681,20 @@ export class House {
     return null;
   }
 
+  /**
+   * Are the savings enough? The price of a whole order and the prices of its items differ in the last bits. Who has saved
+   * for the order, and then swept the shelves for the next loop, would wait hours for the last bit.
+   */
+  pays(price: number, cash = this.s.cash): boolean { return cash >= price * PAID; }
+
   stock(g: number, count: number | 'max', auto = false): Result {
     const { s, st } = this;
     const why = this.whyStock(g);
     if (why) return no(why);
     let n = 0;
     const most = count === 'max' ? 10_000 : count;
-    for (let price = this.price(g); n < most && s.cash >= price && !this.whyStock(g); price = this.price(g)) {
-      s.cash -= price;
+    for (let price = this.price(g); n < most && this.pays(price) && !this.whyStock(g); price = this.price(g)) {
+      s.cash = Math.max(0, s.cash - price);
       s.items[g]!++;
       n++;
       if (g === this.top) s.vanAt = s.at + this.vanWait();
@@ -956,8 +967,13 @@ export class House {
       return !s.habits.includes(id) && !s.dropped.includes(id) && !s.drafts.some((d) => d.no !== no && d.cards.includes(id))
         && posts >= minPosts && (!posture || loop >= (spec.gates[posture] ?? 0));
     });
-    const useful = usefulHabits(this, pool);
-    return rng(spec.seed, 'draft', no, reroll).sample(useful.length ? useful : pool, cards); // better a dull draft than none
+    let list = usefulHabits(this, pool);
+    if (!list.length) list = pool; // better a dull draft than none
+    if (spec.kind === 'first') { // the draft for loop n opens in loop n - 1
+      const familiar = familiarHabits(this, list, loop - 1);
+      if (familiar.length >= cards) list = familiar;
+    }
+    return rng(spec.seed, 'draft', no, reroll).sample(list, cards);
   }
 
   /** The drafts of the next Topple. */

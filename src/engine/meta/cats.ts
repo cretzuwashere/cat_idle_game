@@ -1,12 +1,13 @@
 // Who works where, the Windowsill, levels and quirks (GDD 5). A cat is in one place: front plan, a side crew, or the window.
 import { BALANCE, CATS, QUIRKS } from '../../content/index.ts';
 import type { Game } from '../game.ts';
+import type { House } from '../house/house.ts';
 import type { HouseholdId } from '../meta-types.ts';
 import { rng } from '../rng.ts';
 import { BASE_CAT, buildSheet, NEVER, scaleMods, type ModUse } from '../sheet.ts';
 import type { CatId, CatSheet, HouseKind, Plan, QuirkId } from '../types.ts';
 import { isOpen, isSide, sum } from './base.ts';
-import { isAway, metaStats } from './kit.ts';
+import { isAway, sillSpeed } from './kit.ts';
 import { tally } from './tally.ts';
 import { bump } from './unlocks.ts';
 
@@ -43,7 +44,7 @@ export function catSheet(g: Game, id: CatId, kind: HouseKind, side: boolean, qui
 export function settleSill(g: Game): void {
   const { s } = g;
   if (s.sillAt === s.t) return;
-  const hours = ((s.t - s.sillAt) / 3600) * metaStats(g).sillSpeed;
+  const hours = ((s.t - s.sillAt) / 3600) * sillSpeed(g);
   for (const id of s.sill) s.cats[id]!.hours += hours;
   s.sillAt = s.t;
 }
@@ -56,7 +57,7 @@ export function nextLevelAt(g: Game): number {
   if (!s.sill.length) return NEVER;
   let hours = Infinity;
   for (const id of s.sill) hours = Math.min(hours, needHours(s.cats[id]!.level) - s.cats[id]!.hours);
-  return hours === Infinity ? NEVER : Math.max(s.t, s.sillAt + (Math.max(0, hours) / metaStats(g).sillSpeed) * 3600);
+  return hours === Infinity ? NEVER : Math.max(s.t, s.sillAt + (Math.max(0, hours) / sillSpeed(g)) * 3600);
 }
 
 /** The time of nextLevelAt has come: at least one cat learns something. */
@@ -136,6 +137,26 @@ export function fillCrew(g: Game, hh: HouseholdId): void {
   const busy = working(g);
   g.s.run.packed?.cats.forEach((id) => busy.add(id));
   h.crew = [...h.crew, ...allCats(g).filter((id) => !busy.has(id))].slice(0, BALANCE.sidePosts);
+}
+
+/**
+ * Union Rules in this loop: who has to rest, who may work, and how many a saved plan seats: half of them all, rounded up, so that
+ * somebody rested is always left for the next loop (D-018). null = nobody has to rest here.
+ */
+export function restOf(house: House): { tired: CatId[]; rested: CatId[]; most: number } | null {
+  const rule = house.rules.find((r) => r.name === 'rest');
+  if (!rule || house.s.done) return null;
+  const cats = (Object.keys(house.spec.cats) as CatId[]).filter((id) => house.s.loop >= (house.spec.gates[id] ?? 0));
+  const worked = (house.ruleState(rule).tired as string[] | undefined) ?? [];
+  return { tired: cats.filter((id) => worked.includes(id)), rested: cats.filter((id) => !worked.includes(id)), most: Math.ceil(cats.length / 2) };
+}
+
+/** The part of a saved plan that works in this loop: rested cats first. For the places of tired ones the house finds others. */
+export function shiftOf(house: House, plan: Plan): Plan {
+  const rest = restOf(house);
+  if (!rest || plan.length <= rest.most) return plan;
+  const tired = (p: { cat: CatId }) => rest.tired.includes(p.cat);
+  return [...plan.filter((p) => !tired(p)), ...plan.filter(tired)].slice(0, rest.most);
 }
 
 /** Places and cats at most once, only cats that exist. */

@@ -21,6 +21,15 @@ describe('a healthy state', () => {
   it.each(states)('%s: every field has a rule. NEW FIELD? Add it to src/save/sanitize.ts and to tests/save/rich.ts', (_name, make) => {
     expect(sanitize(make()).unknown).toEqual([]);
   });
+  it('a Knead cap can be a fraction (9.75): the step a cat has reached is kept exactly', () => {
+    const s = rich();
+    const { house } = s.households[0]!;
+    house!.posts[0]!.step = 9.75;
+    house!.rec.maxKnead = 9.75;
+    const r = sanitize(copyOf(s));
+    expect(r.repairs).toEqual([]);
+    expect(r.state).toEqual(s);
+  });
   it('a state is not shared with the input', () => {
     const s = rich();
     const { state } = sanitize(s);

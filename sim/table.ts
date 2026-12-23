@@ -15,7 +15,7 @@ export type EaseTable = Record<string, Record<string, Record<number, Record<numb
  * Decades for every loop of an upper floor: you bring all Habits and the boxes of the last loop below (ECONOMY C-12).
  * Measured with sim/stairs.ts so that the upper floor takes as long as the lower one; mean of optimizer and active.
  */
-export const STAIRS_FOUND: Record<string, number> = { none: -1, law_up: -0.95, law_nobreak: -0.6, law_landing: -3.2, law_dough: -1.1 };
+export const STAIRS_FOUND: Record<string, number> = { none: -1, noPack: -0.25, law_up: -0.95, law_nobreak: -0.6, law_landing: -3.2, law_dough: -1.1 };
 
 /** Other people work in this tree: the file is replaced only after a copy of it has been loaded and compared. */
 export async function writeTable(raw: Raw): Promise<void> {
@@ -40,7 +40,10 @@ const unpack = (text: string): EaseTable[string][string] => Object.fromEntries(t
 export const EASE: EaseTable = Object.fromEntries(Object.entries(ROWS).map(([world, majors]) =>
   [world, Object.fromEntries(Object.entries(majors).map(([major, text]) => [major, unpack(text)]))]));
 
-/** Decades added to every loop of an upper floor, by law; 'none' = no law. With two laws the lower number counts (ECONOMY C-12). */
+/**
+ * Decades added to every loop of an upper floor (ECONOMY C-12). By law; 'none' = no law; with two laws the lower number counts.
+ * noPack = houses with a rule that forbids Packing, whatever their laws: no boxes come up the stairs.
+ */
 export const STAIRS: Record<string, number> = ${JSON.stringify(STAIRS_FOUND).replaceAll('"', '').replaceAll(':', ': ').replaceAll(',', ', ').replace('{', '{ ').replace('}', ' }')};
 `;
   const { EASE } = await import(`data:text/javascript,${encodeURIComponent(stripTypeScriptTypes(file))}`) as { EASE: Record<string, Record<string, Record<number, Record<number, number>>>> };

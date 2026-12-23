@@ -4,6 +4,7 @@ import type { Game, HouseView } from '../../engine/index.ts';
 import { t } from '../../text/index.ts';
 import { counter, frame, game, house, progress } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
+import { hinting } from '../toasts.ts';
 import { sheet, unlocked, whyRead } from './model.ts';
 
 interface HintDef {
@@ -33,6 +34,8 @@ const HINTS: HintDef[] = [
 
 const active = signal<{ id: string; since: number; house: number } | null>(null);
 export const anchor = computed(() => HINTS.find((h) => h.id === active.value?.id)?.at ?? null);
+
+effect(() => { hinting.value = anchor.value === 'push' || anchor.value === 'amount'; }); // both stand right above the bar
 
 export function read(id: string): void {
   if (!settings.peek().hints.includes(id)) change({ hints: [...settings.peek().hints, id] });

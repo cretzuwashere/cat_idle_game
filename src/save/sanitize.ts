@@ -4,7 +4,7 @@
 import * as C from '../content/index.ts';
 import {
   BASE_CAT, BASE_STATS, Game, House, MANUAL, NEVER,
-  type AutoSettings, type CardId, type CatId, type CatSheet, type Draft, type GameState, type HabitId, type Household, type HouseOrder,
+  type AutoSettings, type AwayReport, type CardId, type CatId, type CatSheet, type Draft, type GameState, type HabitId, type Household, type HouseOrder,
   type HouseSpec, type HouseState, type Kit, type LoopRecord, type LotResult, type MinorId, type Offer, type Placement, type Policy,
   type PostState, type QueuedOrder, type Recipe,
   type RuleState, type Run, type RunOrder, type StandingOrder, type Stats, type TraitId,
@@ -72,7 +72,7 @@ const spec: Check<HouseSpec> = obj<HouseSpec>({
 const loopRecord = (fresh: () => Partial<LoopRecord>): Check<LoopRecord> => obj<LoopRecord>({
   shelves: int(0, SHELF_COUNT), sec: TIME, floor: int(0, 99), firstTop: WHEN, peak: AMOUNT, sweeps: COUNT, buys: COUNT, items: COUNT, maxItems: COUNT,
   maxItemsHigh: COUNT, maxRubble: AMOUNT, closed: COUNT, maxSameSweeps: COUNT, dawns3: COUNT, rounds: COUNT, vacuums: COUNT,
-  postures: partial(posture, COUNT), manyNaps: bool, emptyPost: bool, maxStanding: COUNT, maxKnead: COUNT, kneadsAtCap: COUNT, maxShove: AMOUNT,
+  postures: partial(posture, COUNT), manyNaps: bool, emptyPost: bool, maxStanding: COUNT, maxKnead: num(0, 1e6), kneadsAtCap: COUNT, maxShove: AMOUNT,
   shoveBetween: bool, sweptAll: bool, allNap: TIME, allStare: TIME, fullZoom: TIME,
 }, fresh);
 
@@ -100,7 +100,7 @@ function house(v: unknown, path: string, log: Log): HouseState | undefined {
     spec: () => design, at: TIME, cash: AMOUNT, zoom: num(0, 1e6), loop: int(0, design.loops.length), loopAt: TIME,
     items: row(int(0, 1e6), n, 0), rubble: row(num(1, 1e250), n, 1), highest: row(int(0, 1e6), n, 0), packed: row(bool, n, false),
     swept: row(COUNT, n, 0), closed: row(bool, n, false), sweptTimes: row(COUNT, n, 0),
-    posts: list(obj<PostState>({ cat, pos: PLACE, posture, step: int(0, 1e6), stepAt: WHEN }, () => ({ step: 0, stepAt: NEVER }))),
+    posts: list(obj<PostState>({ cat, pos: PLACE, posture, step: num(0, 1e6), stepAt: WHEN }, () => ({ step: 0, stepAt: NEVER }))),
     plan, habits: list(habit, true), dropped: list(habit, true),
     drafts: list(obj<Draft>({ cards: list(habit, true), picks: int(1, 99), no: COUNT, loop: int(0, 999), reroll: COUNT }, () => ({ picks: 1, reroll: 0 }))),
     draftOpen: bool, draftNo: COUNT, rerolls: COUNT, lean: int(0, 1e6), leanAt: WHEN, vanAt: WHEN, dawnAt: WHEN, earlyAt: WHEN, stopAt: WHEN,
@@ -245,7 +245,7 @@ export const fieldsOf = (fresh: GameState, now = 0): Fields<GameState> => ({
   souvenirs: obj<GameState['souvenirs']>({ owned: list(souvenir, true), worn: list(souvenir, true), lighter: list(souvenir, true) },
     () => ({ owned: [], worn: [], lighter: [] })),
   dares: list(id(C.DARES), true), autos: list(id(C.AUTOS), true), auto: autoSettings(fresh.auto),
-  calls: obj<GameState['calls']>({ stored: list(id(C.CALLS)), nextAt: TIME, arrived: COUNT, answered: COUNT, best: partial(id(C.CALLS), TIME) }, () => fresh.calls),
+  calls: obj<GameState['calls']>({ stored: list(id(C.CALLS)), lost: list(id(C.CALLS), true), nextAt: TIME, arrived: COUNT, answered: COUNT, best: partial(id(C.CALLS), TIME) }, () => fresh.calls),
   treats: COUNT,
   town: obj<GameState['town']>({
     plots: list(obj<GameState['town']['plots'][number]>({ bylaw: orNull(bylaw), done: bool, landmark: orNull(id(C.LANDMARKS)), level: COUNT, lit: bool, shines: bool },
@@ -293,3 +293,8 @@ export function sanitize(raw: unknown): { state: GameState } & Log {
 
 const owedCheck = obj<Owed>({ until: TIME, from: TIME, real: TIME, credited: TIME, houses: COUNT, gains: record(text, num(0, 1e9)) });
 export const sanitizeOwed = (v: unknown): Owed | null => owedCheck(v, 'owed', { repairs: [], unknown: [] }) ?? null;
+
+const reportCheck = obj<AwayReport>({
+  real: TIME, credited: TIME, houses: COUNT, seen: list(text), gains: list(obj({ what: text, n: num(0, 1e9) })), tip: orNull(text),
+});
+export const sanitizeReport = (v: unknown): AwayReport | null => reportCheck(v, 'report', { repairs: [], unknown: [] }) ?? null;

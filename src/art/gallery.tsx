@@ -28,7 +28,7 @@ function Finale() {
 function Smash() {
   const [fx, set] = useState<Fx | null>(null);
   useEffect(() => { fx?.smash(120, 70, 1, 20); fx?.smash(320, 70, 3, 60); fx?.puff(450, 80); }, [fx]);
-  return <><button onClick={() => fx?.smash(200, 60, 5, 40)}>smash</button> <button onClick={() => fx?.topple(8)}>topple</button><div class="stage"><FxLayer onReady={set} /></div></>;
+  return <><button onClick={() => fx?.smash(200, 60, 5, 40)}>smash</button> <button onClick={() => fx?.topple([7, 12, 20, 30, 45, 60, 80, 100])}>topple</button><div class="stage"><FxLayer onReady={set} /></div></>;
 }
 function Load() {
   return <div class="load">{[0, 1, 2].map((h) => <div key={h}>{[...N12].reverse().map((s) => <div class="seat" key={s}><ShelfArt shelf={s} items={200} rubble={100} />{s % 2 === 0 && <CatArt cat={cats[(s + h * 2) % 14]!} posture={P[(s / 2) % 4]!} size={60} />}</div>)}</div>)}</div>;

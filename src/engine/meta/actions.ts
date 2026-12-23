@@ -11,7 +11,7 @@ import { drawOffers, landmarkCards } from './generate.ts';
 import {
   buyKey, darkThings, instinctCards, isLandmark, metaStats, setTree, trimWorn, whyDust, whyInstincts, whyKey, whyKit, whyLighten, whyStar, whyWear,
 } from './kit.ts';
-import { complete, giveBack, nextSlot, phaseCards, queueSize, reserve, ropesNeeded, savesPlan, whyBuild } from './lots.ts';
+import { complete, giveBack, nextSlot, openBoard, phaseCards, queueSize, reserve, ropesNeeded, savesPlan, whyBuild } from './lots.ts';
 import { fits } from './mix.ts';
 import { beginRun, goHome, kitFrameNow, moonFalls, openRopes, pack, townTallies, useInstincts, whyPlan, whyRun, whyStart } from './runs.ts';
 import { tally } from './tally.ts';
@@ -344,6 +344,7 @@ export const HANDLERS: Handlers = {
     g.s.moon.light -= STARS[a.id]!.cost;
     g.s.moon.stars.push(a.id);
     own(g, a.id);
+    openBoard(g); // it may have more places now
     tally(g, 'moonStars', g.s.moon.stars.length);
     return OK;
   },
@@ -364,6 +365,13 @@ export const HANDLERS: Handlers = {
     h.treatUntil = Math.max(g.s.t, h.treatUntil) + metaStats(g).treatMinutes * 60;
     g.withHouse(a.hh, () => OK); // a Treat is a hand in the game
     g.setRate(a.hh, rateOf(g, a.hh));
+    return OK;
+  },
+  dismissCall(g, a) {
+    const { lost } = g.s.calls;
+    if (!lost.includes(a.id)) return no('cardGone');
+    if ([g.s.households[0]!.order, g.s.households[0]!.parked?.order].some((o) => o?.kind === 'call' && o.id === a.id)) return no('notNow'); // it is being tried
+    lost.splice(lost.indexOf(a.id), 1);
     return OK;
   },
   repeatTower(g, a) {

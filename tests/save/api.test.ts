@@ -43,8 +43,10 @@ describe('import', () => {
     expect(s.copies()).toMatchObject([{ id: 'before', summary: { t: 123 } }]);
     expect(s.restore('before')).toEqual({ ok: true });
     expect(s.game.s.t).toBe(123);
-    s.restore('before');
+    expect(s.copies()).toMatchObject([{ summary: { t: 777 } }]); // swapped, not one more
+    s.restore(s.copies()[0]!.id);
     expect(s.game.s.t).toBe(777);
+    expect(s.copies()).toMatchObject([{ summary: { t: 123 } }]);
   });
 
   it('says why a text is no good', () => {
@@ -62,7 +64,7 @@ describe('import', () => {
     const w = world();
     const s = w.open();
     s.save();
-    w.disk.quota = w.disk.map.get(MAIN)!.length * 2 + 4000;
+    w.disk.quota = fromText(textOf()).length + 100; // less than two games
     const o = s.openImport(textOf());
     if (!o.ok) throw new Error();
     expect(o.confirm()).toEqual({ ok: false, why: 'full' });

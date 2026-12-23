@@ -227,22 +227,30 @@ export function landmarkPower(s: GameState, plot: number): number {
 }
 
 // ---------------------------------------------------------------- all sources of the kit
-/** What a household brings into a house. Landmarks stay at home when the front household travels (GDD 11.2). */
-export function kitSources(g: Game, hh: HouseholdId, laws: readonly LawId[] = []): SourceUse[] {
+const EFFECTIVE: ReadonlySet<string> = new Set(Object.keys(SOURCES).filter((id) => SOURCES[id]!.mods || SOURCES[id]!.rules || SOURCES[id]!.meta));
+const TEACHERS: ReadonlySet<string> = new Set([...EFFECTIVE].filter((id) => {
+  const { add, mul, max, min } = SOURCES[id]!.meta ?? {};
+  return [add, mul, max, min].some((part) => part?.sillSpeed !== undefined);
+}));
+
+/** What a household brings into a house, of the sources in `among`. Landmarks stay at home when the front household travels (GDD 11.2). */
+export function kitSources(g: Game, hh: HouseholdId, laws: readonly LawId[] = [], among = EFFECTIVE): SourceUse[] {
   const { s } = g;
   const out: SourceUse[] = [];
-  const add = (id: string, power = 1) => { if (power > 0 && !isAway(s, id)) out.push({ id, power, kit: true }); };
+  const add = (id: string, power = 1) => { if (power > 0 && among.has(id) && !isAway(s, id)) out.push({ id, power, kit: true }); };
   for (const id of s.run.tree) add(id);
   for (const id of s.souvenirs.worn) add(id);
   for (const id of s.run.instincts) add(id);
-  if (isSide(hh) || s.run.kind !== 'country') s.town.plots.forEach((p, i) => { if (p.landmark) add(p.landmark, landmarkPower(s, i)); });
+  if (isSide(hh) || s.run.kind !== 'country') s.town.plots.forEach((p, i) => { if (p.landmark && among.has(p.landmark)) add(p.landmark, landmarkPower(s, i)); });
   for (const id in s.stamps) if (s.stamps[id as StampId]!.lit) add(id);
   for (const id of s.moon.stars) add(id);
   // a Boon is the friendly half of its law: it says nothing new while the law itself rules
   for (const id of s.boons) if (!laws.some((law) => LAWS[law]!.boon === id)) add(id);
-  return out.filter((x) => hasEffect(x.id));
+  return out;
 }
-const hasEffect = (id: string): boolean => { const d = SOURCES[id]; return !!(d && (d.mods || d.rules || d.meta)); };
+/** `metaStats(g).sillSpeed` to the last bit, without the rest: the window asks at every single event. */
+export const sillSpeed = (g: Game): number =>
+  buildSheet(BASE_META, kitSources(g, 0, [], TEACHERS).map(({ id, power }) => ({ id, mods: SOURCES[id]!.meta!, power }))).sillSpeed;
 /** Only these reach the house engine. */
 export const actsInside = (id: string): boolean => !!(SOURCES[id]?.mods || SOURCES[id]?.rules);
 

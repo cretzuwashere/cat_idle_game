@@ -140,7 +140,7 @@ export function whyBuild(g: Game, hh: HouseholdId, o: HouseOrder, queued = false
   const job = (index: number): Reason | null => {
     const place = run.jobs[index];
     if (!place) return 'cardGone';
-    if (!side && run.kind !== 'district' && run.kind !== 'eclipse') return 'notNow'; // postcards and ropes: side households
+    if (!side && run.kind === 'country') return 'notNow'; // the front household travels; postcards come from home
     return free(place.state);
   };
 
@@ -171,7 +171,7 @@ export function whyBuild(g: Game, hh: HouseholdId, o: HouseOrder, queued = false
       return !(o.id in s.seen) ? 'locked' : s.dares.includes(o.id) ? 'taken' : null;
     case 'call':
       if (!CALLS[o.id]) return 'badTarget';
-      return side || run.kind === 'finale' ? 'notNow' : s.calls.stored.includes(o.id) ? null : 'cardGone';
+      return side || run.kind === 'finale' ? 'notNow' : s.calls.stored.includes(o.id) || s.calls.lost.includes(o.id) ? null : 'cardGone';
     case 'phase':
       if (run.kind !== 'moon') return 'locked';
       if (hh !== 0 || s.households[3]) return 'notNow';
@@ -207,15 +207,21 @@ export function pickCard(g: Game, offers: readonly Offer[]): Offer | null {
   return offers.reduce<Offer | null>((a, b) => (!a || rank(b) < rank(a) ? b : a), null);
 }
 
-/** What a household would take next without being asked. Lots for the front, jobs for the others, then the rest. */
-export function defaultOrder(g: Game, hh: HouseholdId, queued: boolean): HouseOrder | null {
+/** Only one lot of this run is still to be given to somebody. */
+const lastOpenLot = (run: Run): boolean => run.total !== null && run.total - run.slots.filter((x) => x.state !== 'open').length === 1;
+
+/**
+ * What an idle household takes without being asked. Lots for the front, jobs for the others, then the rest. The last lot stays for the
+ * front household (D-020): built by a side household it keeps the whole street waiting, 1.5 times as long.
+ */
+export function defaultOrder(g: Game, hh: HouseholdId): HouseOrder | null {
   const next = nextSlot(g);
-  const offer = next && pickCard(g, next.slot.offers);
+  const offer = next && !(isSide(hh) && lastOpenLot(g.s.run)) ? pickCard(g, next.slot.offers) : null;
   const job = g.s.run.jobs.findIndex((x) => x.state === 'open');
   const lot: HouseOrder[] = offer ? [{ kind: 'lot', offer }] : [];
   const jobs: HouseOrder[] = job >= 0 ? [{ kind: 'commission', job }] : [];
   const list = isSide(hh) ? [...jobs, ...lot] : [...lot, ...jobs];
-  return list.find((o) => whyBuild(g, hh, o, queued) === null) ?? null;
+  return list.find((o) => whyBuild(g, hh, o) === null) ?? null;
 }
 
 export const phaseCards = (g: Game): TraitId[] => {
@@ -224,5 +230,10 @@ export const phaseCards = (g: Game): TraitId[] => {
   const most = Math.max(...Object.values(PHASES).map((p) => p.cards));
   return mastered.length > most ? mastered : (Object.keys(TRAITS) as TraitId[]).filter((id) => id in s.seen);
 };
+/** The clock of the call board stands while it is full: starts it again when there is a free place. */
+export function openBoard(g: Game): void {
+  const { calls, t } = g.s;
+  if (!calls.nextAt && isOpen(g, 'sy_calls') && calls.stored.length < metaStats(g).callStore) calls.nextAt = t + BALANCE.callHours * 3600;
+}
 export const queueSize = (g: Game): number => metaStats(g).queue;
 export const ropesNeeded = (g: Game): number => (g.s.moon.phases.length ? BALANCE.ropesPerPhase : 0);

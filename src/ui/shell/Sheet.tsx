@@ -2,7 +2,9 @@
 import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { t } from '../../text/index.ts';
+import { dialogs } from '../toasts.ts';
 import { Icon } from './Icon.tsx';
+import { Toasts } from './Toasts.tsx';
 
 interface Props {
   title: ComponentChildren;
@@ -19,7 +21,8 @@ export function Sheet({ title, onClose, children, wide, easy = true, testid }: P
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     box.current?.showModal();
-    return () => { if (before?.isConnected) before.focus({ preventScroll: true }); };
+    dialogs.value++;
+    return () => { dialogs.value--; if (before?.isConnected) before.focus({ preventScroll: true }); };
   }, []);
   return (
     <dialog
@@ -32,6 +35,7 @@ export function Sheet({ title, onClose, children, wide, easy = true, testid }: P
         {easy && <button class="btn btn-bare" aria-label={t('close')} onClick={onClose}><Icon id="close" /></button>}
       </div>
       <div class="sheet-body">{children}</div>
+      <Toasts />{/* an open dialog hides the ones of the page */}
     </dialog>
   );
 }

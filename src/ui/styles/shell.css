@@ -48,21 +48,26 @@
 .tab-soon { opacity: 0.8; }
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--habit); color: var(--ink); font-size: var(--t-xs); font-weight: 700; }
 .tab .badge { position: absolute; top: 5px; left: calc(50% + 6px); }
+.tab .badge-dot { min-width: 9px; width: 9px; height: 9px; padding: 0; top: 7px; }
 body:has(.tabs) { --below: 56px; }
 
-/* ---- toasts */
-.toasts { position: fixed; z-index: 60; left: var(--s-3); right: var(--s-3); top: calc(118px + env(safe-area-inset-top)); display: grid; gap: var(--s-2); pointer-events: none; }
+/* ---- messages: one place, one at a time, right above the bar, over the floor and never over a hint or the goal */
+.toasts { position: fixed; z-index: 60; left: var(--s-2); right: var(--s-2); bottom: calc(var(--below, 0px) + var(--s-2) + env(safe-area-inset-bottom)); display: grid; pointer-events: none; }
+body:has(.action-bar) .toasts { bottom: calc(var(--below, 0px) + var(--bar) + 6px + env(safe-area-inset-bottom)); }
+dialog .toasts.toasts { bottom: var(--s-3); }
 .toast {
-  justify-self: center; display: flex; align-items: center; gap: var(--s-2); max-width: 30rem; padding: 0.35rem 0.35rem 0.35rem 0.9rem; border-radius: var(--r-md);
-  background: var(--paper); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--t-md); font-weight: 600; pointer-events: auto; animation: toast-in var(--mid) var(--hop);
+  justify-self: center; display: flex; align-items: center; gap: var(--s-2); max-width: min(30rem, 100%); min-width: 0; padding: 0 0 0 0.75rem; border-radius: var(--r-md);
+  background: var(--paper); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--t-sm); font-weight: 600; line-height: 1.25; pointer-events: auto; animation: toast-in var(--mid) var(--hop);
 }
-.toast b { display: block; font-size: var(--t-sm); color: var(--ink-2); }
+.toast > span { min-width: 0; padding: 0.35rem 0; }
+.toast-news > span, .toast-good > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.toast b { color: var(--ink-2); }
 .toast .icon { flex: none; }
-.toast button { display: grid; place-items: center; width: var(--touch); height: 40px; border: 0; background: none; color: var(--ink-2); }
+.toast button { display: grid; place-items: center; width: var(--touch); height: var(--touch); border: 0; background: none; color: var(--ink-2); }
 .toast-refused { background: var(--cloth-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--stitch), var(--shadow-1); }
 .toast-refused button { color: var(--text-2); }
 .toast-alert > .icon { color: #a3341c; }
-@keyframes toast-in { from { transform: translateY(-12px) scale(0.96); opacity: 0; } }
+@keyframes toast-in { from { transform: translateY(12px) scale(0.96); opacity: 0; } }
 
 .notice { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-2) var(--s-3) 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper-2); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
 .notice span { flex: 1; }
@@ -70,7 +75,7 @@ body:has(.tabs) { --below: 56px; }
 
 /* ---- settings and saves */
 .row { flex-wrap: wrap; }
-.row-end { flex: 0 1 auto; min-width: 0; }
+.row-end { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 [data-testid='settings'] input[type='range'] { width: 9rem; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
 .btn-wide { width: 100%; margin-top: var(--s-3); }
@@ -82,6 +87,9 @@ body:has(.tabs) { --below: 56px; }
 
 /* ---- instead of the game */
 .trouble, .counting { width: min(34rem, calc(100vw - 2rem)); margin: 12vh auto; display: grid; gap: var(--s-3); padding: var(--s-5); }
+.copy .ask { margin-bottom: var(--s-3); }
+.broken { display: grid; gap: var(--s-3); margin: var(--s-4) var(--s-3); padding: var(--s-4); }
+.broken pre { overflow: auto; max-height: 12rem; font-size: var(--t-xs); }
 .trouble h1, .counting h1 { font-size: var(--t-xl); }
 .trouble pre { overflow: auto; max-height: 12rem; font-size: var(--t-xs); }
 .counting { justify-items: center; text-align: center; }
@@ -101,6 +109,6 @@ body:has(.tabs) { --below: 56px; }
   .tab { flex: none; flex-direction: row; gap: var(--s-2); padding: 0 var(--s-4); font-size: var(--t-md); }
   .tab .badge { position: static; }
   body:has(.tabs) { --below: 0px; }
-  .toasts { left: auto; right: var(--s-5); top: auto; bottom: var(--s-5); }
+  .toasts, body:has(.action-bar) .toasts { left: auto; right: var(--s-5); bottom: var(--s-5); max-width: 30rem; }
   .toast { justify-self: end; }
 }

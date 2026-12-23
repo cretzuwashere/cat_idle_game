@@ -29,6 +29,9 @@ export function shortHouses(): void {
   for (const def of Object.values(DARES)) { def!.setup.end = Math.min(def!.setup.end, def!.setup.start + 1); def!.setup.floors = 1; }
 }
 
+/** Time limit for a test or hook that plays a whole game: 1 to 3 s here, but a busy or slow machine may take many times that. */
+export const WHOLE_GAME = 120_000;
+
 export interface Choices {
   /** which run next; null = the default one */
   run?: (g: Game, v: MetaViews) => RunOrder | null;
@@ -186,7 +189,8 @@ export class Player {
     return !!order && this.do({ type: 'build', hh, order });
   }
 
-  private sign(): boolean {
+  /** Signs the next phase of New Moon with the first cards that are allowed. */
+  sign(): boolean {
     const { v } = this;
     const m = v.moon();
     const phase = m.phases.find((p) => !p.done)!;

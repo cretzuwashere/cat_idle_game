@@ -107,7 +107,7 @@ test('a refused action says why and changes nothing', async ({ page }) => {
   await openWith(page, played(20), ALL_READ);
   await button(page, 'Topple').click({ force: true }); // aria-disabled, but it answers
   await expect(page.locator('.toast')).toBeVisible();
-  await expect(page.getByTestId('goal')).toBeVisible();
+  await expect(page.getByTestId('goal').or(button(page, /^Goal/))).toBeVisible(); // a phone with four shelves has it as a button
 });
 
 test('Topple, then a Habit is chosen', async ({ page }) => {
@@ -172,12 +172,22 @@ test('a save of a newer version is never played over, and there is a way on', as
 });
 
 test('after an absence there is a report', async ({ page }) => {
-  await openWith(page, played(20), ALL_READ, 3 * 3600);
+  await openWith(page, played(20), ALL_READ, 10 * 60);
   const report = page.getByTestId('welcome');
   await expect(report).toBeVisible({ timeout: 20_000 });
-  await expect(report).toContainText('3 h');
+  await expect(report).toContainText('10:');
   await report.getByRole('button', { name: 'Back to the shelves' }).click();
   await expect(report).toHaveCount(0);
+});
+
+test('after a long absence the first house is finished, and the report leads to the next one', async ({ page }) => {
+  await openWith(page, played(20), ALL_READ, 8 * 3600);
+  const report = page.getByTestId('welcome');
+  await expect(report).toBeVisible({ timeout: 20_000 });
+  await expect(report).toContainText('8 h');
+  await report.getByRole('button', { name: 'Choose a house' }).click();
+  await expect(report).toHaveCount(0);
+  await expect(page.getByTestId('house-done')).toBeVisible();
 });
 
 test('with the keyboard alone', async ({ page }) => {

@@ -490,7 +490,7 @@ Effect per level, levels 1-3, **doubled while it touches its favourite** (left, 
 Landmark levels come from Towers: each finished Tower raises one landmark of your choice by a level.
 
 ### 10.2 Households
-Second household from the first district, third from the fourth. Each has 3 posts, its own plan, Habit list and moving queue, and runs the full engine. The queue holds 4 next houses (3 before the first Town Meeting). With House Hunter's List a queue refills itself inside the current run. The next run (plot, country, Instinct) can be chosen in advance: 1 run, 3 with Packed Bags, +2 with Long Van.
+Second household from the first district, third from the fourth. Each has 3 posts, its own plan, Habit list and moving queue, and runs the full engine. The queue holds 4 next houses (3 before the first Town Meeting). With House Hunter's List a free household picks its next work itself inside the current run (never the last open lot for a side household); the queue holds only the orders of the player. The next run (plot, country, Instinct) can be chosen in advance: 1 run, 3 with Packed Bags, +2 with Long Van.
 
 ### 10.3 Towers (from district 2)
 One side household at a time may build a Tower instead of a job: 10 shelves on one floor at Pace 16, a whole night, no attention needed. Pays a landmark level in Town, afterwards an extra album frame every 4th Tower, and +0.4% push each (max 40).

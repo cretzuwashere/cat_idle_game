@@ -37,6 +37,8 @@
 @keyframes art-twinkle { 50% { opacity: .25; } }
 @keyframes art-drift { to { transform: translateX(14px); } }
 @keyframes art-smoke { to { transform: translate(4px, -5px); opacity: .5; } }
+/* every 25 items one more thing on the pile is gold */
+.good-gold { filter: sepia(1) saturate(3.4) hue-rotate(-6deg) brightness(1.04); }
 .ca-still, .ca-still * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .art, .art * { animation: none !important; transition: none !important; } }
 /* a landmark nobody has relit: same drawing, cold and without windows */

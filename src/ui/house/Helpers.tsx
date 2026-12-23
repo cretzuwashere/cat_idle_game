@@ -1,6 +1,7 @@
 // Everything that plays by itself, as it unlocks (GDD 17), and the saved plans.
 // Owned automations are listed in GameState.autos; the two helpers of the Keys tree count as owned once their Key was bought.
 import { useComputed, useSignal } from '@preact/signals';
+import type { ComponentType } from 'preact';
 import { fit, type AutoId, type AutoSettings, type KeyId, type Plan, type Policy } from '../../engine/index.ts';
 import { name, t } from '../../text/index.ts';
 import { act, frame, game, house, shown } from '../bridge.ts';
@@ -29,24 +30,31 @@ const patch = (p: Partial<AutoSettings>) => act({ type: 'auto', patch: p });
 const patchPolicy = (p: Partial<Policy>) => patch({ policy: { ...game().s.auto.policy, ...p } });
 const helperName = (id: HelperId) => (id === 'helper' ? name('key_t2') : id === 'reflex' ? name('key_t3') : name(id));
 
-export function HelpersPanel() {
+/** `setup`: lists the outer screens know how to edit. In the house itself there is only the switch for them. */
+type Setup = Partial<Record<HelperId, ComponentType>>;
+export function HelpersPanel({ setup = {} }: { setup?: Setup }) {
   const ids = useHelpers();
   if (!ids.value) return <p class="muted">{t('noHelpers')}</p>;
-  return <div class="helpers">{list<HelperId>(ids.value).filter((id) => id !== 'au_stock2' && id !== 'au_sweep2' && id !== 'au_plans').map((id) => <Helper key={id} id={id} />)}</div>;
+  return <div class="helpers">{list<HelperId>(ids.value).filter((id) => id !== 'au_stock2' && id !== 'au_sweep2' && id !== 'au_plans').map((id) => <Helper key={id} id={id} {...(setup[id] ? { Setup: setup[id] } : {})} />)}</div>;
 }
 
-function Helper({ id }: { id: HelperId }) {
-  const on = useComputed(() => { frame.value; return game().s.auto.on[id] ?? false; });
-  const more = useComputed(() => { frame.value; return on.value && (id === 'au_sweep' || id === 'au_topple' || (id === 'au_stock' && owned('au_stock2'))); });
+function Helper({ id, Setup }: { id: HelperId; Setup?: ComponentType }) {
+  const open = useSignal(false);
+  const on = useComputed(() => { frame.value; return game().s.auto.on[id] !== false; });
+  const more = useComputed(() => { frame.value; return on.value && (!!Setup || id === 'au_sweep' || id === 'au_topple' || (id === 'au_stock' && owned('au_stock2'))); });
   return (
     <section class="helper">
       <div class="row">
         <div><b class="story">{helperName(id)}</b><p>{t(`helper.${id}`)}</p></div>
         <Switch label={helperName(id)} on={on.value} onChange={(x) => patch({ on: { ...game().s.auto.on, [id]: x } })} />
       </div>
-      {more.value && id === 'au_sweep' && <SweepSettings />}
-      {more.value && id === 'au_topple' && <ToppleSettings />}
-      {more.value && id === 'au_stock' && <StockSettings />}
+      {more.value && <button class="btn btn-bare helper-open" aria-expanded={open.value} aria-label={`${t('adjust')}: ${helperName(id)}`} onClick={() => { open.value = !open.value; }} data-testid={`adjust-${id}`}><Icon id={open.value ? 'up' : 'down'} size={18} />{t('adjust')}</button>}
+      {more.value && open.value && <>
+      {Setup && <div class="helper-more"><Setup /></div>}
+      {id === 'au_sweep' && <SweepSettings />}
+      {id === 'au_topple' && <ToppleSettings />}
+      {id === 'au_stock' && <StockSettings />}
+      </>}
     </section>
   );
 }
@@ -86,12 +94,13 @@ function SweepSettings() {
   );
 }
 function ToppleSettings() {
-  const stop = usePolicy('stopAtLoop');
-  const loops = house.peek()?.loops ?? 6;
+  // counted in shelves: the same number means the same thing in every house
+  const stop = useComputed(() => { frame.value; return game().s.auto.stopAtShelves; });
+  const [least, most] = [3, 13];
   return (
     <div class="helper-more">
-      <Slider label={t('policy.stop')} text={stop.value === undefined ? t('off') : t('policy.loop', { n: stop.value + 1 })} min={1} max={loops} step={1} value={stop.value === undefined ? loops : stop.value + 1}
-        onChange={(x) => patchPolicy({ stopAtLoop: x >= loops ? undefined : x - 1 })} />
+      <Slider label={t('policy.stop')} text={stop.value === null ? t('off') : t('policy.shelvesN', { n: stop.value })} min={least} max={most} step={1} value={stop.value ?? most}
+        onChange={(x) => patch({ stopAtShelves: x >= most ? null : x })} />
     </div>
   );
 }

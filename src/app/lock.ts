@@ -1,5 +1,5 @@
 // One tab plays, the others wait. A Web Lock says who; a channel asks the owner to save and let go first.
-// Without Web Locks everybody plays, and the comparison in storage.write() stops the older tab at its next save.
+// Without Web Locks, or where the browser refuses them (site data blocked), everybody plays, and the comparison in storage.write() stops the older tab at its next save.
 
 /** The part of LockManager we use. */
 export interface Locks {
@@ -33,7 +33,8 @@ interface TabLockOptions {
 }
 
 export function tabLock(o: TabLockOptions): TabLock {
-  const { name, locks, channel, patience = 1500 } = o;
+  const { name, channel, patience = 1500 } = o;
+  let { locks } = o; // null as soon as the browser has refused one
   let release: (() => void) | null = null; // set while the lock is ours
   let queue: AbortController | null = null;
   let taking: (() => void) | null = null; // set while "Play here" is under way
@@ -51,18 +52,26 @@ export function tabLock(o: TabLockOptions): TabLock {
   /** Holds the lock until release(). The request rejects when the lock is stolen, or when we leave the queue. */
   const request = (options: Parameters<Locks['request']>[1], none?: () => void) => {
     let mine: (() => void) | null = null;
-    locks!.request(name, options, (lock) => {
+    const run = (lock: unknown) => {
       if (closed) return undefined;
       if (!lock) { none?.(); return undefined; }
       const held = new Promise<void>((done) => { mine = release = done; });
       own();
       return held;
-    }).catch(() => {
-      if (!mine || release !== mine || closed) return;
+    };
+    const ended = () => {
+      if (closed || options.signal?.aborted) return;
+      if (!mine) { // refused, not lost: a page without locks must still play
+        locks = queue = null;
+        if (options.ifAvailable || taking) own();
+        return;
+      }
+      if (release !== mine) return;
       release = null;
       o.onElsewhere();
       wait();
-    });
+    };
+    try { locks!.request(name, options, run).catch(ended); } catch { ended(); }
   };
   /** Stand in the queue: when the other tab closes, this one goes on by itself. */
   const wait = () => {

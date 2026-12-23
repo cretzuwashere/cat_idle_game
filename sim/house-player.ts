@@ -1,6 +1,6 @@
 // Plays one whole house (no outer game) in the style of a profile: plan and Sweep rule per loop, Habits from the drafts.
 // Used by the audits. The bots of the full game use the same styles, but act through dispatch.
-import { candidatePlans, estimateLoop, House, rng, type HabitId, type HouseSpec, type LoopRecord, type Plan, type Policy } from '../src/engine/index.ts';
+import { candidatePlans, estimateLoop, House, rng, type HabitId, type HouseSpec, type LoopRecord, type Plan, type Policy, type PostureId } from '../src/engine/index.ts';
 import { bestChoice, FULL, label, ORDINARY, QUICK, rough, ruleName, withLoop, type Choice, type Effort } from './reference.ts';
 
 export interface Style {
@@ -16,6 +16,21 @@ export interface Style {
   among: number;
   /** compares Habit cards by playing them */
   lookahead: boolean;
+  /** all cats in this posture */
+  only?: PostureId;
+}
+/**
+ * Playing worse on purpose, to see that waiting for the Lean is no strategy: never sweeps, only shoves, or both with any Habit.
+ * ECONOMY E-14: each must take at least 1.5 times as long as the same player at his best.
+ */
+export type Way = 'nosweep' | 'shove' | 'waits';
+export const WAYS: readonly Way[] = ['nosweep', 'shove', 'waits'];
+export function lazy(style: Style, way: Way | undefined): Style {
+  if (!way) return style;
+  return {
+    ...style, ...(way === 'nosweep' ? {} : { only: 'shove' }), ...(way === 'waits' ? { lookahead: false } : {}),
+    effort: { ...style.effort, rules: way === 'shove' ? style.effort.rules : [{ ...style.effort.rules[0]!, sweep: false }] },
+  };
 }
 const rule = (sweepGain: number): Policy => ({ ...ORDINARY, sweepGain });
 /** ECONOMY E-10. */
@@ -52,7 +67,8 @@ export function choose(house: House, style: Style, key: string, known: readonly 
     const e = estimateLoop(h, plan, h.s.at, rough(rule), most);
     return e.finished ? e.sec / h.spec.pace : Infinity;
   };
-  const ranked = [...known.map((c) => c.plan), ...candidatePlans(h, style.effort.plans)]
+  const plans = candidatePlans(h, style.effort.plans).map((p) => (style.only ? p.map((q) => ({ ...q, posture: style.only! })) : p));
+  const ranked = [...known.map((c) => c.plan), ...plans]
     .map((plan): Choice => ({ plan, policy, sec: time(plan, policy) })).sort((a, b) => a.sec - b.sec);
   const best = ranked.slice(0, style.among).filter((c) => c.sec < Infinity);
   let mine = best[rng(h.spec.seed, style.id, 'plan', key).int(best.length)] ?? { plan: ranked[0]?.plan ?? [], policy, sec: Infinity };

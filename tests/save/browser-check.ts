@@ -2,7 +2,10 @@
 // The parts that only a real browser can prove: Web Locks (steal, closed tab), storage between tabs, page events, audio start.
 // It opens empty pages on a private dev server and imports src/app/browser.ts, so it does not depend on any screen.
 import { strict as assert } from 'node:assert';
-import { chromium, type Page } from '@playwright/test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { port: 5287, strictPort: true, hmr: false }, optimizeDeps: { noDiscovery: true }, logLevel: 'error' });
@@ -10,10 +13,11 @@ await server.listen();
 const base = 'http://localhost:5287/cat_idle_game/';
 const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome', args: ['--autoplay-policy=user-gesture-required'] });
 const context = await browser.newContext();
-await context.route('**/empty.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title><button>touch</button>' }));
+const empty = (c: BrowserContext) => c.route('**/empty.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title><button>touch</button>' }));
+await empty(context);
 
-async function open(noChannel = false): Promise<Page> {
-  const page = await context.newPage();
+async function open(noChannel = false, where = context): Promise<Page> {
+  const page = await where.newPage();
   page.on('pageerror', (e) => { throw e; });
   await page.goto(`${base}empty.html`);
   await page.evaluate(async ([url, silent]) => {
@@ -70,6 +74,33 @@ try {
     await get(a, `(() => { const real = Date.now; Date.now = () => real() + 60 * 86400e3; globalThis.t0 = performance.now(); })()`);
     await a.waitForFunction('s.report', undefined, { timeout: 60_000, polling: 20 });
     console.log(`    ${await get(a, 'Math.round(performance.now() - t0)')} ms in this browser, ${await get(a, 's.report.credited / 3600')} h credited`);
+  });
+  await step('the report is still there after a reload, until it is closed', async () => {
+    const real = await get<number>(a, 's.report.real');
+    await a.close({ runBeforeUnload: true });
+    a = await open();
+    assert.equal(await get(a, 's.report.real'), real);
+    await get(a, 's.report = null; 0');
+    await a.waitForTimeout(300);
+    await a.close();
+    a = await open();
+    assert.equal(await get(a, 's.report'), null);
+  });
+  await step('site data blocked in the settings of Chrome: runs in memory, says so, can be exported', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'moon-'));
+    mkdirSync(join(dir, 'Default'));
+    writeFileSync(join(dir, 'Default', 'Preferences'), JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
+    const blocked = await chromium.launchPersistentContext(dir, { channel: process.env.CI ? undefined : 'chrome' });
+    try {
+      await empty(blocked);
+      const page = await open(false, blocked);
+      assert.deepEqual([await get(page, 's.state'), await get(page, 's.problem')], ['running', 'blocked']);
+      await page.waitForFunction('s.game.s.t > 0.5');
+      assert.ok(await get<number>(page, 's.exportFile().text.length') > 1000);
+    } finally {
+      await blocked.close();
+      try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows still holds it */ }
+    }
   });
   await step('sound: nothing before a touch, running after it, samples arrive', async () => {
     const states = await a.evaluate(async (url) => {

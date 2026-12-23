@@ -2,7 +2,7 @@
 import { useComputed } from '@preact/signals';
 import { t } from '../../text/index.ts';
 import { frame, game } from '../bridge.ts';
-import { goTo, tab, tabs } from '../registry.ts';
+import { goTo, NEWS, tab, tabs } from '../registry.ts';
 import { toast } from '../toasts.ts';
 import { Icon, type IconId } from './Icon.tsx';
 
@@ -44,7 +44,7 @@ function TabButton({ id }: { id: string }) {
     <button class="tab" aria-current={tab.value === id ? 'page' : undefined} onClick={() => goTo(id)}>
       {typeof Art === 'string' ? <Icon id={Art as IconId} size={22} /> : <Art />}
       <span>{t(def.label)}</span>
-      {badge.value !== null && <b class="badge">{badge}<span class="sr"> {t('waiting')}</span></b>}
+      {badge.value === NEWS ? <span class="badge badge-dot"><span class="sr">{t('isNew')}</span></span> : badge.value !== null && <b class="badge">{badge}<span class="sr"> {t('waiting')}</span></b>}
     </button>
   );
 }

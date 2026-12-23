@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as content from '../../src/content/index.ts';
 import { type Counter, Game, type GameEvent, type GameState, metaViews } from '../../src/engine/index.ts';
-import { play, type Player, shortHouses } from './player.ts';
+import { play, type Player, shortHouses, WHOLE_GAME } from './player.ts';
 
 shortHouses();
 const done = (g: Game) => g.s.run.kind === 'endless' && g.s.run.complete;
@@ -39,7 +39,7 @@ describe('the whole road', () => {
       return ok;
     };
     p.until(done);
-  });
+  }, WHOLE_GAME);
 
   it('goes through every layer in the order of the GDD, by actions only', () => {
     expect(p.road).toEqual(ROAD);
@@ -155,36 +155,5 @@ describe('the whole road', () => {
     g.dispatch({ type: 'presence', away: true });
     g.advance(100 * 3600);
     expect(g.s.records.weekly['2026-52']).toBeGreaterThan(0);
-  });
-});
-
-describe('no way to get stuck', () => {
-  // Between the decisions of the player random buttons are pressed: leave, go home, respec, crews, queues, contracts...
-  it.each([6, 17])('random buttons, seed %i: the end is still reached', (seed) => {
-    const p = play(seed, { chaos: seed, extras: seed % 2 === 0 });
-    p.until(done);
-    expect(p.g.s.finished).toBe(1);
-  });
-});
-
-describe('determinism', () => {
-  it('the same presses at the same times give the same game, however the wait is cut and saved', () => {
-    const a = play(28, { chaos: 28, extras: true });
-    a.until((g) => g.s.run.kind === 'country' && g.s.run.index === 2);
-    let b = Game.create(28);
-    let n = 0;
-    for (const { t, a: press } of a.log) {
-      while (b.s.t < t) b.advanceTo(Math.min(t, b.s.t + 7 + ((n++ * 613) % 2000)));
-      if (n % 5 === 0) b = Game.load(JSON.parse(JSON.stringify(b.s)) as GameState);
-      b.dispatch(press);
-    }
-    // both the same last step: something may be due at this very moment
-    a.g.advance(5000);
-    b.advance(1234);
-    b.advanceTo(a.g.s.t);
-    // the clock pieces (online, away) are sums of the cuts: equal up to rounding
-    const plain = (s: GameState) => ({ ...s, tOnline: 0, tAway: 0 });
-    expect(b.s.tAway).toBeCloseTo(a.g.s.tAway, 3);
-    expect(plain(b.s)).toEqual(plain(a.g.s));
   });
 });

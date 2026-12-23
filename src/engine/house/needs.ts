@@ -6,6 +6,7 @@ import type { House } from './house.ts';
 import { RULES } from './rules.ts';
 
 const POSTURE_IDS: readonly PostureId[] = ['shove', 'knead', 'stare', 'nap'];
+const OPS = ['add', 'mul', 'max', 'min'] as const;
 
 /** What must be possible for a number to matter. All of it; empty = it always matters. */
 const NEEDS: Record<keyof Stats, readonly Need[]> = {
@@ -64,10 +65,34 @@ export function usefulHabits(h: House, ids: HabitId[]): HabitId[] {
     const { posture, mods = {}, rules = {} } = HABITS[id] ?? {};
     if (posture && gone.has(posture)) return false;
     if (Object.keys(rules).some((name) => possible(RULES[name as keyof typeof RULES].needs ?? []))) return true;
-    return (['add', 'mul', 'max', 'min'] as const).some((op) => (Object.entries(mods[op] ?? {}) as [keyof Stats, number][]).some(([key, x]) => {
+    return OPS.some((op) => (Object.entries(mods[op] ?? {}) as [keyof Stats, number][]).some(([key, x]) => {
       const now = h.st[key];
       const then = op === 'add' ? now + x : op === 'mul' ? now * x : op === 'max' ? Math.max(now, x) : Math.min(now, x);
       return then !== now && !gone.has(key) && possible(NEEDS[key]);
     }));
   });
+}
+
+/** What a Habit is about: its own posture, else everything that its numbers and rules need. */
+function subjects(id: HabitId): Need[] {
+  const { posture, mods = {}, rules = {} } = HABITS[id] ?? {};
+  if (posture) return [posture];
+  return [
+    ...OPS.flatMap((op) => (Object.keys(mods[op] ?? {}) as (keyof Stats)[]).flatMap((key) => NEEDS[key])),
+    ...(Object.keys(rules) as (keyof typeof RULES)[]).flatMap((name) => RULES[name].needs ?? []),
+  ];
+}
+
+/**
+ * Of these Habits, the ones about things a new player has met when a draft opens in this loop (D-024): the Sweep and Zoomies
+ * from the loop that brings them, a posture only after a whole loop with it.
+ */
+export function familiarHabits(h: House, ids: HabitId[], loop: number): HabitId[] {
+  const { gates } = h.s.spec;
+  const met = (x: Need): boolean => {
+    if (x === 'sweep' || x === 'charge' || x === 'spend') return loop >= (gates.sweep ?? 0);
+    const gate = POSTURE_IDS.includes(x as PostureId) ? gates[x as PostureId] ?? 0 : 0;
+    return !gate || loop > gate;
+  };
+  return ids.filter((id) => subjects(id).every(met));
 }

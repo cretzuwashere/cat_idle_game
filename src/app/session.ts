@@ -4,12 +4,15 @@ import { BALANCE } from '../content/index.ts';
 import { Game, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
 import { decode, encode, fromText, toText, type Loaded, type Owed } from '../save/envelope.ts';
 import { SaveError, type SaveProblem } from '../save/error.ts';
-import { erase, keyOf, put, read, stored, storageError, tryPut, write, type CopyId, type Slot, type Store } from '../save/storage.ts';
+import {
+  ageOf, crowdedOut, erase, isOldGame, keyOf, oldGames, read, replaceGame, stored, storageError, tryPut, write, type CopyId, type Slot, type Store,
+} from '../save/storage.ts';
 import { tipFor } from './tip.ts';
 import { tabLock, type Channel, type Locks, type TabLock } from './lock.ts';
 
 const SAVE_EVERY = 10_000; // ms
 const DAY = 20 * 3_600_000; // ms, age at which the `day` copy is replaced
+const CLOCK_BACK = 60; // s. Computers correct their clock by less all the time: not worth a word
 const MAX_IMPORT = 8_000_000; // characters
 
 export interface SessionOptions {
@@ -35,7 +38,9 @@ export interface Absence {
 }
 export type State = 'starting' | 'running' | 'elsewhere' | 'stopped';
 export type Problem = SaveProblem | 'crashed';
-export type Notice = { kind: 'restored'; at: number } | { kind: 'lost' } | { kind: 'repaired'; count: number };
+export type Notice = { kind: 'restored'; at: number } | { kind: 'lost' } | { kind: 'repaired'; count: number }
+  /** the clock was turned back: this absence paid nothing, the next one will */
+  | { kind: 'clock' };
 export type Done = { ok: true } | { ok: false; why: Problem | 'stale' };
 export interface Summary {
   at: number; // wall clock, ms
@@ -50,7 +55,22 @@ export interface Summary {
 /** A change that waits for a yes. */
 export interface Offer {
   summary: Summary;
-  confirm(how?: { withoutCopy?: boolean }): Done;
+  /** replaced games that go for good with it, normally none: show them before the yes */
+  drops: Summary[];
+  confirm(how?: How): Done;
+}
+export interface How {
+  /** give up the present game. The older ones stay */
+  withoutCopy?: boolean;
+}
+export interface Copy {
+  id: CopyId;
+  /** null: kept, but this build cannot open it */
+  summary: Summary | null;
+  /** a game that an import, a reset or a restore replaced. The number in its id says nothing about its age */
+  old: boolean;
+  /** as in Offer, for restore() */
+  drops: Summary[];
 }
 export type ImportOffer = (Offer & { ok: true; repairs: number }) | { ok: false; why: 'damaged' | 'newer' | 'unloadable' | 'tooLong' };
 export interface ExportFile {
@@ -73,11 +93,11 @@ export class Session {
   notice: Notice | null = null;
   /** 0..1 while an absence is being played, else null */
   progress: number | null = null;
-  report: AwayReport | null = null;
   savedAt: number | null = null;
   onAbsence: ((a: Absence) => void) | null = null;
 
-  private latest = 0; // latest wall clock value ever seen, ms. Never goes back.
+  private unread: AwayReport | null = null;
+  private latest = 0; // wall clock up to which time has been paid or refused, ms
   private mono: number;
   private owed: Owed | null = null;
   private triedAt = 0; // last attempt to save
@@ -114,8 +134,13 @@ export class Session {
   }
 
   get slot(): Slot { return this.o.slot; }
-  /** How far the latest clock value ever seen lies in the future, ms. Until then absences earn nothing. */
-  get clockAhead(): number { return Math.max(0, this.latest - this.o.now()); }
+  /** What the last absences brought. Saved with the game until the player closes it, that is: until a screen sets it to null. */
+  get report(): AwayReport | null { return this.unread; }
+  set report(r: AwayReport | null) {
+    if (r === this.unread) return;
+    this.unread = r;
+    this.saveSoon = true;
+  }
 
   // ---------------------------------------------------------------- opening
   private load(handover: string | null = null): void {
@@ -143,7 +168,7 @@ export class Session {
       if (found.copy !== 'save') this.notice = { kind: 'restored', at: found.at };
       else if (found.repairs.length) this.notice = { kind: 'repaired', count: found.repairs.length };
       if (found.repairs.length) this.detail = found.repairs.slice(0, 20).join('\n');
-      this.begin(startGame(found.state), found.at, found.owed);
+      this.begin(startGame(found.state), found.at, found.owed, found.report);
       this.savedAt = found.at;
     } catch (err) {
       const e = storageError(err);
@@ -157,14 +182,14 @@ export class Session {
 
   private fresh(now: number): void { this.begin(Game.create(newSeed(now)), now, null); }
 
-  private begin(game: Game, latest: number, owed: Owed | null): void {
+  private begin(game: Game, latest: number, owed: Owed | null, report: AwayReport | null = null): void {
     // an absence is owed only as long as the state says "away"
     if (owed && (!game.s.away || owed.until <= game.s.t)) owed = null;
     if (owed) owed.until = Math.min(owed.until, game.s.t + 7 * 86_400);
     if (!owed && game.s.away) game.dispatch({ type: 'presence', away: false });
     this.latest = latest;
     this.owed = owed;
-    this.report = null;
+    this.unread = report;
     this.setGame(game);
   }
 
@@ -197,21 +222,25 @@ export class Session {
     const passed = Math.max(0, mono - this.mono) / 1000;
     this.mono = mono;
     const silent = Math.max(wall, passed) > BALANCE.offline.openGapSec;
-    if (silent) this.addAbsence(wall, now);
+    if (wall < 0) { // Clock turned back: nothing for the time that cannot be known, and from here on the present clock counts.
+      this.latest = now;
+      if (wall < -CLOCK_BACK) {
+        this.notice ??= { kind: 'clock' };
+        this.saveSoon = true;
+      }
+    } else if (silent) this.addAbsence(wall, now);
     const { game } = this;
     if (this.owed) await this.catchUp();
     if (this.state !== 'running' || this.game !== game) return; // another tab took over, or an import came in between
     if (!silent) {
-      // With the clock turned back the open page goes on by its own stopwatch. Absences wait until the clock passes `latest`.
-      game.advance((wall > 0 ? wall : passed) * this.speed);
-      this.latest = Math.max(this.latest, now);
+      game.advance((wall > 0 ? wall : passed) * this.speed); // an open page goes on by its own stopwatch
+      this.latest = now;
     }
     if (this.saveSoon || this.o.now() - this.triedAt >= SAVE_EVERY || this.o.now() < this.triedAt) this.save();
   }
 
-  /** E-9: only time later than the latest clock value ever seen, at most 36 h, times the credit. */
+  /** E-9: at most 36 h, times the credit. */
   private addAbsence(gap: number, now: number): void {
-    if (gap <= 0) return;
     const { capHours, creditMax } = BALANCE.offline;
     const credited = Math.min(gap, capHours * 3600) * Math.min(creditMax, Math.max(0, this.o.credit(this.game)));
     const { t, away } = this.game.s;
@@ -292,7 +321,7 @@ export class Session {
   }
 
   // ---------------------------------------------------------------- saving
-  private text(): string { return encode(this.game.s, this.latest, this.owed, this.name); }
+  private text(): string { return encode(this.game.s, this.latest, this.owed, this.name, this.unread); }
 
   /** Autosave, and on hiding the page. Right at any moment, also in the middle of an absence. */
   save(): boolean {
@@ -361,7 +390,7 @@ export class Session {
 
   /** What is in storage, unopened: also a save this build cannot read. */
   exportStored(): ExportFile | null {
-    const first = stored(this.o.store, this.o.slot).find((c) => c.copy !== 'before');
+    const first = stored(this.o.store, this.o.slot).find((c) => !isOldGame(c.copy));
     return first ? fileOf(first.raw, this.o.now()) : null;
   }
 
@@ -371,7 +400,7 @@ export class Session {
     try {
       const loaded = decode(fromText(text));
       startGame(structuredClone(loaded.state)); // does the engine take it?
-      return { ok: true, repairs: loaded.repairs.length, summary: summaryOf(loaded), confirm: this.once((how) => this.replace(loaded.state, how)) };
+      return { ok: true, repairs: loaded.repairs.length, summary: summaryOf(loaded), ...this.offer(loaded.state) };
     } catch (err) {
       const why = err instanceof SaveError ? err.problem : 'unloadable';
       return { ok: false, why: why === 'newer' || why === 'unloadable' ? why : 'damaged' };
@@ -382,35 +411,72 @@ export class Session {
     const first = this.state === 'stopped' ? stored(this.o.store, this.o.slot)[0] : undefined;
     let now: Loaded | { at: number; state: GameState } = { at: this.o.now(), state: this.game.s };
     try { if (first) now = decode(first.raw); } catch { /* unreadable: the summary of the empty game has to do */ }
-    return { summary: summaryOf(now), confirm: this.once((how) => this.replace(null, how)) };
+    return { summary: summaryOf(now), ...this.offer(null) };
   }
 
-  /** Older saves, newest use first. `summary` = null: kept, but this build cannot open it. */
-  copies(): { id: CopyId; summary: Summary | null }[] {
-    return stored(this.o.store, this.o.slot).filter((c) => c.copy !== 'save' || this.state === 'stopped').map(({ copy, raw }) => {
-      try { return { id: copy, summary: summaryOf(decode(raw)) }; } catch { return { id: copy, summary: null }; }
-    });
+  /** Older saves: of this game, then the replaced ones, newest first, then what is left of damaged ones. */
+  copies(): Copy[] {
+    const { store, slot } = this.o;
+    const games = oldGames(store, slot);
+    const ages = games.map((g) => g.copy);
+    const now = this.progressNow();
+    return stored(store, slot).filter((c) => c.copy !== 'save' || this.state === 'stopped')
+      .sort((a, b) => (isOldGame(a.copy) && isOldGame(b.copy) ? ages.indexOf(a.copy) - ages.indexOf(b.copy) : 0))
+      .map(({ copy, raw }) => ({
+        id: copy, summary: summaryIn(raw), old: isOldGame(copy), drops: this.summaries(crowdedOut(slot, games, now, copy)),
+      }));
   }
 
-  /** Swaps: the current game becomes the `before` copy. */
-  restore(id: CopyId): Done {
+  /** Swaps: the current game joins the old ones, and the opened one leaves them. */
+  restore(id: CopyId, how?: How): Done {
     const copy = stored(this.o.store, this.o.slot).find((c) => c.copy === id);
     if (!copy) return { ok: false, why: 'stale' };
     try {
-      return this.replace(decode(copy.raw).state);
+      return this.replace(decode(copy.raw).state, how, id);
     } catch (err) {
       return { ok: false, why: err instanceof SaveError ? err.problem : 'unloadable' };
     }
   }
 
-  /** An answer counts once, and only for the game it was asked about. */
-  private once(run: (how: { withoutCopy?: boolean }) => Done): Offer['confirm'] {
+  /** Deletes one copy for good. */
+  forget(id: CopyId): Done {
+    if (id === 'save' || this.state === 'elsewhere' || this.state === 'starting') return { ok: false, why: id === 'save' ? 'stale' : 'otherTab' };
+    try {
+      erase(this.o.store, this.o.slot, [id]);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, why: storageError(err).problem };
+    }
+  }
+
+  /** An answer counts once, only for the game it was asked about, and only while it drops what it said it would. */
+  private offer(state: GameState | null): Pick<Offer, 'drops' | 'confirm'> {
     const { epoch } = this;
-    return (how = {}) => (epoch === this.epoch ? run(how) : { ok: false, why: 'stale' });
+    const { store, slot } = this.o;
+    const plan = () => crowdedOut(slot, oldGames(store, slot), this.progressNow(), null);
+    const asked = plan();
+    return {
+      drops: this.summaries(asked),
+      confirm: (how = {}) => {
+        if (epoch !== this.epoch || (!how.withoutCopy && plan().join() !== asked.join())) return { ok: false, why: 'stale' };
+        return this.replace(state, how);
+      },
+    };
+  }
+
+  /** How far the game is that would be kept. */
+  private progressNow(): number {
+    if (this.state === 'running') return this.game.s.t;
+    const present = stored(this.o.store, this.o.slot).find((c) => c.copy === 'save');
+    return (present && ageOf(present.raw).t) ?? 0;
+  }
+  private summaries(ids: CopyId[]): Summary[] {
+    if (!ids.length) return [];
+    return stored(this.o.store, this.o.slot).flatMap(({ copy, raw }) => (ids.includes(copy) ? summaryIn(raw) ?? [] : []));
   }
 
   /** Puts another game in place of this one; null = a new game. Either everything has worked, or nothing has changed. */
-  private replace(state: GameState | null, how: { withoutCopy?: boolean } = {}): Done {
+  private replace(state: GameState | null, how: How = {}, from: CopyId | null = null): Done {
     const { store, slot } = this.o;
     if (this.state === 'elsewhere' || this.state === 'starting') return { ok: false, why: 'otherTab' };
     try {
@@ -418,17 +484,14 @@ export class Session {
       const game = state ? startGame(state) : Game.create(newSeed(now));
       if (game.s.away) game.dispatch({ type: 'presence', away: false });
       const running = this.state === 'running';
-      // no credit for the time since the export, and no way to turn `latest` back
-      const latest = running ? Math.max(this.latest, now) : now;
-      const raw = encode(game.s, latest, null, this.name);
+      const raw = encode(game.s, now, null, this.name); // no credit for the time since the export
       try {
         const there = store.getItem(keyOf(slot));
         if (running && this.mine !== undefined && there !== null && there !== this.mine) throw new SaveError('otherTab');
-        const old = running ? this.text() : there;
-        if (how.withoutCopy) erase(store, slot, ['bak', 'day', 'before', 'corrupt']);
-        else if (old) put(store, slot, 'before', old);
-        put(store, slot, 'save', raw);
-        erase(store, slot, ['bak', 'day']); // they belong to the old game
+        const old = how.withoutCopy ? null : running ? this.text() : there;
+        const gone = old ? crowdedOut(slot, oldGames(store, slot), this.progressNow(), from) : [];
+        if (from && isOldGame(from)) gone.push(from);
+        replaceGame(store, slot, raw, old, gone);
         this.mine = raw;
         this.dayAt = 0;
         this.problem = null;
@@ -441,7 +504,7 @@ export class Session {
       this.notice = null;
       this.savedAt = this.triedAt = now;
       this.mono = this.o.mono();
-      this.begin(game, latest, null);
+      this.begin(game, now, null);
       return { ok: true };
     } catch (err) {
       return { ok: false, why: err instanceof SaveError ? err.problem : storageError(err).problem };
@@ -472,6 +535,10 @@ function reportOf(game: Game, owed: Owed, before: AwayReport | null): AwayReport
 const summaryOf = ({ at, state: s }: { at: number; state: GameState }): Summary => ({
   at, t: s.t, tOnline: s.tOnline, houses: s.counters.H ?? 0, address: s.bestAddress, runKind: s.run.kind, runIndex: s.run.index, finished: s.finished,
 });
+
+function summaryIn(raw: string): Summary | null {
+  try { return summaryOf(decode(raw)); } catch { return null; }
+}
 
 const fileOf = (raw: string, now: number): ExportFile => ({ name: `push-the-moon-${new Date(now).toISOString().slice(0, 10)}.txt`, text: toText(raw) });
 

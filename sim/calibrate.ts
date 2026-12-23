@@ -12,7 +12,8 @@ const run = parallel('calibrate', import.meta.url, (job: RowJob): Cell[] => cali
 
 /** key = world major posts */
 export type Raw = Record<string, { group: string; world: string; major: string; posts: number; rows: Cell[][] }>;
-const CACHE = new URL('../node_modules/.cache/push-the-moon/', import.meta.url);
+/** PTM_CACHE = another folder, for a second copy of the project */
+const CACHE = new URL(process.env.PTM_CACHE ?? '../node_modules/.cache/push-the-moon/', import.meta.url);
 const FILE = new URL('calibration.json', CACHE);
 export const loadRaw = (): Raw => (existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) as Raw : {});
 

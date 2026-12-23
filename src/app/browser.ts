@@ -1,4 +1,5 @@
 // The browser side of a session: storage, tab lock, clock ticks and page events. Not covered by unit tests; keep it thin.
+import { metaViews } from '../engine/index.ts';
 import type { Slot, Store } from '../save/storage.ts';
 import type { Channel, Locks } from './lock.ts';
 import { Session, type ExportFile } from './session.ts';
@@ -12,12 +13,16 @@ export function browserStore(): Store {
   };
 }
 
+/** Some browsers throw at the mere mention of a feature when site data is blocked. */
+const ifAllowed = <T>(get: () => T): T | null => { try { return get(); } catch { return null; } };
+
 /** Starts the game of a slot and keeps it running. `onFrame` is called after every step, ten times a second. */
 export function openSession(slot: Slot, onFrame: () => void = () => {}): Session {
   const session = new Session({
     slot, store: browserStore(),
-    locks: 'locks' in navigator ? (navigator.locks as unknown as Locks) : null,
-    channel: 'BroadcastChannel' in globalThis ? (new BroadcastChannel(`cat_idle_game:${slot}`) as Channel) : null,
+    credit: (g) => metaViews(g).offlineCredit(), // Cat Flap, Lighthouses
+    locks: ifAllowed(() => (navigator.locks as unknown as Locks | undefined) ?? null),
+    channel: ifAllowed(() => new BroadcastChannel(`cat_idle_game:${slot}`) as Channel),
     // timers of a hidden page run once a second at best, so it does more each time
     piece: () => (document.hidden ? 200 : 10),
   });

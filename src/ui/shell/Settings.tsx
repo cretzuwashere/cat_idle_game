@@ -3,7 +3,7 @@ import { signal, useComputed, useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { download } from '../../app/browser.ts';
-import type { Summary } from '../../app/session.ts';
+import type { Copy, Summary } from '../../app/session.ts';
 import { fmtTime } from '../../format.ts';
 import { t } from '../../text/index.ts';
 import { frame, session } from '../bridge.ts';
@@ -71,13 +71,11 @@ function SaveBox() {
     const { savedAt } = session();
     return savedAt === null ? t('save.notYet') : t('save.last', { time: fmtTime(Math.max(0, Math.floor((Date.now() - savedAt) / 5000) * 5)) });
   });
-  const ahead = useComputed(() => { frame.value; return session().clockAhead > 60_000 ? t('save.clock', { time: fmtTime(session().clockAhead / 1000) }) : ''; });
   const pick = (x: Step) => { step.value = step.value === x ? 'idle' : x; };
   return (
     <section class="save-box" aria-label={t('save')}>
       <h2>{t('save')}</h2>
       <p class="muted num">{saved}</p>
-      {ahead.value && <p class="chip-alert">{ahead}</p>}
       <div class="btn-row">
         <button class="btn" onClick={() => { if (session().save()) toast({ kind: 'good', text: t('save.done') }); }}>{t('save.now')}</button>
         {(['export', 'import', 'copies', 'reset'] as const).map((x) => (
@@ -131,6 +129,7 @@ export function ImportBox({ done }: { done: () => void }) {
       {offer.value && (
         <div class="ask">
           <p>{t('save.found')}<br /><b>{summaryText(offer.value.summary)}</b></p>
+          <Drops list={offer.value.drops} />
           <Confirm label={t('save.useThis')} run={(o) => offer.value!.confirm(o)} done={done} />
         </div>
       )}
@@ -143,42 +142,67 @@ export function ResetBox({ done }: { done: () => void }) {
   return (
     <div class="save-step ask">
       <p>{t('save.resetNote')}<br /><b>{summaryText(ask.summary)}</b></p>
+      <Drops list={ask.drops} />
       <Confirm label={t('save.resetYes')} risk run={(o) => ask.confirm(o)} done={() => { change({ hints: [] }); done(); }} />
     </div>
   );
 }
 
+/** Kept games that have to go for this step: said before the yes. */
+const Drops = ({ list }: { list: Summary[] }) => (list.length ? <p class="chip-alert" data-testid="drops">{t('save.drops')} {list.map((s) => <b key={s.at}>{summaryText(s)}</b>)}</p> : null);
+
 export function Copies({ done }: { done: () => void }) {
-  const list = useMemo(() => session().copies(), []);
-  if (!list.length) return <p class="save-step">{t('save.noCopies')}</p>;
+  const list = useSignal(session().copies());
+  if (!list.value.length) return <p class="save-step">{t('save.noCopies')}</p>;
   return (
-    <ul class="save-step">
-      {list.map((c) => (
-        <li key={c.id} class="row">
-          <div><span>{t(`copy.${c.id}`)}</span><p class="num">{c.summary ? summaryText(c.summary) : t('copy.unreadable')}</p></div>
-          <button class="btn" disabled={!c.summary} onClick={() => {
-            const r = session().restore(c.id);
-            toast(r.ok ? { kind: 'good', text: t('save.restored') } : { kind: 'alert', text: t(`problem.${r.why}`) });
-            if (r.ok) done();
-          }}>{t('save.open')}</button>
-        </li>
-      ))}
+    <ul class="save-step" data-testid="copies">
+      {list.value.map((c) => <CopyRow key={`${c.id} ${c.summary?.at}`} copy={c} done={done} changed={() => { list.value = session().copies(); }} />)}
     </ul>
   );
 }
 
+function CopyRow({ copy: c, done, changed }: { copy: Copy; done: () => void; changed: () => void }) {
+  const ask = useSignal<'' | 'open' | 'forget'>('');
+  const pick = (x: 'open' | 'forget') => { ask.value = ask.value === x ? '' : x; };
+  return (
+    <li class="copy">
+      <div class="row">
+        <div><span>{c.old ? t('copy.old') : t(`copy.${c.id}`)}</span><p class="num">{c.summary ? summaryText(c.summary) : t('copy.unreadable')}</p></div>
+        <div class="row-end">
+          {c.old && <button class="btn btn-risk" aria-expanded={ask.value === 'forget'} onClick={() => pick('forget')}>{t('save.forget')}</button>}
+          <button class="btn" disabled={!c.summary} aria-expanded={ask.value === 'open'} onClick={() => pick('open')}>{t('save.open')}</button>
+        </div>
+      </div>
+      {ask.value === 'open' && (
+        <div class="ask">
+          <p>{t('save.importNote')}</p>
+          <Drops list={c.drops} />
+          <Confirm label={t('save.useThis')} said={t('save.restored')} run={(o) => session().restore(c.id, o)} done={done} />
+        </div>
+      )}
+      {ask.value === 'forget' && (
+        <div class="ask">
+          <p>{t('save.forgetNote')}</p>
+          <Confirm label={t('save.forgetYes')} said={t('save.forgotten')} risk run={() => session().forget(c.id)} done={changed} />
+        </div>
+      )}
+    </li>
+  );
+}
+
 type Done = { ok: true } | { ok: false; why: string };
-/** Second try without a way back only after the player has read that sentence. */
-function Confirm({ label, risk, run, done }: { label: string; risk?: boolean; run: (o?: { withoutCopy: true }) => Done; done: () => void }) {
+/** Second try without a way back only after the player has read that sentence, and only where that sentence is true. */
+const HOPELESS = ['full', 'blocked'];
+function Confirm({ label, said, risk, run, done }: { label: string; said?: string; risk?: boolean; run: (o?: { withoutCopy: true }) => Done; done: () => void }) {
   const stuck = useSignal('');
   const go = (o?: { withoutCopy: true }) => {
     const r = run(o);
-    if (r.ok) { toast({ kind: 'good', text: t('save.changed') }); done(); } else stuck.value = r.why;
+    if (r.ok) { toast({ kind: 'good', text: said ?? t('save.changed') }); done(); } else stuck.value = r.why;
   };
   return (
     <>
-      {stuck.value && <p role="alert" class="chip-alert">{t(`problem.${stuck.value}`)} {t('save.noWayBack')}</p>}
-      <button class={`btn ${risk ? 'btn-risk' : 'btn-main'}`} onClick={() => go(stuck.value ? { withoutCopy: true } : undefined)}>
+      {stuck.value && <p role="alert" class="chip-alert">{t(`problem.${stuck.value}`)} {HOPELESS.includes(stuck.value) && t('save.noWayBack')}</p>}
+      <button class={`btn ${risk ? 'btn-risk' : 'btn-main'}`} onClick={() => go(HOPELESS.includes(stuck.value) ? { withoutCopy: true } : undefined)}>
         <Icon id="check" />{label}
       </button>
     </>

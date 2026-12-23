@@ -27,7 +27,7 @@ export function newGame(seed: number): GameState {
       on: {}, policy: { ...MANUAL, sweepGain: 1.4, packGain: 1.5 }, stopAtShelves: null, plans: [], planByTrait: {}, taste: [],
       houseList: { majors: [], maxPips: 6 }, kits: [], orders: [], autopilot: { on: false, hh: 0, lots: [] },
     },
-    calls: { stored: [], nextAt: 0, arrived: 0, answered: 0, best: {} }, treats: 0, town: { plots: [], towers: 0, raises: 0 }, stamps: {}, boons: [],
+    calls: { stored: [], lost: [], nextAt: 0, arrived: 0, answered: 0, best: {} }, treats: 0, town: { plots: [], towers: 0, raises: 0 }, stamps: {}, boons: [],
     moon: { light: 0, stars: [], dust: 0, phases: [], toolsAway: [], contract: null, ropes: 0 },
     album: [], achievements: [], tally: {}, instinctsUsed: [], records: { weekly: {}, seeds: {}, tower: null }, lastPush: -1, finished: 0,
   };

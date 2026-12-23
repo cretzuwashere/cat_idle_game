@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as C from '../../src/content/index.ts';
-import { CONTENT_TEXT, HOUSE_WORDS, houseName, RAW_TEXT, ruleAt, starRule } from '../../src/text/content.ts';
+import { CONTENT_TEXT, HOUSE_WORDS, houseName, RAW_TEXT, ruleAt, STARE, starRule } from '../../src/text/content.ts';
+import { BASE_STATS, firstHouse, House } from '../../src/engine/index.ts';
 import { rule, t, WORDS } from '../../src/text/index.ts';
 
 const effects = [C.CATS, C.QUIRKS, C.HABITS, C.TRAITS, C.MINORS, C.KEYS, C.SOUVENIRS, C.INSTINCTS, C.DARES, C.AUTOS, C.CALLS, C.BYLAWS, C.LANDMARKS,
@@ -37,9 +38,22 @@ describe('texts', () => {
     const row = C.HABITS.hb_sw3!.mods!.add!;
     const before = row.sAdd!;
     row.sAdd = 0.05;
-    expect(ruleAt('hb_sw3')).toBe('Rubble exponent +0.05 on every shelf.');
+    expect(ruleAt('hb_sw3')).toBe('Sweeps leave more rubble on every shelf: on the first, ×10 becomes ×17.');
     row.sAdd = before;
-    expect(ruleAt('hb_sw3')).toBe('Rubble exponent +0.04 on every shelf.');
+    expect(ruleAt('hb_sw3')).toBe('Sweeps leave more rubble on every shelf: on the first, ×10 becomes ×15.');
+  });
+
+  it('a before and after is what the engine does', () => {
+    expect(STARE).toBe(BASE_STATS.stare);
+    const leaves = (sAdd: number) => { // rubble of a Sweep of the first shelf, as many items as leave about ×10
+      const spec = firstHouse(1);
+      const h = House.start({ ...spec, base: { ...spec.base, sAdd: (spec.base.sAdd ?? 0) + sAdd } });
+      h.s.items[0] = 75;
+      return Math.log10(h.rubbleAfter(0));
+    };
+    const [, shown] = /×10 becomes ×([\d.]+)/.exec(ruleAt('hb_sw3'))!;
+    expect(10 ** (leaves(C.HABITS.hb_sw3!.mods!.add!.sAdd!) / leaves(0))).toBeCloseTo(Number(shown), 0);
+    expect(Object.values(CONTENT_TEXT).filter((e) => /exponent/i.test(e.rule ?? ''))).toEqual([]);
   });
 
   it('times follow the Pace of the house', () => {

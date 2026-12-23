@@ -124,7 +124,7 @@ export const PHASES: Table<PhaseId, PhaseDef> = {
   ph_3: { shelves: 10, cards: 0, laws: ['law_up', 'law_dough'] },
   ph_4: { shelves: 8, cards: 0, houses: 2, posts: 3 },
   ph_5: { shelves: 10, cards: 0, customs: ['cu_frost', 'cu_border'] },
-  ph_6: { shelves: 11, cards: 1, posts: 4, mods: { min: { leanMul: 1 } } },
+  ph_6: { shelves: 11, cards: 1, posts: 4, mods: { max: { leanAfter: 1800 } } },
   ph_7: { shelves: 4, cards: 0, majors: ['tr_studio'], loops: 12 },
   ph_8: { shelves: 12, cards: 3, laws: ['choice'] },
 };

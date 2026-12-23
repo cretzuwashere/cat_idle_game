@@ -31,13 +31,16 @@ export interface TabDef {
  *   houseDone  the House tab while no house stands (offers, next run)
  *   houseEnd   lines on the card of a finished house (stars, Keys, strength line)
  *   houseHead  under the head of the running house (street progress, commission...)
- *   aside      one more panel in the side column of the House tab, and in the "More" sheet on a phone
+ *   aside      first in the side column of the House tab, and in the "Next" sheet on a phone (What next)
+ *   asideEnd   last in the side column, and below it in the same sheet (this house: Treat, advice, leave)
  *   welcome    lines in the welcome-back report
  *   settings   rows at the end of the settings
  *   overlay    always mounted, above everything (finale, admin)
  */
-export type SlotName = 'houseDone' | 'houseEnd' | 'houseHead' | 'aside' | 'welcome' | 'settings' | 'overlay';
+export type SlotName = 'houseDone' | 'houseEnd' | 'houseHead' | 'aside' | 'asideEnd' | 'welcome' | 'settings' | 'overlay';
 
+/** a badge that only says: something is new here */
+export const NEWS = '•';
 export const tabs = signal<TabDef[]>([]);
 export const slots = signal<Partial<Record<SlotName, ComponentType[]>>>({});
 /** id of the tab on screen */
@@ -49,4 +52,6 @@ export function registerTab(def: TabDef): void {
 export function fillSlot(name: SlotName, part: ComponentType): void {
   slots.value = { ...slots.value, [name]: [...(slots.value[name] ?? []), part] };
 }
+/** decisions that wait outside the house: the mark on the "Next" button of a phone. Filled by the outer screens. */
+export const waits = signal<() => number>(() => 0);
 export const goTo = (id: string): void => { tab.value = id; };

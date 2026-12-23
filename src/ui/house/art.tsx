@@ -1,5 +1,5 @@
 // The only door from the house screen to the drawings of src/art (plain props; API in ai-memory/reports/W7.md).
-import { useComputed } from '@preact/signals';
+import { signal, useComputed } from '@preact/signals';
 import type { CatId, PostureId, SceneId } from '../../engine/index.ts';
 import { CatArt, CatPortrait, GoodArt, Moon, Scene, ShelfArt, type ShelfMark } from '../../art/index.tsx';
 import { game, live } from '../bridge.ts';
@@ -20,7 +20,9 @@ const stage = live(() => {
   for (const id in game().s.seen) if (id.startsWith('sc_')) best = Math.max(best, Number(id.slice(3)));
   return best;
 });
-export const MoonPic = () => <Moon stage={stage.value} />;
+/** from the fall of a house until the next one stands: it does not want to see this */
+export const moonSleeps = signal(false);
+export const MoonPic = () => <Moon stage={stage.value} face={moonSleeps.value ? 'asleep' : undefined} />;
 export function SceneBack() {
   const id = useComputed(() => `sc_${stage.value}` as SceneId);
   return <div class="backdrop" aria-hidden="true"><Scene id={id.value} /></div>;

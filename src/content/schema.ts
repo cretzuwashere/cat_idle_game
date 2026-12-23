@@ -180,6 +180,8 @@ export interface RunDef {
   pace: number;
   lotDecades: number; // each lot multiplies the shown push by 10^this
   allow: number; // expected EXTRA
+  /** push of the houses that households 1 and 2 build, against the front household: their kit is worth less. Default 1 */
+  side?: number;
   van: number;
   hard: [first: number, last: number]; // hardness m, geometric in between
   lastHard?: number; // corner house, capital

@@ -12,7 +12,7 @@ import {
   touches, trimWorn, whyInstincts, whyKit, type KitFrame,
 } from './kit.ts';
 import { begin, drop } from './flow.ts';
-import { autoOn, giveBack, isInterlude, lastLot, whyBuild } from './lots.ts';
+import { isInterlude, lastLot, openBoard, whyBuild } from './lots.ts';
 import { fits, seenMajors } from './mix.ts';
 import { blankHousehold } from './new-game.ts';
 import { limitOf, tally } from './tally.ts';
@@ -299,6 +299,7 @@ export function beginRun(g: Game, o: RunOrder): void {
   tally(g, 'cats', Object.keys(s.cats).length);
   s.tally.emptyNow = 99;
   if (g.s.calls.nextAt === 0 && !g.s.calls.arrived && isOpen(g, 'sy_calls')) g.s.calls.nextAt = s.t || 1; // 0 = not running
+  openBoard(g); // tools come back after New Moon, and with them places on the board
   g.emit({ type: 'runStart', t: s.t, kind: run.kind, index });
 
   const opens = (o.kind === 'litter' && index > 1) || o.kind === 'district' || o.kind === 'country' || o.kind === 'eclipse';
@@ -386,12 +387,6 @@ export function checkRun(g: Game): void {
       if (addOnce<BoonId>(s.boons, boon)) g.emit({ type: 'gain', t: s.t, what: 'boon', id: boon, n: 1 });
       own(g, boon);
       tally(g, 'boons', s.boons.length);
-      if (autoOn(g, 'au_house')) { // what the list has queued by itself would go on for ever; Moonlight is enough now
-        for (const h of s.households) {
-          for (const x of h.queue) giveBack(g, x);
-          h.queue = [];
-        }
-      }
       break;
     }
     default:

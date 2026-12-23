@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HABITS, SHELVES } from '../../src/content/index.ts';
 import { BASE_CAT, NEVER } from '../../src/engine/sheet.ts';
 import { usefulHabits } from '../../src/engine/house/needs.ts';
+import { firstHouse } from '../../src/engine/meta/spec.ts';
 import type { CatId, CatSheet, HabitId, HouseSpec, HouseState, Mods, Stats } from '../../src/engine/types.ts';
 import { AUTO, catSheets, House, houseView, kit, loopList, PLAN, played, rich, source, spec } from '../helpers.ts';
 
@@ -346,3 +347,55 @@ describe('robustness', () => {
   });
 });
 
+describe('the first house of a new game deals only Habits about things the player has met (D-024)', () => {
+  /** Every draft of house 1, in order; picks a card by seed so that later drafts differ. */
+  function dealt(house: HouseSpec, seed: number): HabitId[][] {
+    const h = House.start(house);
+    const out: HabitId[][] = [];
+    while (!h.s.done) {
+      h.s.cash = 1e150;
+      h.stock(h.top, 1);
+      if (h.s.drafts.length) {
+        out.push([...h.s.drafts[0]!.cards]);
+        h.pickHabit(seed % h.s.drafts[0]!.cards.length);
+      }
+      if (h.s.items[h.top]! >= h.need) h.topple(); else h.step();
+    }
+    return out;
+  }
+  const about = (id: HabitId): string => {
+    const { posture, mods = {} } = HABITS[id];
+    if (posture) return posture;
+    return 'napRate' in (mods.add ?? {}) ? 'nap' : 'sweep';
+  };
+
+  it('Shove first, then Sweep and Zoomies, each other posture after a whole loop with it; always three cards', () => {
+    const allowed = [['shove'], ['shove', 'sweep'], ['shove', 'sweep', 'nap'], ['shove', 'sweep', 'nap', 'stare'], ['shove', 'sweep', 'nap', 'stare', 'knead']];
+    const met = allowed.map(() => new Set<string>());
+    for (let seed = 1; seed <= 300; seed++) {
+      const drafts = dealt(firstHouse(seed), seed);
+      expect(drafts).toHaveLength(5);
+      drafts.forEach((cards, i) => {
+        expect(new Set(cards).size).toBe(3);
+        for (const id of cards) { met[i]!.add(about(id)); expect(allowed[i], `seed ${seed}, draft ${i + 1}: ${id}`).toContain(about(id)); }
+      });
+    }
+    expect(met.map((x) => x.size)).toEqual(allowed.map((x) => x.length)); // and nothing is held back for longer
+  });
+
+  it('the same seed deals the same cards; any other kind of house deals as before', () => {
+    expect(dealt(firstHouse(7), 7)).toEqual(dealt(firstHouse(7), 7));
+    const later = new Set(Array.from({ length: 40 }, (_, seed) => dealt({ ...firstHouse(seed), kind: 'lot' }, seed)[0]!).flat().map(about));
+    expect(later.has('sweep')).toBe(true);
+  });
+
+  it('a draft that is already open keeps its cards', () => {
+    const h = House.start(firstHouse(3));
+    h.s.cash = 1e150;
+    h.stock(h.top, 1);
+    h.s.drafts[0]!.cards = ['hb_sw3', 'hb_na3', 'hb_sw4'];
+    const back = new House(JSON.parse(JSON.stringify(h.s)) as HouseState, true);
+    back.runTo(back.s.at + 200);
+    expect(back.s.drafts[0]!.cards).toEqual(['hb_sw3', 'hb_na3', 'hb_sw4']);
+  });
+});

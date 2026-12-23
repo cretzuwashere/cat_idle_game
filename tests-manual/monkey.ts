@@ -1,0 +1,25 @@
+// node monkey.ts <seconds per run> <variant,...> [checkpoint,...]   random fast clicking through the real page
+import { launch, cp, encode, K, seed, URL0, watch, errs, sleep, log, st } from './lib.ts';
+import { finishRunNow, finishHouseNow, Game } from '../src/engine/index.ts';
+const sec = Number(process.argv[2] ?? 30); const variants = (process.argv[3] ?? 'desk').split(','); const ids = (process.argv[4] ?? 'house1-topple-2,litter-2,town-4,tour-3,eclipse-3,moon-4,finale,after').split(','); const over = process.argv[5] ?? '';
+const V: Record<string, any> = { desk: { viewport: { width: 1280, height: 800 } }, p320: { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true }, land: { viewport: { width: 667, height: 320 }, hasTouch: true, isMobile: true }, calm: { viewport: { width: 640, height: 400 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }, keys: { viewport: { width: 1280, height: 800 } } };
+const b = await launch();
+let seedN = Number(process.env.SEED ?? 1); const rnd = () => { seedN = (seedN * 48271) % 2147483647; return seedN / 2147483647; };
+for (const v of variants) for (const id of ids) {
+  errs.length = 0; const g = Game.load(await cp(id)); if (over.includes('run')) try { finishRunNow(g); } catch (e) { log('cannot finish run', id, String(e).slice(0, 80)); } if (over.includes('house')) finishHouseNow(g, 0);
+  const c = await b.newContext(V[v]); await seed(c, { [K]: encode(g.s, Date.now()), 'cat_idle_game:ui': '{"hints":[]}' }); const p = await c.newPage(); watch(p); p.on('dialog', (d) => { log('DIALOG'); d.dismiss(); });
+  await p.goto(URL0); await sleep(1000); const end = Date.now() + sec * 1000; let n = 0; const odd = new Set<string>(); const pressed: string[] = []; let wide = 0; let dead = '';
+  while (Date.now() < end && !dead) {
+    if (v === 'keys') { for (let i = 0, m = 1 + Math.floor(rnd() * 6); i < m; i++) await p.keyboard.press(rnd() < 0.85 ? 'Tab' : 'Shift+Tab'); const x = rnd(); const lab = await p.evaluate(() => (document.activeElement as HTMLElement)?.innerText?.slice(0, 40) ?? ''); if (!/Start over|Import|Export|Older|Download|Pick|Copy|Open/i.test(lab)) { await p.keyboard.press(x < 0.6 ? 'Enter' : x < 0.95 ? 'Space' : 'Escape'); pressed.push(lab.replace(/\s+/g, ' ')); } n++; }
+    else { const r = await p.evaluate(([x, y, k]) => {
+      const top = [...document.querySelectorAll('dialog[open]')].pop(); const all = [...(top ?? document).querySelectorAll<HTMLElement>('button, summary, select, input[type=checkbox], input[type=range]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !/Start over|Import|Export|Older|Download|Pick a file|Copy|Open/i.test(e.innerText + (e.getAttribute('aria-label') ?? '')); });
+      const want = all.filter((e) => /start|build|move|topple|choose|finish|pick|plan|begin|go/i.test(e.innerText)); const from = y! < 0.35 && want.length ? want : all; const e = from[Math.floor(x! * from.length)]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); const px = r.left + r.width / 2, py = r.top + r.height / 2; const hit = document.elementFromPoint(px, py); const covered = !(hit && (e.contains(hit) || hit.contains(e)));
+      if (e.tagName === 'SELECT') { const s = e as HTMLSelectElement; s.selectedIndex = Math.floor(k! * s.options.length); s.dispatchEvent(new Event('change', { bubbles: true })); }
+      return { px, py, name: (e.innerText || e.getAttribute('aria-label') || e.className).replace(/\s+/g, ' ').slice(0, 40), covered: covered ? (hit as HTMLElement)?.className?.toString().slice(0, 40) ?? 'off screen' : '' }; }, [rnd(), rnd(), rnd()]);
+      if (!r) { await p.keyboard.press('Escape'); n++; continue; } pressed.push(r.name); if (r.covered) odd.add(`COVERED ${r.name} by ${r.covered}`); await p.mouse.click(r.px, r.py, { clickCount: rnd() < 0.4 ? 1 : 2 + Math.floor(rnd() * 3), delay: 0 }).catch(() => {}); if (rnd() < 0.08) await p.keyboard.press('Escape'); n++; }
+    if (n % 5 === 0) { const q = await p.evaluate(() => { const t = document.body.innerText; return { w: document.documentElement.scrollWidth - innerWidth, bad: t.match(/.{0,30}(NaN|undefined|Infinity|\[object|\bnull\b).{0,20}/g) ?? [], keys: t.match(/\b(why|gain|problem|tag|mark|news|run|call|pick|need|kind|star|copy|import|welcome|tab|set)\.[a-zA-Z]+\b/g) ?? [], trouble: document.querySelector('.trouble')?.textContent ?? '', empty: !document.querySelector('.head') }; }); if (q.w > 0) { wide = Math.max(wide, q.w); odd.add(`WIDE ${q.w} after ${pressed.at(-1)}`); } q.bad.forEach((x) => odd.add('TEXT ' + x)); q.keys.forEach((x) => odd.add('KEY ' + x)); if (q.trouble || q.empty) dead = q.trouble.slice(0, 1200) || 'no head'; }
+  }
+  const s = st(await p.evaluate((k) => { dispatchEvent(new Event('pagehide')); return localStorage.getItem(k); }, K)); log(`${v} ${id}: ${n} presses, run ${s.run.kind}${s.run.index}, H ${g.s.counters.H}->${s.counters.H}, wide ${wide}${dead ? ' DEAD ' + dead + ' LAST ' + pressed.slice(-12).join(' > ') : ''}\n   ${[...new Set(errs)].slice(0, 4).join(' | ')} ${[...odd].slice(0, 14).join(' ; ')}`);
+  await c.close();
+}
+await b.close();

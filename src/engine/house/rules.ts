@@ -35,6 +35,7 @@ export const RULES: { [K in RuleName]: Rule<RuleParams[K]> } = {
   // Library Below: every Sweep of your own is followed by silence. Echoes and Dominoes are somebody else's fault.
   sweepStop: {
     onSweep(h, p, _st, _g, _items, how) { if (how !== 'chain') h.stopPushing(p.sec); },
+    sweepStops: (_h, p) => p.sec,
   },
   idle: {
     voids: (_h, p) => [p.posture],
