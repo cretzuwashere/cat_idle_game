@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
 import { BALANCE, PHASES, RUNS, STAIRS, TOOLS } from '../../src/content/index.ts';
-import { Game, specOf, type HouseOrder, type HouseholdId, type ToolId } from '../../src/engine/index.ts';
+import { Game, specOf, type HouseOrder, type HouseholdId, type LoopSpec, type ToolId } from '../../src/engine/index.ts';
 import { Estimate } from '../../src/engine/meta/estimates.ts';
 import { rowNow } from '../../src/engine/meta/base.ts';
 import { allowNow } from '../../src/engine/meta/spec.ts';
@@ -11,6 +11,9 @@ import { sanitize } from '../../src/save/sanitize.ts';
 const all = await listCheckpoints();
 const at = async (id: string): Promise<Game> => Game.load(sanitize(await openCheckpoint(all.find((c) => c.id === id)!)).state);
 const tools = Object.keys(TOOLS) as ToolId[];
+
+/** Decades of push that a loop has in all: the bonuses shown so far and what the house grew heavier. */
+const decades = (l: LoopSpec): number => Math.log10(l.boost * l.weight!);
 
 const weights = { ...BALANCE.toolWeight };
 const { allowSlope, allowShelves, newFloor, mixed } = BALANCE;
@@ -100,56 +103,77 @@ it('loops upstairs carry what the table says for their rules', async () => {
   const boosts = (majors: (typeof offer)['majors']) => {
     const { loops } = specOf(g, 0, { kind: 'lot', offer: { ...offer, majors, minors: [] } })!;
     const half = loops.length / 2;
-    return loops.slice(0, half).map((l, i) => Math.log10(loops[half + i]!.boost / l.boost));
+    return loops.slice(0, half).map((l, i) => decades(loops[half + i]!) - decades(l));
   };
   // a Habit more on every loop counts too: compare two houses that differ in nothing but the rule
   const [plain, glass] = [boosts(['tr_heatwave']), boosts(['tr_glass'])];
   glass.forEach((x, i) => expect(x - plain[i]!).toBeCloseTo(STAIRS.noPack! - STAIRS.none!, 9));
 });
 
-describe('LoopSpec.weight', () => {
+describe('what a Topple shows (D-033)', () => {
+  it('is what it does to the push; only where that is less than minBonus the house grows heavier', async () => {
+    let heavier = 0;
+    for (const id of ['litter-3', 'town-8', 'tour-3', 'eclipse-2', 'moon-1']) {
+      const g = await at(id);
+      const orders: HouseOrder[] = [...g.s.run.slots.flatMap((x) => x.offers.map((offer) => ({ kind: 'lot', offer }) as const)), { kind: 'tower' }, { kind: 'commission', job: 0 }];
+      for (const o of orders) specOf(g, 0, o)?.loops.forEach((l, i, all) => {
+        const before = all[i - 1];
+        if (!before || before.floor !== l.floor) return expect(l.weight).toBe(1); // nothing is promised for the stairs
+        const [shown, real] = [l.boost / before.boost, decades(l) - decades(before)];
+        expect(shown).toBeGreaterThan(BALANCE.minBonus - 1e-9);
+        expect(Math.log10(shown) + Math.log10(l.weight! / before.weight!)).toBeCloseTo(real, 9);
+        if (l.weight === before.weight) return;
+        heavier++;
+        expect(l.weight!).toBeLessThan(before.weight!);
+        expect(shown).toBeCloseTo(BALANCE.minBonus, 9);
+      });
+    }
+    expect(heavier).toBeGreaterThan(0);
+  });
+});
+
+describe('what a loop weighs', () => {
   const zero = { allowSlope: 0, newFloor: [[[0, 0]], [[0, 0], [0, 0]]], mixed: [0, 0, 0, 0, 0] };
   const lot = (g: Game): HouseOrder => ({ kind: 'lot', offer: g.s.run.slots.at(-1)!.offers[0]! });
-  const weightsOf = (g: Game, o: HouseOrder) => specOf(g, 0, o)!.loops.map((x) => x.weight!);
-
-  it('is 1 everywhere while the numbers are neutral', async () => {
+  /** decades that these numbers add to every loop, compared with neutral ones */
+  const added = (g: Game, o: HouseOrder, numbers: Partial<typeof BALANCE>): { loops: LoopSpec[]; add: number[] } => {
     Object.assign(BALANCE, zero);
+    const plain = specOf(g, 0, o)!.loops;
+    Object.assign(BALANCE, numbers);
+    const { loops } = specOf(g, 0, o)!;
+    return { loops, add: loops.map((x, i) => decades(x) - decades(plain[i]!)) };
+  };
+
+  it('is more with every shelf when allowSlope is above 0, by the root of the decades allowed', async () => {
     const g = await at('town-8');
-    for (const o of [lot(g), { kind: 'tower' } as const]) expect(weightsOf(g, o).every((x) => x === 1)).toBe(true);
-  });
-  it('makes a loop heavier with every shelf when allowSlope is above 0, by the root of the decades allowed', async () => {
-    Object.assign(BALANCE, zero, { allowSlope: 0.1 });
-    const g = await at('town-8');
-    const loops = specOf(g, 0, lot(g))!.loops.filter((x) => x.floor === 0);
+    const { loops, add } = added(g, lot(g), { allowSlope: 0.1 });
     expect(new Set(loops.map((x) => x.shelves)).size).toBeGreaterThan(1);
     const slope = 0.1 * Math.sqrt(Math.log10(allowNow(g)));
     expect(slope).toBeGreaterThan(0);
-    for (const x of loops) expect(Math.log10(x.weight!)).toBeCloseTo(slope * (BALANCE.allowShelves - x.shelves), 9);
+    loops.forEach((x, i) => expect(add[i]!).toBeCloseTo(slope * (BALANCE.allowShelves - x.shelves), 9));
   });
-  it('adds newFloor to the first loops of a floor, only in houses that begin with your Keys', async () => {
-    Object.assign(BALANCE, zero, { newFloor: [[[1, 2]], [[1, 2], [3, 4]]] });
+  it('is less by newFloor in the first loops of a floor, only in houses that begin with your Keys', async () => {
     const g = await at('town-8');
-    const { loops } = specOf(g, 0, lot(g))!;
-    const table = BALANCE.newFloor[loops.some((x) => x.floor) ? 1 : 0];
+    const numbers = { newFloor: [[[1, 2]], [[1, 2], [3, 4]]] as unknown as typeof BALANCE.newFloor };
+    const { loops, add } = added(g, lot(g), numbers);
+    const table = numbers.newFloor[loops.some((x) => x.floor) ? 1 : 0];
     const nth = new Map<number, number>();
-    for (const x of loops) {
+    loops.forEach((x, i) => {
       const n = nth.get(x.floor) ?? 0;
       nth.set(x.floor, n + 1);
-      expect(Math.log10(x.weight!)).toBeCloseTo(table[Math.min(x.floor, 1)]?.[n] ?? 0, 9);
-    }
-    expect(weightsOf(g, { kind: 'tower' }).every((x) => x === 1)).toBe(true);
+      expect(add[i]!).toBeCloseTo(table[Math.min(x.floor, 1)]?.[n] ?? 0, 9);
+    });
+    for (const x of added(g, { kind: 'tower' }, numbers).add) expect(x).toBeCloseTo(0, 9);
   });
-  it('adds mixed by the number of big traits', async () => {
-    Object.assign(BALANCE, zero, { mixed: [1, 2, 3, 4, 5] });
+  it('changes by mixed with the number of big traits', async () => {
     const g = await at('town-8');
     const o = lot(g);
     const majors = specOf(g, 0, o)!.majors.length;
     expect(majors).toBeGreaterThan(0);
-    expect(Math.max(...weightsOf(g, o).map(Math.log10))).toBeCloseTo(BALANCE.mixed[majors]!, 9);
-    expect(weightsOf(g, { kind: 'tower' }).every((x) => x === 10)).toBe(true); // no trait
+    for (const x of added(g, o, { mixed: [1, 2, 3, 4, 5] }).add) expect(x).toBeCloseTo(majors + 1, 9);
+    for (const x of added(g, { kind: 'tower' }, { mixed: [1, 2, 3, 4, 5] }).add) expect(x).toBeCloseTo(1, 9); // no trait
   });
   it('comes back from a save, and a house without it stays without', async () => {
-    Object.assign(BALANCE, zero, { allowSlope: 0.1 });
     const g = await at('town-8');
     const hh = g.s.households.find((h) => h.house)!;
     hh.house!.spec = { ...hh.house!.spec, loops: specOf(g, 0, lot(g))!.loops };

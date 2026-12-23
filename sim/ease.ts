@@ -8,9 +8,7 @@ import { bestChoice, FULL, label, playOut, ruleName, withLoop, type Choice, type
 
 export interface Cell {
   k: number;
-  /** decades, after the step rule E(k+1) >= E(k) - 0.23 */
-  e: number;
-  /** what this loop alone would need */
+  /** decades */
   raw: number;
   sec: number;
   plan: string;
@@ -85,35 +83,24 @@ export function calibrateRow({ c, target = BALANCE.loopSec, effort = FULL, guess
   let h = House.start(houseOf({ ...c, shelves: [from, to + 1] }, () => 0));
   const out: Cell[] = [];
   let known: Choice[] = [];
-  let least = -Infinity;
   for (let k = from; k <= to; k++) {
-    const { x: raw, choice: found } = solveLoop(h, k, target, guess[k] ?? (out.length ? out.at(-1)!.e : 0), effort, known);
-    const e = Math.max(raw, least);
-    h = withLoop(h, { boost: BALANCE.tau ** (k - 2) * 10 ** e });
+    const { x: raw, choice: found } = solveLoop(h, k, target, guess[k] ?? (out.length ? out.at(-1)!.raw : 0), effort, known);
+    h = withLoop(h, { boost: BALANCE.tau ** (k - 2) * 10 ** raw });
     const choice = bestChoice(h, { ...effort, climb: 1 }, [found]);
     known = [choice];
-    least = e - BALANCE.minStepDown;
     const rec: LoopRecord | null = playOut(h, choice);
     if (!rec) throw new Error(`loop ${k} of ${JSON.stringify(c)} does not end`);
     out.push({
-      k, e, raw, sec: rec.sec, plan: label(choice.plan), rule: ruleName(choice.policy), firstTop: rec.firstTop, sweeps: rec.sweeps,
+      k, raw, sec: rec.sec, plan: label(choice.plan), rule: ruleName(choice.policy), firstTop: rec.firstTop, sweeps: rec.sweeps,
       packed: h.s.rubble.filter((r) => r > 1).length,
     });
   }
   return out;
 }
 
-/** One row out of several plays of it: the mean of what each needed, then the step rule. Two decimals. */
+/** One row out of several plays of it: the mean of what each needed. Two decimals. (That the shown Topple bonus never falls below x1.5 is the business of meta/spec.ts.) */
 export function combine(rows: Cell[][]): Record<number, number> {
   const all = new Map<number, number[]>();
   for (const row of rows) for (const cell of row) all.set(cell.k, [...(all.get(cell.k) ?? []), cell.raw]);
-  const out: Record<number, number> = {};
-  let least = -Infinity;
-  for (const k of [...all.keys()].sort((a, b) => a - b)) {
-    const list = all.get(k)!;
-    const e = Math.max(least, list.reduce((a, b) => a + b, 0) / list.length);
-    out[k] = Math.round(e * 100) / 100;
-    least = e - BALANCE.minStepDown;
-  }
-  return out;
+  return Object.fromEntries([...all].sort((a, b) => a[0] - b[0]).map(([k, list]) => [k, Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100]));
 }

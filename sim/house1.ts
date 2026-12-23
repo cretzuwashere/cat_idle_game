@@ -1,9 +1,9 @@
 // node sim/house1.ts [--seeds 24] [--need 2,3,3,3,3,3] [--price 30,60]
-// (need = top items for the loops with 2, 3... shelves; price = first price of the Side Table, the Bookcase...: sensitivity runs)
+// (need = top items of the loops of house 1; price = first price of the Side Table, the Bookcase...: sensitivity runs)
 // House 1 as a new player meets it: no automation is owned yet, so the bot looks every few seconds and does what it wants by hand.
 // Checks the targets of ECONOMY E-10 for the first hour.
 import { parseArgs } from 'node:util';
-import { BALANCE, SHELVES } from '../src/content/index.ts';
+import { FIRST_HOUSE_LEAN, FIRST_HOUSE_NEED, SHELVES } from '../src/content/index.ts';
 import { Game, type GameEvent, type Policy } from '../src/engine/index.ts';
 import { choose, chooseHabit, STYLES, type Style } from './house-player.ts';
 import { isMain, mean, median, parallel } from './pool.ts';
@@ -86,7 +86,7 @@ export function playHouse1(style: Style, seed: number, maxHours = 3, presses = 0
 
 interface Job { id: Style['id']; seed: number; need: number[]; price: number[] }
 const run = parallel('house1', import.meta.url, ({ id, seed, need, price }: Job) => {
-  need.forEach((n, i) => { BALANCE.need[i + 1] = n; });
+  need.forEach((n, i) => { FIRST_HOUSE_NEED[i] = n; });
   price.forEach((x, i) => { SHELVES[i + 1]!.p = x; });
   return playHouse1(STYLES[id], seed);
 });
@@ -107,6 +107,8 @@ if (isMain(import.meta.url)) {
     console.log(`           loops ${[0, 1, 2, 3, 4, 5].map((i) => (median(list.map((r) => r.loops[i]?.sec ?? NaN)) / 60).toFixed(1)).join(' ')} min,`
       + ` old best passed after: money ${(100 * back('money')).toFixed(0)}%, income ${(100 * back('income')).toFixed(0)}% of a loop,`
       + ` Van ${(100 * mean(list.flatMap((r) => r.loops.map((l) => l.vanShare)))).toFixed(0)}%`);
+    const lean = [0, 1, 2, 3, 4, 5].map((i) => list.filter((r) => (r.loops[i]?.sec ?? 0) > FIRST_HOUSE_LEAN).length);
+    console.log(`           loops that end only after the Lean has begun, of ${list.length}: ${lean.join(' ')}`);
     console.log(`           longest pause by loop ${[1, 2, 3, 4, 5, 6].map((n) => median(list.map((r) => Math.max(0, ...r.pauses.filter((p) => p[1] === n).map((p) => p[0])))).toFixed(0)).join(' ')} s`
       + ` (worst ${Math.max(...list.flatMap((r) => r.pauses.map((p) => p[0]))).toFixed(0)}), over 90 s: ${mean(list.map((r) => r.pauses.filter((p) => p[0] > 90).length)).toFixed(1)} per house`);
   }

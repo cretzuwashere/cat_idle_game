@@ -114,22 +114,22 @@ export const STARS: Table<StarId, StarDef> = {
   ml_quirk: { cost: 5, meta: { mul: { quirkPower: 1.25 } } },
   ml_inst: { cost: 7, meta: { add: { instinctSlots: 1 } } },
   ml_tower: { cost: 6, meta: { min: { towerPace: 12 } } },
-  ml_fickle: { cost: 5, needs: 'M:76', meta: { add: { habitRerolls: 2, offerRerolls: 1 } } },
-  ml_sill: { cost: 5, needs: 'M:84', meta: { mul: { sillSpeed: 1.5 } } },
-  ml_party: { cost: 5, needs: 'M:92', meta: { add: { queue: 3 }, mul: { treatMinutes: 1.5 } } },
+  ml_fickle: { cost: 5, needs: 'M:107', meta: { add: { habitRerolls: 2, offerRerolls: 1 } } },
+  ml_sill: { cost: 5, needs: 'M:113', meta: { mul: { sillSpeed: 1.5 } } },
+  ml_party: { cost: 5, needs: 'M:133', meta: { add: { queue: 3 }, mul: { treatMinutes: 1.5 } } },
   ml_ladder: { cost: 6, opens: 'moon', needs: 'E:4' },
 };
 
 /** GDD 14. All start with 5 shelves and have two floors. */
 export const PHASES: Table<PhaseId, PhaseDef> = {
-  ph_1: { shelves: 12, cards: 0 },
-  ph_2: { shelves: 9, cards: 3 },
-  ph_3: { shelves: 10, cards: 0, laws: ['law_up', 'law_dough'] },
-  ph_4: { shelves: 8, cards: 0, houses: 2, posts: 3 },
-  ph_5: { shelves: 10, cards: 0, customs: ['cu_frost', 'cu_border'] },
-  ph_6: { shelves: 11, cards: 1, posts: 4, mods: { max: { leanAfter: 1800 } } },
-  ph_7: { shelves: 4, cards: 0, majors: ['tr_studio'], loops: 12 },
-  ph_8: { shelves: 12, cards: 3, laws: ['choice'] },
+  ph_1: { shelves: 12, hard: 0.6, cards: 0 },
+  ph_2: { shelves: 9, hard: 2.5, cards: 3 },
+  ph_3: { shelves: 10, hard: 4000, cards: 0, laws: ['law_up', 'law_dough'] },
+  ph_4: { shelves: 8, hard: 50, cards: 0, houses: 2, posts: 3 },
+  ph_5: { shelves: 10, hard: 1, cards: 0, customs: ['cu_frost', 'cu_border'] },
+  ph_6: { shelves: 11, hard: 0.8, cards: 1, posts: 4, mods: { max: { leanAfter: 600, leanFalls: 1200 } } },
+  ph_7: { shelves: 4, hard: 1, cards: 0, majors: ['tr_studio'], loops: 12 },
+  ph_8: { shelves: 12, hard: 0.04, cards: 3, laws: ['choice'] },
 };
 
 /** Which sources go dark when a tool is put away: id prefixes, plus AutoIds for the last one. KEYS rows with `permanent` stay. */

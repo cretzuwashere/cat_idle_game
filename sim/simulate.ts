@@ -1,8 +1,8 @@
 // Runs a bot against the engine without a clock and writes down what happened: loops, houses, unlocks, decisions, numbers.
 // Used by run.ts (whole games on many threads), by tests, and for saves.
-import { BALANCE } from '../src/content/index.ts';
+import { ACHIEVEMENTS, BALANCE, type TALLIES } from '../src/content/index.ts';
 import {
-  estimateHouse, Game, House, LOOKAHEAD, metaViews, withoutKit, type Action, type GameEvent, type HouseKind, type HouseSpec, type HouseholdId,
+  type HabitId, estimateHouse, Game, House, LOOKAHEAD, metaViews, withoutKit, type Action, type GameEvent, type HouseKind, type HouseSpec, type HouseholdId,
 } from '../src/engine/index.ts';
 import { OUTER_TIMERS } from '../src/engine/meta/timers.ts';
 import type { Bot } from './bots.ts';
@@ -63,6 +63,8 @@ export interface HouseRow {
   away: boolean;
   /** the strength line of the house-end card: time without the build / with it */
   strength?: number;
+  /** the time limit ran out (Before Lunch) */
+  lost?: true;
 }
 export interface RunRow { stretch: Stretch; index: number; start: number; end: number; rules: string }
 
@@ -100,9 +102,16 @@ export interface SimReport {
   taps: (number | null)[];
   /** what this player chose himself: Habits, seats, houses, districts, Keys, crews... Not what is only pressed (ROUTINE). hh = -1: outside the houses */
   chosen: { t: number; what: Action['type']; hh: number }[];
+  /** every Habit draft of the front house: what lay on the table, what was taken and what was given up for it */
+  drafts: { stretch: Stretch; cards: HabitId[]; took: HabitId | null; drop?: HabitId }[];
   ms: number;
 }
 
+/** What everybody gets by simply going on. All other achievements want something of their own: Dares, Calls, Towers, stars, odd loops... */
+const ON_THE_WAY = new Set<keyof typeof TALLIES>([
+  'items', 'topples', 'house1', 'sweeps', 'itemsOneShelf', 'itemsAtOnce', 'kneadStep', 'lots', 'keysSpent', 'litters', 'cats', 'catLevels', 'districtsStarted', 'districts',
+  'landmarkLevel', 'favours', 'stamps', 'postcards', 'eclipses', 'lawsFinished', 'boons', 'landmarksLit', 'phases', 'barePhases', 'moonFalls',
+]);
 /** The houses the road is made of. */
 export const ROAD: ReadonlySet<HouseKind> = new Set<HouseKind>(['lot', 'corner', 'capital', 'exam', 'phase', 'finale']);
 /** What makes a player look at the screen. */
@@ -140,7 +149,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
   const started = performance.now();
   const r: SimReport = {
     bot: bot.id, seed: o.seed, hours: 0, calendarDays: 0, attendedHours: 0, finished: false, stuck: null, loops: [], houses: [], runs: [], seen: [], moments: [], idle: {},
-    peakLog10: 0, refused: [], actions: 0, taps: [], chosen: [], ms: 0,
+    peakLog10: 0, refused: [], actions: 0, taps: [], chosen: [], drafts: [], ms: 0,
   };
   const start = g.s.t;
   let news: GameEvent[] = [];
@@ -176,6 +185,10 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
   const byHand = (id: 'au_stock' | 'au_sweep') => !g.s.autos.includes(id) || g.s.run.kind === 'finale';
   bot.onAct = (a) => {
     if (a.type === 'policy' || a.type === 'auto' || a.type === 'presence') return;
+    if ((a.type === 'habit' || a.type === 'skipDraft') && a.hh === 0) {
+      const cards = g.houses[0]?.s.drafts[0]?.cards ?? [];
+      r.drafts.push({ stretch: stretch(), cards: [...cards], took: a.type === 'habit' ? cards[a.card] ?? null : null, ...(a.type === 'habit' && a.drop ? { drop: a.drop } : {}) });
+    }
     const now = a.type === 'plan' ? g.houses[a.hh]?.s.plan ?? [] : [];
     const n = a.type === 'plan' ? a.plan.filter((p) => !now.some((q) => q.cat === p.cat && q.pos === p.pos && q.posture === p.posture)).length : 1;
     tap(n);
@@ -212,7 +225,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
         r.houses.push({
           t: e.t, hh: e.hh, stretch: stretch(), run: g.s.run.index, kind, address: e.address ?? 0, sec: e.sec, loops: e.log.length, stars: e.stars,
           mode: order?.kind === 'again' ? order.mode : order?.kind === 'dare' || order?.kind === 'call' ? order.id : order?.kind === 'designed' ? order.use : '',
-          keys: e.keys, moonlight: e.moonlight ?? 0, handsOff: e.handsOff, majors: open[e.hh]?.majors ?? '', away: g.s.away,
+          keys: e.keys, moonlight: e.moonlight ?? 0, handsOff: e.handsOff, majors: open[e.hh]?.majors ?? '', away: g.s.away, ...(e.lost ? { lost: true as const } : {}),
           ...(o.strength && e.hh === 0 && ROAD.has(kind) && fronts++ % o.strength === 0 ? { strength: strengthOf(g) } : {}),
         });
         moment(`house ${kind}`);
@@ -256,6 +269,7 @@ export function simulate(bot: Bot, o: SimOptions): SimReport {
       const since = g.s.t;
       news = [];
       r.actions++;
+      if (bot.plain) g.s.achievements = g.s.achievements.filter((id) => ON_THE_WAY.has(ACHIEVEMENTS[id]!.need[0]));
       const next = bot.decide(g, something);
       if (something) { lookAround(); moonNews(); }
       if (news.length) o.watch?.(g, news);

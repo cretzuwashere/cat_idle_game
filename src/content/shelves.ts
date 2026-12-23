@@ -2,9 +2,9 @@
 import type { ShelfDef } from './schema.ts';
 
 export const SHELVES: ShelfDef[] = [
-  { from: 'X:0', v: 1.15, p: 5, r: 1.84, s: 0.22 },
-  { from: 'T:0', v: 1.28, p: 45, r: 4.46, s: 0.24 },
-  { from: 'T:1', v: 1.38, p: 90, r: 13.2, s: 0.26 },
+  { from: 'X:0', v: 1.11, p: 4, r: 1.58, s: 0.22 },
+  { from: 'T:0', v: 1.12, p: 28, r: 1.99, s: 0.24 },
+  { from: 'T:1', v: 1.26, p: 65, r: 6.35, s: 0.26 },
   { from: 'T:2', v: 1.48, p: 2300, r: 62, s: 0.28 },
   { from: 'T:3', v: 1.6, p: 4.9e5, r: 684, s: 0.3 },
   { from: 'T:4', v: 1.75, p: 5.7e10, r: 26200, s: 0.32 },

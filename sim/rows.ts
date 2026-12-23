@@ -71,7 +71,7 @@ export function bylawRows(): Row[] {
   const eight = Object.keys(CATS).slice(0, 8) as CatId[];
   return ['none', ...MAJORS].flatMap((major) => [
     row('bylaws', 'by_union', major, 5, 10, [5, 6], { posts: 4, cats: eight }), row('bylaws', 'by_union', major, 3, 8, [5], { posts: 2, cats: eight.slice(0, 4) }),
-    row('bylaws', 'by_guest', major, 6, 10, [5, 6]), row('bylaws', 'by_guest', major, 4, 8, [5], { van: 150 }),
+    row('bylaws', 'by_guest', major, 6, 10, [5, 6]), row('bylaws', 'by_guest', major, 4, 8, [5]),
   ]);
 }
 /** C-9: Law Cards. */
@@ -88,7 +88,7 @@ export function phaseRows(): Row[] {
   for (const rope of [false, true]) {
     add('ph_3', 'none', 6, 10, rope);
     add('ph_5', 'none', 6, 10, rope);
-    if (!rope) add('ph_6', 'none', 4, 11, rope); // no Lean
+    if (!rope) for (const card of withMajors('ph_6')) add('ph_6', card, 4, 11, rope); // no Lean
     if (!rope) add('ph_7', 'tr_studio', 6, 12, rope);
   }
   return out;

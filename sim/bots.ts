@@ -1,6 +1,7 @@
 // Bots play the whole game through the same public API as the UI: they read views and dispatch actions, nothing else.
 // Profiles: ECONOMY E-10. The clock belongs to simulate.ts, which wakes a bot whenever something has happened.
 import { BALANCE, BRANCH_PAIRS, KEYS, LANDMARKS, STARS } from '../src/content/index.ts';
+import type { Branch } from '../src/content/schema.ts';
 import {
   metaViews, NEVER, rng, type Action, type CallId, type CatId, type Game, type House, type HouseholdId, type HouseOrder, type InstinctId, type KeyId,
   type LandmarkId, type MetaViews, type OfferView, type Plan, type Policy, type QueuedOrder, type RunOrder, type SouvenirId, type StarId,
@@ -21,6 +22,8 @@ export interface Bot {
   leave?(g: Game): void;
   /** visits a day; missing = always there */
   day?: { visits: number; minutes: number };
+  /** gets no achievement that is not on the way (simulate.ts): what are the others worth? */
+  plain?: boolean;
   /** told about every action just before it happens */
   onAct?: ((a: Action) => void) | null;
 }
@@ -43,6 +46,10 @@ export interface Profile {
   way?: Way;
   /** Keys bought before all others */
   keys?: readonly KeyId[];
+  /** the Keys branches it always takes; a pair that is not named stays as usual */
+  branches?: readonly Branch[];
+  /** what it wants before everything else, whatever the list: Instincts, landmarks, stars, souvenirs, cats */
+  first?: readonly string[];
 }
 export const PROFILES: Record<Profile['id'], Profile> = {
   optimizer: { id: 'optimizer', style: 'optimizer', calls: 1, cards: 'fast', sidePlans: 16 },
@@ -57,7 +64,7 @@ const TASTE = {
   souvenirs: ['sv_glass', 'sv_restless', 'sv_watched', 'sv_night', 'sv_heatwave', 'sv_library', 'sv_studio', 'sv_doors', 'sv_vacuum', 'sv_carpet', 'sv_topheavy', 'sv_clingy'],
   instincts: ['in_busy', 'in_solo', 'in_phantom', 'in_copy', 'in_onemind', 'in_quartet', 'in_heavy', 'in_avalanche', 'in_dream', 'in_dawn', 'in_keepsake', 'in_drop'],
   landmarks: ['lm_observatory', 'lm_garden', 'lm_reading', 'lm_clock', 'lm_fountain', 'lm_bakery', 'lm_fish', 'lm_station', 'lm_theatre', 'lm_post', 'lm_school', 'lm_lighthouse'],
-  stars: ['ml_van', 'ml_inst', 'ml_card4', 'ml_start', 'ml_shove', 'ml_stare', 'ml_knead', 'ml_treat', 'ml_post', 'ml_offer', 'ml_nap', 'ml_quirk', 'ml_queue', 'ml_album', 'ml_tower'],
+  stars: ['ml_van', 'ml_inst', 'ml_card4', 'ml_start', 'ml_shove', 'ml_stare', 'ml_knead', 'ml_treat', 'ml_post', 'ml_offer', 'ml_nap', 'ml_quirk', 'ml_queue', 'ml_album', 'ml_tower', 'ml_fickle', 'ml_sill', 'ml_party'],
   quirks: ['qk_long', 'qk_proud', 'qk_friends', 'qk_heavy', 'qk_side', 'qk_lap', 'qk_morning', 'qk_tidy', 'qk_loud', 'qk_treat', 'qk_home', 'qk_owl'],
   relight: ['lm_observatory', 'st_pilgrim', 'st_plateau', 'lm_garden', 'lm_reading', 'st_rotation', 'st_echo', 'lm_clock', 'st_frost', 'st_ferry', 'lm_fountain', 'lm_bakery', 'lm_station', 'st_border', 'lm_fish', 'lm_theatre', 'st_quarter', 'lm_post', 'lm_school', 'lm_lighthouse'],
   /** New Moon: what is missed least goes first */
@@ -111,20 +118,29 @@ export class Player implements Bot {
   private worn = '';
   /** lost calls that were tried once more */
   private readonly retried = new Set<CallId>();
-  private readonly branches: KeyId[];
+  /** its branch of every pair, on earth and in the sky */
+  private readonly branches: [earth: KeyId[], sky: KeyId[]];
+  private readonly taste: typeof TASTE;
 
   constructor(profile: Profile, seed: number) {
     this.profile = profile;
     this.seed = seed;
-    this.id = profile.id + (profile.way ? `:${profile.way}` : '');
+    const own = [profile.way, profile.branches?.join('-'), profile.first?.join('-')].filter(Boolean).join('-');
+    this.id = profile.id + (own ? `:${own}` : '');
     this.style = lazy(STYLES[profile.style], profile.way);
     this.react = this.style.react;
     this.day = profile.day;
     this.side = { ...this.style, effort: { ...this.style.effort, plans: profile.sidePlans, climb: 0, rules: this.style.effort.rules.slice(0, 2) } };
-    // everybody has a favourite branch of each pair
-    const mine = BRANCH_PAIRS.map((pair, i) => (profile.style === 'optimizer' ? pair[1 - i]! : pair[rng(seed, 'branch', i).int(2)]!));
-    this.branches = (Object.keys(KEYS) as KeyId[]).filter((id) => mine.includes(KEYS[id]!.branch as never));
+    // everybody has a favourite branch of each pair; the optimizer takes the one that measured best (sim/branches.ts)
+    const mine = (best: readonly [Branch, Branch]): KeyId[] => {
+      const list = BRANCH_PAIRS.map((pair, i) => pair.find((b) => profile.branches?.includes(b)) ?? (profile.style === 'optimizer' ? best[i]! : pair[rng(seed, 'branch', i).int(2)]!));
+      return (Object.keys(KEYS) as KeyId[]).filter((id) => list.includes(KEYS[id]!.branch as Branch));
+    };
+    this.branches = [mine(['hoarder', 'homebody']), mine(['hooligan', 'homebody'])];
+    const { first = [] } = profile;
+    this.taste = Object.fromEntries(Object.entries(TASTE).map(([k, list]) => [k, [...first.filter((id) => list.includes(id)), ...list.filter((id) => !first.includes(id))]])) as typeof TASTE;
   }
+  private branch(kind: RunOrder['kind']): KeyId[] { return this.branches[Number(['eclipse', 'moon', 'finale', 'endless'].includes(kind))]!; }
 
   // ---------------------------------------------------------------- one look at everything
   decide(g: Game, news = true): number {
@@ -355,22 +371,22 @@ export class Player implements Bot {
       for (const p of v.pending()) {
         switch (p.what) {
           case 'quirk':
-            done = this.do({ type: 'quirk', cat: p.id as CatId, quirk: byTaste(s.cats[p.id as CatId]!.quirkChoices[0]!, TASTE.quirks)[0]! }) || done;
+            done = this.do({ type: 'quirk', cat: p.id as CatId, quirk: byTaste(s.cats[p.id as CatId]!.quirkChoices[0]!, this.taste.quirks)[0]! }) || done;
             break;
           case 'landmark':
             done = this.do({ type: 'landmark', plot: Number(p.id), id: this.landmark(Number(p.id)) }) || done;
             break;
           case 'raise': {
             const plots = v.town().filter((x) => !x.raise && x.landmark);
-            const best = plots.sort((a, b) => Number(b.touching) - Number(a.touching) || TASTE.landmarks.indexOf(a.landmark!) - TASTE.landmarks.indexOf(b.landmark!))[0];
+            const best = plots.sort((a, b) => Number(b.touching) - Number(a.touching) || this.taste.landmarks.indexOf(a.landmark!) - this.taste.landmarks.indexOf(b.landmark!))[0];
             if (best) done = this.do({ type: 'raise', plot: best.plot }) || done;
             break;
           }
           case 'relight':
-            done = this.do({ type: 'relight', id: byTaste(v.sky().dark, TASTE.relight)[0]! }) || done;
+            done = this.do({ type: 'relight', id: byTaste(v.sky().dark, this.taste.relight)[0]! }) || done;
             break;
           case 'lighten': {
-            const heavy = v.souvenirs().list.filter((x) => x.canLighten).sort((a, b) => b.weight - a.weight || TASTE.souvenirs.indexOf(a.id) - TASTE.souvenirs.indexOf(b.id))[0];
+            const heavy = v.souvenirs().list.filter((x) => x.canLighten).sort((a, b) => b.weight - a.weight || this.taste.souvenirs.indexOf(a.id) - this.taste.souvenirs.indexOf(b.id))[0];
             if (heavy) done = this.do({ type: 'lighten', souvenir: heavy.id }) || done;
             break;
           }
@@ -388,7 +404,7 @@ export class Player implements Bot {
     const at = (p: number) => town[p]?.landmark;
     const next = [plot % 4 ? plot - 1 : -1, plot % 4 < 3 ? plot + 1 : -1, plot - 4, plot + 4].filter((p) => p >= 0 && p < town.length).map(at);
     const pairs = (id: LandmarkId) => Number(next.includes(LANDMARKS[id]!.favourite)) + next.filter((x) => x && LANDMARKS[x]!.favourite === id).length;
-    return [...town[plot]!.choices].sort((a, b) => pairs(b) - pairs(a) || TASTE.landmarks.indexOf(a) - TASTE.landmarks.indexOf(b))[0]!;
+    return [...town[plot]!.choices].sort((a, b) => pairs(b) - pairs(a) || this.taste.landmarks.indexOf(a) - this.taste.landmarks.indexOf(b))[0]!;
   }
 
   /** The next phase: the road is fixed, its cards and the tool that stays behind are not. */
@@ -396,7 +412,7 @@ export class Player implements Bot {
     const { v } = this;
     const moon = v.moon();
     const phase = moon.phases.find((p) => !p.done);
-    const tool = byTaste(moon.tools.filter((t) => !t.away).map((t) => t.id), this.profile.farewells ?? TASTE.tools)[0];
+    const tool = byTaste(moon.tools.filter((t) => !t.away).map((t) => t.id), this.profile.farewells ?? this.taste.tools)[0];
     if (!phase || !tool) return false;
     const r = this.dice('phase', phase.id);
     const laws = phase.lawChoice ? r.sample(v.sky().laws, 4).map((x) => x.id) : [undefined];
@@ -413,7 +429,7 @@ export class Player implements Bot {
   // ---------------------------------------------------------------- runs and kits
   private instincts(cards: readonly InstinctId[], slots: number, fits: (list: InstinctId[]) => boolean): InstinctId[] {
     const out: InstinctId[] = [];
-    const taste = this.profile.cards === 'any' ? this.dice('instincts', this.g.s.runsDone).sample(cards, cards.length) : byTaste(cards, TASTE.instincts);
+    const taste = this.profile.cards === 'any' ? this.dice('instincts', this.g.s.runsDone).sample(cards, cards.length) : byTaste(cards, this.taste.instincts);
     for (const id of taste) if (out.length < slots && fits([...out, id])) out.push(id);
     return out;
   }
@@ -440,14 +456,14 @@ export class Player implements Bot {
         const back = o.customs!.find((c) => c.resume);
         const custom = back ?? pick(o.customs!.filter((c) => !c.why));
         const kit = v.kit();
-        const all = byTaste(Object.keys(this.g.s.cats) as CatId[], TASTE.cats);
+        const all = byTaste(Object.keys(this.g.s.cats) as CatId[], this.taste.cats);
         const base = { souvenirs: [] as SouvenirId[], cats: all.slice(0, BALANCE.luggageCats), plan: kit.plan ?? [] };
         const order = (tree: KeyId[], souvenirs: SouvenirId[], instincts: InstinctId[]): RunOrder =>
           ({ kind: 'country', customs: [custom.id], kit: { ...base, tree, souvenirs, instincts } });
         const tree: KeyId[] = [];
-        for (const id of [...TASTE.trunk, ...this.branches] as KeyId[]) if (!this.whyRun(order([...tree, id], [], []))) tree.push(id);
+        for (const id of [...this.taste.trunk, ...this.branch('country')] as KeyId[]) if (!this.whyRun(order([...tree, id], [], []))) tree.push(id);
         const souvenirs: SouvenirId[] = [];
-        for (const id of byTaste(this.g.s.souvenirs.owned, TASTE.souvenirs)) if (!this.whyRun(order(tree, [...souvenirs, id], []))) souvenirs.push(id);
+        for (const id of byTaste(this.g.s.souvenirs.owned, this.taste.souvenirs)) if (!this.whyRun(order(tree, [...souvenirs, id], []))) souvenirs.push(id);
         return complete((instincts) => order(tree, souvenirs, instincts));
       }
       case 'eclipse': {
@@ -473,7 +489,7 @@ export class Player implements Bot {
         again = false;
         const { nodes, left, why } = v.keys();
         if (why || left < 1) break;
-        const wish = [...new Set([...(this.profile.keys ?? []), ...TASTE.trunk.slice(0, 7), ...this.branches, ...TASTE.trunk.slice(7)])] as KeyId[];
+        const wish = [...new Set([...(this.profile.keys ?? []), ...this.taste.trunk.slice(0, 7), ...this.branch(s.run.kind as RunOrder['kind']), ...this.taste.trunk.slice(7)])] as KeyId[];
         const node = wish.map((id) => nodes.find((n) => n.id === id)!).find((n) => !n.owned && (!n.why || n.why === 'cost'));
         if (node && !node.why) again = this.do({ type: 'buyKey', id: node.id as KeyId });
       }
@@ -483,7 +499,7 @@ export class Player implements Bot {
     if (!last.why) this.do({ type: 'buyStar', id: LADDER });
     // the Ladder comes first once it can be bought at all
     const save = last.owned || s.boons.length < 3 ? 0 : last.cost;
-    for (const id of TASTE.stars as StarId[]) {
+    for (const id of this.taste.stars as StarId[]) {
       const n = nodes.find((x) => x.id === id);
       if (!n || n.owned) continue;
       if (n.why || s.moon.light - n.cost < save) break;
@@ -495,7 +511,7 @@ export class Player implements Bot {
       this.worn = state;
       let room = bag.capacity;
       const wear: SouvenirId[] = [];
-      for (const id of byTaste(bag.list.map((x) => x.id), TASTE.souvenirs)) {
+      for (const id of byTaste(bag.list.map((x) => x.id), this.taste.souvenirs)) {
         const { weight } = bag.list.find((x) => x.id === id)!;
         if (weight <= room) { wear.push(id); room -= weight; }
       }
@@ -509,7 +525,7 @@ export class Player implements Bot {
     const { s } = g;
     const sides = s.households.filter((h) => h.id === 1 || h.id === 2);
     if (!sides.length) return;
-    const cats = byTaste(Object.keys(s.cats) as CatId[], TASTE.cats);
+    const cats = byTaste(Object.keys(s.cats) as CatId[], this.taste.cats);
     const packed = s.run.packed?.cats ?? null;
     const state = `${cats.length} ${sides.length} ${s.run.no} ${packed?.join()}`;
     if (state === this.crewed) return;
@@ -583,7 +599,9 @@ export const BOTS: Record<string, (seed: number) => Player> = Object.fromEntries
 
 /**
  * A profile with a habit of its own: 'active', 'optimizer:sides' (the best cats work in the side households),
- * 'active:keys-stars-autos' (tools put away in this order, the others after them as usual), 'active:nosweep', 'active:shove', 'active:waits'.
+ * 'active:keys-stars-autos' (tools put away in this order, the others after them as usual), 'active:nosweep', 'active:shove', 'active:waits',
+ * 'active:plain' (gets no achievement that is not on the way), 'optimizer:hoarder-wanderer' (always these Keys branches),
+ * 'optimizer:in_heavy-ml_shove' (wants these Instincts, landmarks, stars, souvenirs or cats before all others).
  */
 export function botOf(name: string, seed: number): Player {
   const [id, change] = name.split(':') as [Profile['id'], string?];
@@ -593,7 +611,11 @@ export function botOf(name: string, seed: number): Player {
   if (change === 'sides') return new Player({ ...profile, bestCats: 'sides' }, seed);
   if (change === 'helper') return new Player({ ...profile, keys: ['key_t2', 'key_t3'] }, seed); // comfort before strength
   if ((WAYS as string[]).includes(change)) return new Player({ ...profile, way: change as Way }, seed);
-  const first = change.split('-').map((x) => `tl_${x}`);
+  if (change === 'plain') return Object.assign(new Player(profile, seed), { plain: true });
+  const parts = change.split('-');
+  if (parts.every((x) => BRANCH_PAIRS.flat().includes(x as Branch))) return new Player({ ...profile, branches: parts as Branch[] }, seed);
+  if (parts.every((x) => Object.values(TASTE).some((list) => list.includes(x)))) return new Player({ ...profile, first: parts }, seed);
+  const first = parts.map((x) => `tl_${x}`);
   for (const tool of first) if (!TASTE.tools.includes(tool)) throw new Error(`no such tool: ${tool}`);
   return new Player({ ...profile, farewells: [...first, ...TASTE.tools.filter((x) => !first.includes(x))] }, seed);
 }

@@ -14,12 +14,9 @@ import { PAIRS } from './rows.ts';
 export function weigh(c: Case, shift = 0, stairs = 0, perHabit = BALANCE.habitCorrection): HouseSpec {
   const [from, to] = c.shelves;
   const perFloor = to - from + 1;
-  let least = -Infinity;
   return houseOf(c, (i, k) => {
-    if (k === from) least = -Infinity;
     const floor = Math.floor(i / perFloor);
-    const e = Math.max(least, easeOf(idsOf(c.world), c.turns ? [c.majors[i % c.majors.length]!] : c.majors, c.posts, k));
-    least = e - BALANCE.minStepDown;
+    const e = easeOf(idsOf(c.world), c.turns ? [c.majors[i % c.majors.length]!] : c.majors, c.posts, k);
     const habits = !c.drafts ? 0 : floor ? to - 1 + (k - from) + (floor - 1) * perFloor : k - 2;
     return e + shift + (floor ? stairs : 0) - perHabit * Math.min(BALANCE.houseHabits, habits);
   });
@@ -47,7 +44,7 @@ if (isMain(import.meta.url)) {
     if (values.sets.split(',').includes(set)) list.push({ set, name, c: { floors: 2, drafts: true, ...c } });
   };
   add('plain', 'street 1', { world: 'none', majors: [], posts: 4, shelves: [3, 8], floors: 1 });
-  add('plain', 'litter 4', { world: 'none', majors: [], posts: 5, shelves: [4, 8], floors: 1, van: 100 });
+  add('plain', 'litter 4', { world: 'none', majors: [], posts: 5, shelves: [4, 8], floors: 1 });
   add('plain', 'district', { world: 'none', majors: [], posts: 5, shelves: [5, 8] });
   add('plain', 'district, side', { world: 'none', majors: [], posts: 3, shelves: [5, 8] });
   add('plain', 'stop', { world: 'none', majors: [], posts: 6, shelves: [5, 9] });

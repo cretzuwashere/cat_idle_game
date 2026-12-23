@@ -1,7 +1,8 @@
 // Plays one whole house (no outer game) in the style of a profile: plan and Sweep rule per loop, Habits from the drafts.
 // Used by the audits. The bots of the full game use the same styles, but act through dispatch.
 import { candidatePlans, estimateLoop, House, rng, type HabitId, type HouseSpec, type LoopRecord, type Plan, type Policy, type PostureId } from '../src/engine/index.ts';
-import { bestChoice, FULL, label, ORDINARY, QUICK, rough, ruleName, withLoop, type Choice, type Effort } from './reference.ts';
+import { bestChoice, FULL, label, neighbours, ORDINARY, QUICK, rough, ruleName, withLoop, type Choice, type Effort } from './reference.ts';
+import { BALANCE } from '../src/content/index.ts';
 
 export interface Style {
   id: 'optimizer' | 'active' | 'casual';
@@ -14,6 +15,8 @@ export interface Style {
   effort: Effort;
   /** picks one of the n best plans */
   among: number;
+  /** a loop that looks slow (over the nominal time): moves one cat so many times and keeps what makes the clock beside the goal run shorter */
+  moves?: number;
   /** compares Habit cards by playing them */
   lookahead: boolean;
   /** all cats in this posture */
@@ -36,7 +39,7 @@ const rule = (sweepGain: number): Policy => ({ ...ORDINARY, sweepGain });
 /** ECONOMY E-10. */
 export const STYLES: Record<Style['id'], Style> = {
   optimizer: { id: 'optimizer', react: 2, topple: 4, house: 20, effort: { ...FULL, plans: 36, climb: 2 }, among: 1, lookahead: true },
-  active: { id: 'active', react: 4, topple: 8, house: 45, effort: { ...QUICK, plans: 36, climb: 0, rules: [rule(1.4), rule(4)] }, among: 3, lookahead: true },
+  active: { id: 'active', react: 4, topple: 8, house: 45, effort: { ...QUICK, plans: 36, climb: 0, rules: [rule(1.4), rule(4)] }, among: 3, moves: 20, lookahead: true },
   casual: { id: 'casual', react: 15, topple: 25, house: 120, effort: { ...QUICK, plans: 16, climb: 0, rules: [rule(2)] }, among: 8, lookahead: false },
 };
 
@@ -77,6 +80,15 @@ export function choose(house: House, style: Style, key: string, known: readonly 
     const sec = time(mine.plan, other, Math.min(limit, mine.sec * h.spec.pace));
     if (sec < mine.sec * 0.95) mine = { ...mine, policy: other, sec };
   }
+  if (style.moves && mine.sec > BALANCE.loopSec) {
+    const dice = rng(h.spec.seed, style.id, 'moves', key);
+    let next = [...neighbours(h, mine.plan)];
+    for (let i = 0; i < style.moves && next.length; i++) {
+      const plan = next.splice(dice.int(next.length), 1)[0]!;
+      const sec = time(plan, mine.policy, Math.min(limit, mine.sec * h.spec.pace));
+      if (sec < mine.sec) { mine = { ...mine, plan, sec }; next = [...neighbours(h, plan)]; }
+    }
+  }
   return mine;
 }
 
@@ -106,28 +118,34 @@ export function chooseHabit(h: House, style: Style, plan: Plan | null): { card: 
   return best;
 }
 
+/** One loop, from its first second to its Topple: seats, Habits, seats again, then the policy plays. null = not finished in `limit` seconds. */
+export function playLoop(h: House, style: Style, limit: number, known: Choice[]): Choice | null {
+  const { loop } = h.s;
+  let choice = choose(h, style, `${loop}`, known);
+  let took = false;
+  while (h.s.drafts.length) {
+    const pick = chooseHabit(h, style, choice.plan);
+    if (pick && h.pickHabit(pick.card, pick.drop).ok) took = true;
+    else h.skipDraft();
+  }
+  if (took) choice = choose(h, style, `${loop}b`, [choice]);
+  h.s.policy = { ...choice.policy, stockEvery: style.react };
+  h.refresh();
+  h.setPlan(choice.plan);
+  const end = h.s.at + limit;
+  // drafts that open during the Van wait are answered at the start of the next loop
+  while (h.s.loop === loop && !h.s.done && h.next <= end) h.step();
+  return h.s.loop === loop && !h.s.done ? null : choice;
+}
+
 export function playHouse(spec: HouseSpec, style: Style, limit = 20_000): Played {
   const h = House.start(spec);
   const loops: Played['loops'] = [];
   let known: Choice[] = [];
   while (!h.s.done) {
-    const { loop } = h.s;
-    const zoomAtStart = h.s.zoom;
-    let choice = choose(h, style, `${loop}`, known);
-    let took = false;
-    while (h.s.drafts.length) {
-      const pick = chooseHabit(h, style, choice.plan);
-      if (pick && h.pickHabit(pick.card, pick.drop).ok) took = true;
-      else h.skipDraft();
-    }
-    if (took) choice = choose(h, style, `${loop}b`, [choice]);
-    h.s.policy = { ...choice.policy, stockEvery: style.react };
-    h.refresh();
-    h.setPlan(choice.plan);
-    const end = h.s.at + limit;
-    // drafts that open during the Van wait are answered at the start of the next loop
-    while (h.s.loop === loop && !h.s.done && h.next <= end) h.step();
-    if (h.s.loop === loop && !h.s.done) return { loops, sec: h.s.at, habits: h.s.habits, finished: false };
+    const { loop, zoom: zoomAtStart } = h.s;
+    const choice = playLoop(h, style, limit, known);
+    if (!choice) return { loops, sec: h.s.at, habits: h.s.habits, finished: false };
     loops.push({ ...h.s.log.at(-1)!, k: loop, plan: label(choice.plan), rule: ruleName(choice.policy), zoomAtStart });
     known = [choice];
   }

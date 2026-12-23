@@ -33,17 +33,18 @@ describe('the town', () => {
 
   it('a queue with the last lot in front of others does not lock itself up', () => {
     const g = at('district');
-    for (let i = 0; i < 4; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
+    const end = g.s.run.total! - 1;
+    for (let i = 0; i < end - 1; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
     build(g, { kind: 'commission', job: 0 }); // busy, so the queue waits
-    const fifth: HouseOrder = { kind: 'lot', offer: offers(g)[0]! };
-    expect(g.dispatch({ type: 'queue', hh: 0, orders: [fifth] })).toEqual(OK); // now the last lot shows its cards
+    const before: HouseOrder = { kind: 'lot', offer: offers(g)[0]! };
+    expect(g.dispatch({ type: 'queue', hh: 0, orders: [before] })).toEqual(OK); // now the last lot shows its cards
     const last: HouseOrder = { kind: 'lot', offer: offers(g)[0]! };
-    expect(last.offer.lot).toBe(5);
-    expect(g.dispatch({ type: 'queue', hh: 0, orders: [last, fifth] })).toEqual(OK);
+    expect(last.offer.lot).toBe(end);
+    expect(g.dispatch({ type: 'queue', hh: 0, orders: [last, before] })).toEqual(OK);
     finishHouseNow(g);
-    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: 4 } }); // what can start starts
+    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: end - 1 } }); // what can start starts
     finishHouseNow(g);
-    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: 5 } });
+    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: end } });
   });
 });
 

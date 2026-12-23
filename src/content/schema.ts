@@ -215,6 +215,8 @@ export interface JobDef {
   pace?: number;
   posts?: number;
   van?: number;
+  /** share of the run's kit, in decades, that such a house is weighed with; 1 if missing */
+  kit?: number;
 }
 export type JobTable = Record<JobKind, JobDef>;
 

@@ -50,23 +50,21 @@ interface LoopPlan {
   weigh: (loop: number, floor: number, n: number, shelves: number) => number;
 }
 
+/** A Topple shows what it really does to the push. Where that is less than minBonus it shows minBonus, and the rest makes the house heavier: the player is told both (D-033). */
 function buildLoops(p: LoopPlan): LoopSpec[] {
   const out: LoopSpec[] = [];
+  const least = Math.log10(BALANCE.minBonus);
   for (let floor = 0; floor < p.floors; floor++) {
-    let least = -Infinity;
+    let last = -Infinity;
+    let heavier = 0;
     for (let k = p.start; k <= p.end; k++) {
       const i = out.length;
       const shelves = Math.min(k, p.cap(i));
-      let e = 0;
-      if (p.ease) {
-        e = Math.max(least, p.ease(i, k));
-        least = e - BALANCE.minStepDown;
-        e += (floor ? p.stairs : 0) - BALANCE.habitCorrection * Math.min(BALANCE.houseHabits, p.habits(floor, k));
-      }
-      out.push({
-        floor, shelves, need: BALANCE.need[shelves - 1]! + (k - shelves), posts: p.posts, boost: BALANCE.tau ** (k - 2) * 10 ** e,
-        weight: 10 ** p.weigh(i, floor, k - p.start, shelves),
-      });
+      const ease = p.ease ? p.ease(i, k) + (floor ? p.stairs : 0) - BALANCE.habitCorrection * Math.min(BALANCE.houseHabits, p.habits(floor, k)) : 0;
+      const push = Math.log10(BALANCE.tau) * (k - 2) + ease + p.weigh(i, floor, k - p.start, shelves);
+      heavier += Math.max(0, least - (push - last));
+      last = push;
+      out.push({ floor, shelves, need: BALANCE.need[shelves - 1]! + (k - shelves), posts: p.posts, boost: 10 ** (push + heavier), weight: 10 ** -heavier });
     }
   }
   return out;
@@ -371,7 +369,7 @@ function dareSpec(g: Game, hh: HouseholdId, id: string, def: DareDef): HouseSpec
   const { start, end, posts = 4, floors = 1 } = def.setup;
   const job = JOBS.dare;
   return buildSpec(g, hh, { ...NO_TRAITS, seed: hash(s.seed, 'dare', id, Math.floor(s.t)), majors, laws, end }, {
-    kind: 'dare', address: s.bestAddress, push: job.hard, allow: allowNow(g), pace: job.pace!, van: job.van!, floors, start, posts, ease: true,
+    kind: 'dare', address: s.bestAddress, push: job.hard, allow: allowNow(g) ** (job.kit ?? 1), pace: job.pace!, van: job.van!, floors, start, posts, ease: true,
     worlds: [id], sources: [{ id, power: 1, kit: false }], ...(def.noHabits ? { habits: false as const } : {}),
   });
 }
@@ -386,7 +384,7 @@ function callSpec(g: Game, hh: HouseholdId, id: keyof typeof CALLS): HouseSpec {
   const habits = r.sample((Object.keys(HABITS) as HabitId[]).filter((x) => x in s.seen && (HABITS[x]!.minPosts ?? 0) <= (def.posts ?? job.posts!)), def.habits ?? 0);
   const shown = def.ease && !majors.length ? [def.ease] : [];
   const spec = buildSpec(g, hh, { ...NO_TRAITS, seed, majors: [...majors, ...shown], end: def.shelves }, {
-    kind: 'call', address: s.bestAddress, push: job.hard, allow: allowNow(g), pace: job.pace!, van: job.van!, floors: 1, start: def.shelves, posts: def.posts ?? job.posts!,
+    kind: 'call', address: s.bestAddress, push: job.hard, allow: allowNow(g) ** (job.kit ?? 1), pace: job.pace!, van: job.van!, floors: 1, start: def.shelves, posts: def.posts ?? job.posts!,
     ease: true, silent: shown, worlds: [id], sources: [{ id, power: 1, kit: false }], habits, startZoom: def.startZoom ?? 'full', reversed: !!def.reversed,
   });
   if (!def.rules?.fixedPlan) return spec;

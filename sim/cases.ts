@@ -1,6 +1,6 @@
 // Houses without an outer game: what the calibration and the audits play.
 // A case says "this world, these majors, so many posts and shelves"; houseOf turns it into the same HouseSpec the game would build.
-import { BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, HABITS, LAWS, PHASES, SHELVES, TRAITS } from '../src/content/index.ts';
+import { BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, HABITS, LAWS, PHASES, RUNS, SHELVES, TRAITS } from '../src/content/index.ts';
 import { catSheets, type CatId, type CustomId, type HabitId, type HouseSpec, type LawId, type LoopSpec, type SourceUse, type TraitId } from '../src/engine/index.ts';
 
 export interface Case {
@@ -11,7 +11,7 @@ export interface Case {
   /** loop numbers of the first and the last loop of a floor */
   shelves: [from: number, to: number];
   floors?: number;
-  /** default: the Van of the era this world belongs to */
+  /** default: the Van of the runs */
   van?: number;
   /** majors take turns (Duplex) */
   turns?: boolean;
@@ -26,6 +26,8 @@ export interface Case {
   push?: number;
   seed?: number;
   startZoom?: number | 'full';
+  /** the Lean comes as early as in the game. Default: long after the nominal time, so that the push alone is measured */
+  lean?: boolean;
 }
 
 /** Who stands ready: about what the player has when houses with this many posts are common. */
@@ -42,7 +44,6 @@ interface World {
   /** most shelves; later loops need more top items */
   cap: number;
   reversed: boolean;
-  van: number;
   startZoom?: number | 'full';
 }
 
@@ -50,44 +51,37 @@ export const idsOf = (world: string): string[] => (world === 'none' ? [] : world
 
 /** The parts a world adds to a house, as in meta/spec.ts. */
 export function worldOf(world: string): World {
-  const out: World = { sources: [], laws: [], customs: [], majors: [], bylaw: null, cap: Infinity, reversed: false, van: 0 };
+  const out: World = { sources: [], laws: [], customs: [], majors: [], bylaw: null, cap: Infinity, reversed: false };
   const add = (id: string): void => {
     out.sources.push(id);
     if (id in LAWS) {
       out.laws.push(id as LawId);
       out.reversed ||= !!LAWS[id as LawId]!.reversed;
-      out.van = Math.max(out.van, 180);
     } else if (id in CUSTOMS) {
       out.customs.push(id as CustomId);
       out.cap = Math.min(out.cap, CUSTOMS[id as CustomId]!.shelves ?? Infinity);
-      out.van = Math.max(out.van, 150);
     } else if (id in CAPITALS) {
       out.cap = Math.min(out.cap, CAPITALS[id as keyof typeof CAPITALS]!.shelves);
-      out.van = Math.max(out.van, 150);
     } else if (id in BYLAWS) {
       out.bylaw = id;
-      out.van = Math.max(out.van, 150);
     } else if (id in PHASES) {
       const def = PHASES[id as keyof typeof PHASES]!;
       out.cap = Math.min(out.cap, def.shelves);
       out.majors.push(...(def.majors ?? []));
-      out.van = Math.max(out.van, 180);
       for (const x of [...(def.laws ?? []), ...(def.customs ?? [])]) if (x !== 'choice') add(x);
     } else if (id in CALLS) {
       const def = CALLS[id as keyof typeof CALLS]!;
       out.reversed ||= !!def.reversed;
       out.startZoom = def.startZoom ?? 'full';
       if (def.major && def.major !== 'random') out.majors.push(def.major);
-      out.van = Math.max(out.van, 100);
-    } else if (id in DARES) out.van = Math.max(out.van, 100);
-    else throw new Error(`no such world: ${id}`);
+    } else if (!(id in DARES)) throw new Error(`no such world: ${id}`);
   };
   for (const id of idsOf(world)) add(id);
   return out;
 }
 
-/** The Van of the era in which most houses of this row stand (ECONOMY E-3). */
-export const vanOf = (c: Pick<Case, 'world' | 'posts' | 'van'>): number => c.van ?? (worldOf(c.world).van || (c.posts === 4 ? 100 : 150));
+/** The Van is the same in every run (ECONOMY E-3). */
+export const vanOf = (c: Pick<Case, 'van'>): number => c.van ?? RUNS.litter![0]!.van;
 
 /** One loop as meta/spec.ts builds it. `ease` in decades, without the x3 per Topple. */
 export function loopOf(k: number, floor: number, posts: number, cap: number, ease: number): LoopSpec {
@@ -118,7 +112,7 @@ export function houseOf(c: Case, ease: (i: number, k: number) => number): HouseS
       ...(c.minors ?? []).map(plain), ...w.sources.map(plain),
       ...(c.kit ?? []).map((x) => (typeof x === 'string' ? { id: x, power: 1, kit: true } : x)),
     ],
-    base: { vanSec: vanOf(c) }, cats: catSheets(c.cats ?? rosterOf(c.posts)), gates: {},
+    base: { vanSec: vanOf(c), ...(c.lean ? {} : { leanAfter: 2 * BALANCE.loopSec }) }, cats: catSheets(c.cats ?? rosterOf(c.posts)), gates: {},
     drafts: {
       pool: c.drafts ? (Object.keys(HABITS) as HabitId[]) : [], atStart: c.drafts ? from - 2 : 0, perTopple: c.drafts ? 1 : 0,
       cards: 3, firstCards: 0, picks: 1, keepAtMost: BALANCE.houseHabits, rerolls: 0,

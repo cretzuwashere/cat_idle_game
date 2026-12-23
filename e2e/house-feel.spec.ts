@@ -1,5 +1,6 @@
 // What the house screen answers to a tap, and what it says before one. Same rules as house.spec.ts: no error, no sideways scrolling.
 import { expect, test as base, type Page } from '@playwright/test';
+import { FIRST_HOUSE_LEAN } from '../src/content/index.ts';
 import { metaViews, type Game } from '../src/engine/index.ts';
 import { houseName } from '../src/text/content.ts';
 import { openWith, played } from './house/saves.ts';
@@ -261,7 +262,7 @@ test.describe('The Lean', () => {
     expect(await count(page)).toBe(1);
     if (phone(page)) await page.getByTestId('rules').click(); else await page.getByTestId('lean').click();
     const said = (await page.getByTestId('lean-rule').textContent())!;
-    expect(said).toContain('After 14 min in a loop the tower leans'); // 420 s in the first house, and Pace 2
+    expect(said).toContain(`After ${FIRST_HOUSE_LEAN * 2 / 60} min in a loop the tower leans`); // Pace 2
     expect(said).toContain('after 24 min it falls, and push doubles every 4 s.');
   });
 

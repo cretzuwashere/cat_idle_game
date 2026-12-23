@@ -61,7 +61,7 @@ export function easeOf(worlds: readonly string[], majors: readonly string[], pos
   let e = mix(first, sorted, posts, k);
   if (sorted.length && EASE[first]?.[sorted.join('+')]?.[posts]?.[k] === undefined) {
     const pairs = sorted.length > 2 ? sorted.flatMap((a, i) => sorted.slice(i + 1).map((b) => [a, b])) : [];
-    const list = [[], ...sorted.map((a) => [a]), ...pairs].map((m) => mix(first, m, posts, k));
+    const list = [...[[], ...sorted.map((a) => [a])].map((m) => mix(first, m, posts, k)), ...pairs.map((m) => easeOf([first], m, posts, k))]; // a pair keeps to the limit too
     if (sorted.length === 2) list.push(mix('none', sorted, posts, k)); // two majors may be far harder than each alone
     e = Math.min(Math.max(...list) + BEYOND, Math.max(Math.min(...list) - BEYOND, e));
   }

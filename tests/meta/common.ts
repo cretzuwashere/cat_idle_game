@@ -21,7 +21,7 @@ export function at(kind: RunOrder['kind'], seed = 5, more: object = {}): Game {
 
 /** GDD 7.5, written down once more by hand: the test must not ask the code that it tests. */
 export const NEVER_TOGETHER = [
-  'tr_glass tr_carpet', 'tr_glass tr_night', 'tr_clingy tr_doors', 'tr_library tr_night', 'tr_restless tr_doors', 'tr_studio tr_doors', 'tr_topheavy tr_glass',
+  'tr_glass tr_carpet', 'tr_glass tr_night', 'tr_clingy tr_doors', 'tr_library tr_night', 'tr_library tr_carpet', 'tr_restless tr_doors', 'tr_studio tr_doors', 'tr_topheavy tr_glass',
   'tr_restless tr_watched', 'tr_topheavy tr_clingy', 'tr_night tr_carpet', 'tr_topheavy cu_pilgrim', 'mi_basket tr_heatwave', 'mi_tom tr_glass',
   'law_nobreak tr_glass', 'law_nobreak tr_carpet', 'law_nobreak tr_night', 'law_nobreak tr_topheavy',
   'law_landing tr_heatwave', 'law_landing tr_carpet', 'law_landing tr_topheavy', 'law_landing tr_glass', 'law_dough tr_glass', 'law_nobreak law_landing',

@@ -116,7 +116,7 @@ describe('exclusions', () => {
   it('are exactly the pairs of GDD 7.5 and 11.1', () => {
     const pairs = new Set(rows.flatMap((id) => of(id).map((o) => [id, o].sort().join('+'))));
     const want = [
-      'tr_glass+tr_carpet', 'tr_glass+tr_night', 'tr_clingy+tr_doors', 'tr_library+tr_night', 'tr_restless+tr_doors', 'tr_studio+tr_doors',
+      'tr_glass+tr_carpet', 'tr_glass+tr_night', 'tr_clingy+tr_doors', 'tr_library+tr_night', 'tr_library+tr_carpet', 'tr_restless+tr_doors', 'tr_studio+tr_doors',
       'tr_topheavy+tr_glass', 'tr_restless+tr_watched', 'tr_topheavy+tr_clingy', 'tr_night+tr_carpet', 'tr_topheavy+cu_pilgrim',
       'mi_basket+tr_heatwave', 'mi_tom+tr_glass',
       'law_nobreak+tr_glass', 'law_nobreak+tr_carpet', 'law_nobreak+tr_night', 'law_nobreak+tr_topheavy',
@@ -229,7 +229,7 @@ describe('numbers of the tables', () => {
   it('runs: one row per litter, district, country, Eclipse; Pace of E-4; two floors from Town on', () => {
     const { litter, district, country, eclipse, moon, finale, endless } = C.RUNS;
     expect([litter, district, country, eclipse, moon, finale, endless].map((r) => r!.length)).toEqual([6, 10, 8, 4, 1, 1, 1]);
-    expect(litter!.map((r) => r.pace)).toEqual([1, 1.1, 1.3, 1.5, 1.8, 2.1]);
+    expect(litter!.map((r) => r.pace)).toEqual([1, 1.1, 1.2, 1.3, 1.4, 1.5]);
     expect(C.RUNS.first![0]!.lots + litter![0]!.lots).toBe(9);
     expect(eclipse!.map((r) => r.shelves[1])).toEqual([9, 10, 11, 12]);
     for (const r of [...district!, ...country!, ...eclipse!, ...moon!]) expect(r.floors).toBe(2);

@@ -49,7 +49,8 @@ describe('nobody stands around', () => {
 
   it('only the last lot is open: the side household leaves it, the busy front takes it as soon as it is free', () => {
     const g = at('district');
-    for (let i = 0; i < 5; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
+    const last = g.s.run.total! - 1;
+    for (let i = 0; i < last; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
     g.s.run.jobs.forEach((_, job) => { if (job) { build(g, { kind: 'commission', job }, 1); finishHouseNow(g, 1); } });
     expect(lotsLeft(g)).toBe(1);
     build(g, { kind: 'commission', job: 0 }); // the front is busy
@@ -57,14 +58,15 @@ describe('nobody stands around', () => {
     expect(g.houses[1]).toBeNull();
     expect(metaViews(g).whyBuild(1, { kind: 'lot', offer: offers(g)[0]! })).toBeNull(); // by hand it would be allowed
     finishHouseNow(g);
-    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: 5 } });
+    expect(g.s.households[0]!.order).toMatchObject({ kind: 'lot', offer: { lot: last } });
     finishHouseNow(g);
     expect(g.s.run.complete).toBe(true);
   });
 
   it('by hand a side household may have the last lot', () => {
     const g = at('district');
-    for (let i = 0; i < 5; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
+    const last = g.s.run.total! - 1;
+    for (let i = 0; i < last; i++) { build(g, { kind: 'lot', offer: offers(g)[0]! }); finishHouseNow(g); }
     expect(build(g, { kind: 'lot', offer: offers(g)[0]! }, 1)).toEqual(OK);
   });
 

@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PHASES } from '../../src/content/index.ts';
 import { forceRun, Game, metaViews } from '../../src/engine/index.ts';
+import { BASE_STATS } from '../../src/engine/sheet.ts';
 import { ruleAt } from '../../src/text/content.ts';
 
-// D-018: in the phase Leaning Moon the Lean starts after 30 minutes of a loop, times the Pace of the house, instead of never.
+// D-018 and D-032: in the phase Leaning Moon the Lean starts late and the tower falls late, times the Pace of the house.
 describe('Leaning Moon', () => {
-  const wait = PHASES.ph_6!.mods!.max!.leanAfter!;
+  const { leanAfter: wait = 0, leanFalls: falls = 0 } = PHASES.ph_6!.mods!.max!;
   let g: Game;
   beforeAll(() => {
     g = Game.create(5);
@@ -15,13 +16,18 @@ describe('Leaning Moon', () => {
     expect(g.dispatch({ type: 'build', hh: 0, order: { kind: 'phase' } })).toMatchObject({ ok: true });
   });
 
-  it('delays the first Lean to half an hour of house time', () => {
-    expect(wait).toBe(1800);
-    expect(g.houses[0]!.spec.kind).toBe('phase');
-    expect(g.houses[0]!.st.leanAfter).toBe(wait);
-    expect(g.houses[0]!.st.leanMul).toBeGreaterThan(1);
+  it('starts the Lean later than any other house and lets the tower fall later', () => {
+    const { spec, st } = g.houses[0]!;
+    expect(spec.kind).toBe('phase');
+    expect([st.leanAfter, st.leanFalls]).toEqual([wait, falls]);
+    expect(st.leanMul).toBeGreaterThan(1);
+    expect(wait).toBeGreaterThan(BASE_STATS.leanAfter);
+    expect(falls).toBeGreaterThan(BASE_STATS.leanFalls);
   });
-  it('keeps to the clock of the house: nothing one second before 30 min x Pace, the first Lean one second after', () => {
+  it('still helps a weak kit within 45 real minutes', () => {
+    expect((falls * g.houses[0]!.spec.pace) / 60).toBeLessThanOrEqual(45);
+  });
+  it('keeps to the clock of the house: nothing one second before its time x Pace, the first Lean one second after', () => {
     const { pace } = g.houses[0]!.spec;
     expect(pace).toBeGreaterThan(1.5);
     const from = g.s.t;

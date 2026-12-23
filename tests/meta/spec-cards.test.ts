@@ -1,6 +1,6 @@
 // What the cards of a lot say about time: counted later, in pieces, and what they say about the seats the player has saved.
 import { describe, expect, it } from 'vitest';
-import { countEstimates, Game, House, isCounted, metaViews, rankPlans, specOf, type HouseSpec, type Offer } from '../../src/engine/index.ts';
+import { countEstimates, Game, House, isCounted, metaViews, rankPlans, specOf, type HouseSpec, type Offer, type TraitId } from '../../src/engine/index.ts';
 import { Estimate, estimateLater, slowestOf } from '../../src/engine/meta/estimates.ts';
 import { open as at } from './later.ts';
 
@@ -9,9 +9,15 @@ const housesOn = (g: Game, offers: readonly Offer[]): HouseSpec[] => offers.map(
 
 describe('the saved plan in the house on a card', () => {
   const free = (g: Game) => { g.s.run.slots.at(-1)!.state = 'open'; return metaViews(g).offers()[0]!.offer; };
+  /** The first card, but with this trait: which ones a milestone has dealt is chance. */
+  const withTrait = (g: Game, major: TraitId): Offer => {
+    const card = { ...free(g), majors: [major] };
+    card.estimate = new Estimate(housesOn(g, [card])[0]!, null).finish();
+    return g.s.run.slots[card.lot]!.offers[card.card] = card;
+  };
   it('one that does not fit: its time and seats that are faster, however the counting is cut', async () => {
     const g = await at('tour-3');
-    const offer = free(g); // Closed Doors: a saved plan with one cat is hopeless
+    const offer = withTrait(g, 'tr_doors'); // Closed Doors: a saved plan with one cat is hopeless
     g.s.households[0]!.plan = rankPlans(House.start(housesOn(g, [offer])[0]!), 0, 12)[0]!.plan.slice(0, 1);
     const before = JSON.stringify(g.s);
     const whole = metaViews(g).misfit(offer)!;

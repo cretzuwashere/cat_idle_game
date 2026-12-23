@@ -1,6 +1,7 @@
 // node sim/tune.ts [--bot active] [--seeds 14] [--target 1] [--gain 0.5] [--start 0.3,8 | --allow 0.3,1,1.5,...] [--set '{"JOBS.rope.hard":3}']... [--until moon]
 // Finds ALLOW: how many decades of push the kit of a player is worth in every run. A bot plays whole games while a governor
-// moves the allowance after every house in front, until houses take `target` x their nominal time at hardness 1.
+// moves the allowance after every house in front, until houses take `target` x their nominal time at hardness 1. --target 0.8,0.95,0.9,0.7 =
+// New Litters, Town, Tour, Eclipses. The rows of the files give the shape; the governor adds the same correction to all rows that follow.
 // Prints decades per run row (median over the seeds), which then go into src/content/runs.ts by hand.
 // --gain 0 plays given numbers without the governor: --allow in the order of ROWS (the last value repeats), or the files as they are.
 // --set changes any number of BALANCE, RUNS, JOBS, HOUSE_MODES, PHASES; given several times, every set is played by all seeds.
@@ -61,21 +62,25 @@ export function tweak(t: Tweak): void {
   }
 }
 
-export interface Job { bot: string; seed: number; tweak: Tweak; gain: number; target: number; hours: number; calendar?: boolean; strength?: number; until?: string; from?: string; keep?: boolean }
+export interface Job { bot: string; seed: number; tweak: Tweak; gain: number; target: number[]; hours: number; calendar?: boolean; strength?: number; until?: string; from?: string; keep?: boolean }
 /** at = which phase of New Moon, or the number of the house in its run */
 export interface Seen { key: string; hh: HouseholdId; kind: HouseKind; m: number; ratio: number; d: number; majors: string; at: number }
 export interface Out { report: SimReport; seen: Seen[]; states?: Record<string, string> }
 
-/** time falls as push^-this */
-const POWER = 0.3;
+/** time falls as push^-this (measured on real houses: 0.17 to 0.23) */
+const POWER = 0.22;
+/** kinds of runs that the governor steers */
+const STEERED = ['litter', 'district', 'country', 'eclipse'];
+const targetOf = (target: number[], kind: string): number => target[Math.min(target.length - 1, Math.max(0, STEERED.indexOf(kind)))]!;
 
 /** One whole game, with the governor if gain > 0. */
 export function play(j: Job, note?: (g: Game, e: GameEvent) => void): Out {
   tweak(j.tweak);
-  if (j.gain) for (const id of Object.keys(TOOLS)) weights[id] = 1; // the governor finds the whole allowance of New Moon
   const seen: Seen[] = [];
   const begun: { m: number; d: number; at: number }[] = [];
-  const game = j.from ? Game.load(JSON.parse(j.from) as GameState) : Game.create(j.seed);
+  const old = j.from ? JSON.parse(j.from) as GameState : null;
+  if (old) old.calls.lost ??= []; // states kept before 13:20 of 2026-12-23
+  const game = old ? Game.load(old) : Game.create(j.seed);
   const states: Record<string, string> = {}; // the game at the beginning of every kind of run
   const look = (g: Game): boolean => {
     const { kind } = g.s.run;
@@ -98,10 +103,10 @@ export function play(j: Job, note?: (g: Game, e: GameEvent) => void): Out {
       const ratio = e.sec / (e.log.length * BALANCE.loopSec * pace);
       const { m, d, at } = begun[e.hh]!;
       seen.push({ key, hh: e.hh, kind: e.kind, m, ratio, d, at, majors: spec?.majors.join('+') ?? '' });
-      if (e.hh !== 0 || !ROAD.has(e.kind) || !j.gain) return;
-      const wanted = j.target * m ** -POWER;
-      const next = Math.max(0, d + j.gain * Math.max(-3, Math.min(3, Math.log10(wanted / ratio) / POWER)));
-      for (const later of ROWS.slice(ROWS.indexOf(key))) rowOf(later).allow = 10 ** next;
+      if (e.hh !== 0 || !ROAD.has(e.kind) || !j.gain || !STEERED.includes(run.kind)) return;
+      const wanted = targetOf(j.target, run.kind) * m ** -POWER;
+      const more = j.gain * Math.max(-3, Math.min(3, Math.log10(wanted / ratio) / POWER));
+      for (const later of ROWS.slice(ROWS.indexOf(key))) if (STEERED.includes(later.split(' ')[0]!)) rowOf(later).allow *= 10 ** more;
     },
   });
   return { report, seen, ...(j.keep ? { states } : {}) };
@@ -109,16 +114,16 @@ export function play(j: Job, note?: (g: Game, e: GameEvent) => void): Out {
 const govern = parallel('tune', import.meta.url, (j: Job) => play(j));
 
 /** What the houses of every run say: time / nominal, and the allowance at which they would have hit the target. */
-export function byRow(out: Out[], target: number): string {
+export function byRow(out: Out[], target: number[]): string {
   const lines = ['   run          decades (10%-90%)       front time/nominal      side time/nominal   at decades'];
   const f = (x: number) => x.toFixed(2);
   const spread = (list: number[]) => `${f(median(list))} (${f(quantile(list, 0.1))}-${f(quantile(list, 0.9))})`;
-  const line = (name: string, rows: Seen[]) => {
+  const line = (name: string, rows: Seen[], wanted = targetOf(target, name.split(' ')[0]!)) => {
     const front = rows.filter((s) => s.hh === 0 && ROAD.has(s.kind));
     const side = rows.filter((s) => s.hh > 0 && s.hh < 3 && s.kind === 'commission');
     if (!front.length && !side.length) return;
     // what the houses say themselves: the allowance they had, moved to where they would have hit the target
-    const say = front.map((s) => s.d + Math.log10((target * s.m ** -POWER) / s.ratio) / POWER);
+    const say = front.map((s) => s.d + Math.log10((wanted * s.m ** -POWER) / s.ratio) / POWER);
     lines.push(`   ${name.padEnd(11)} ${front.length ? `${spread(front.map((s) => s.d))}  says ${f(median(say))}   ${spread(front.map((s) => s.ratio))}` : '-'.padEnd(48)}   ${side.length ? spread(side.map((s) => s.ratio)) : '-'}`);
   };
   for (const key of ROWS) {
@@ -147,23 +152,31 @@ if (isMain(import.meta.url)) {
   const stateOf = (bot: string, i: number): string => { const mine = states!.filter((x) => x.bot === bot.split(':')[0]); const list = mine.length ? mine : states!; return list[i % list.length]!.states[kind]!; };
   const jobs = values.set.flatMap((set) => values.bot.split(',').flatMap((bot) => Array.from({ length: Number(values.seeds) }, (_, i): Job => ({
     ...(states ? { from: stateOf(bot, i) } : {}), ...(values.keep ? { keep: true } : {}),
-    bot, seed: Number(values.first) + i, tweak: { ...(allow ? { allow } : {}), set: JSON.parse(set) as Record<string, number> }, gain: Number(values.gain), target: Number(values.target),
+    bot, seed: Number(values.first) + i, tweak: { ...(allow ? { allow } : {}), set: JSON.parse(set) as Record<string, number> }, gain: Number(values.gain), target: values.target.split(',').map(Number),
     hours: Number(values.hours), calendar: ['human', 'casual', 'offline'].includes(bot.split(':')[0]!), strength: Number(values.strength), ...(values.until ? { until: values.until } : {}),
   }))));
   let out: Out[];
   if (values.load) out = JSON.parse(readFileSync(file(values.load), 'utf8')) as Out[];
   else {
-    out = await govern(jobs, { onDone: ({ report: r }, i, left) => console.error(`${r.bot} seed ${r.seed} ${JSON.stringify(jobs[i]!.tweak.set)}: ${r.hours.toFixed(0)} h, ${r.finished ? 'finished' : r.stuck ?? 'not finished'} (${(r.ms / 1000).toFixed(0)} s, ${left} left)`) });
-    reportStuck(out.map((x) => x.report));
     if (values.save || values.keep) mkdirSync(CACHE, { recursive: true });
-    if (values.save) writeFileSync(file(values.save), JSON.stringify(out.map(({ report, seen }) => ({ report, seen }))));
-    if (values.keep) writeFileSync(new URL(`states-${values.keep}.json`, CACHE), JSON.stringify(out.map((x) => ({ bot: x.report.bot, seed: x.report.seed, states: x.states }))));
+    const save = (list: Out[]) => { // after every game, so that nothing is lost when one of them takes very long
+      if (values.save) writeFileSync(file(values.save), JSON.stringify(list.map(({ report, seen }) => ({ report, seen }))));
+      if (values.keep) writeFileSync(new URL(`states-${values.keep}.json`, CACHE), JSON.stringify(list.map((x) => ({ bot: x.report.bot, seed: x.report.seed, states: x.states }))));
+    };
+    const done: Out[] = [];
+    out = await govern(jobs, { onDone: (x, i, left) => {
+      const r = x.report;
+      console.error(`${r.bot} seed ${r.seed} ${JSON.stringify(jobs[i]!.tweak.set)}: ${r.hours.toFixed(0)} h, ${r.finished ? 'finished' : r.stuck ?? 'not finished'} (${(r.ms / 1000).toFixed(0)} s, ${left} left)`);
+      done[i] = x;
+      save(Object.values(done));
+    } });
+    reportStuck(out.map((x) => x.report));
   }
   for (let i = 0; i < out.length; i += Number(values.seeds)) {
     const mine = out.slice(i, i + Number(values.seeds));
     if (!values.load) console.log(`\n#### ${JSON.stringify(jobs[i]!.tweak.set)}`);
     console.log(summary(mine.map((x) => x.report)));
-    console.log(byRow(mine, Number(values.target)));
+    console.log(byRow(mine, values.target.split(',').map(Number)));
     if (values.slow) console.log(slowest(mine.map((x) => x.report)));
     const refused = [...new Set(mine.flatMap((x) => x.report.refused.map((y) => `seed ${x.report.seed} ${y}`)))];
     for (const x of refused.slice(0, 5)) console.log(`   refused: ${x}`);

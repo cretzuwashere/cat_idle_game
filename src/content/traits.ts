@@ -24,7 +24,7 @@ export const TRAITS: Table<TraitId, TraitDef> = {
   tr_library: {
     from: 'H:1', pips: 2, souvenir: 'sv_library',
     rules: { idle: { posture: 'shove' }, sweepStop: { sec: 15 } },
-    excludes: ['tr_night'],
+    excludes: ['tr_night', 'tr_carpet'],
     ...star(3, (log, n) => log.every((l) => l.sweeps <= n)),
   },
   tr_glass: {
@@ -76,8 +76,8 @@ export const TRAITS: Table<TraitId, TraitDef> = {
   },
   tr_carpet: {
     from: 'H:13', pips: 2, souvenir: 'sv_carpet',
-    mods: { mul: { vExp: 0.6, sMul: 1.3 }, max: { stacks: 1 } },
-    excludes: ['tr_glass', 'tr_night', 'law_nobreak', 'law_landing'],
+    mods: { mul: { vExp: 0.6, sMul: 1.6 }, max: { stacks: 1 } },
+    excludes: ['tr_glass', 'tr_night', 'tr_library', 'law_nobreak', 'law_landing'],
     ...star(4, (log, n) => log.some((l) => l.maxSameSweeps >= n)),
   },
 };
@@ -87,8 +87,8 @@ export const MINORS: Table<MinorId, MinorDef> = {
   mi_dusty: { from: 'H:8', pips: -1, mods: { add: { sAdd: 0.04 } } },
   mi_ceiling: { from: 'H:11', pips: 2, mods: { mul: { highCost: 30 } } },
   mi_radiator: { from: 'H:13', pips: -1, mods: { mul: { napRate: 1.5 } } },
-  mi_slick: { from: 'H:42', pips: 2, mods: { add: { sAdd: -0.04 } } },
-  mi_mirror: { from: 'H:54', pips: -1, mods: { add: { stare: 0.15 } } },
-  mi_drowsy: { from: 'H:75', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
-  mi_tom: { from: 'H:96', pips: 2, rules: { tom: { every: 75 } }, excludes: ['tr_glass'] },
+  mi_slick: { from: 'H:68', pips: 2, mods: { add: { sAdd: -0.04 } } },
+  mi_mirror: { from: 'H:83', pips: -1, mods: { add: { stare: 0.15 } } },
+  mi_drowsy: { from: 'H:98', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
+  mi_tom: { from: 'H:114', pips: 2, rules: { tom: { every: 75 } }, excludes: ['tr_glass'] },
 };

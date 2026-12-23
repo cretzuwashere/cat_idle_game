@@ -210,7 +210,7 @@ const RAW: Record<string, Entry> = {
   key_t11: { name: 'Cat Flap', rule: 'Time away counts {meta.add.offlineCredit|pct} more. Permanent.', text: 'Business hours: all of them.' },
   key_t12: { name: 'Master Key', rule: 'Also opens the first node of both closed branches.', text: 'It was never locked. We just stared.' },
   key_a1: { name: 'Collector', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'Bottle caps count. We counted.' },
-  key_a2: { name: 'Sit On It', rule: 'Every cat counts as {mods.add.catItems} more items.', text: 'Possession is nine tenths.' },
+  key_a2: { name: 'Sit On It', rule: 'Every cat adds +{mods.add.catItems} to the item count of its shelf.', text: 'Possession is nine tenths.' },
   key_a3: { name: 'Overflow', rule: 'Shove counts up to {mods.add.shoveCap} more items.', text: 'The shelf is full. Keep going.' },
   key_a4: { name: 'Guarding', rule: 'Stare is stronger: next to it, a cat with {mods.add.stare|stare}.', text: 'Nobody touches this. Except us.' },
   key_a5: { name: 'Nesting', rule: 'Knead goes {mods.add.kneadCap} steps further; steps take ×{mods.mul.kneadEvery} the time.', text: 'Your good jumper was available.' },

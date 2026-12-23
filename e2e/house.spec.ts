@@ -1,5 +1,6 @@
 // The house screen and the shell, in a real browser against the production build. Saves come from a bot (house/saves.ts).
 import { expect, test as base, type Page } from '@playwright/test';
+import { FIRST_HOUSE_NEED } from '../src/content/index.ts';
 import type { Game } from '../src/engine/index.ts';
 import { openWith, played } from './house/saves.ts';
 
@@ -39,7 +40,7 @@ test('the first minutes: one table, then things appear when they mean something'
   await page.clock.runFor(60_000);
   await page.getByTestId('shelf-1').getByRole('button', { name: /^Order/ }).click();
   await page.clock.runFor(500);
-  await expect(page.getByTestId('goal')).toContainText('1 of 3 on the Side Table');
+  await expect(page.getByTestId('goal')).toContainText(`1 of ${FIRST_HOUSE_NEED[0]} on the Side Table`);
   await expect(page.getByTestId('goal')).toContainText('Then:');
 });
 
