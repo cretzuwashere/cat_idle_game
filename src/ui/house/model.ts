@@ -5,14 +5,14 @@ import { BALANCE, HABITS } from '../../content/index.ts';
 import { MANUAL, previewSweep, type CatId, type House, type HouseView, type HabitId, type LoopSpec, type Placement, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
 import { fmt, fmtMul } from '../../format.ts';
 import { t } from '../../text/index.ts';
-import { beat, frame, game, house, live, seen, shown, thrifty } from '../bridge.ts';
+import { beat, counter, frame, game, house, live, seen, shown, thrifty } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
 import { clockChange, loopTime } from '../times.ts';
 
 export const POSTURES: PostureId[] = ['shove', 'knead', 'stare', 'nap'];
 
 /** How many items one tap on a price tag buys. */
-export type Amount = 1 | 10 | 'max';
+export type Amount = 1 | 'max';
 export const amount = signal<Amount>(settings.peek().amount);
 export const chooseAmount = (x: Amount): void => { amount.value = x; change({ amount: x }); };
 /** place of the shelf whose card is open */
@@ -58,7 +58,7 @@ export const toGo = computed(() => {
 /** Nothing is on screen before it means something (GDD 19): the very first loop starts with one table, one button. */
 export const shows = live(() => {
   const v = house.value;
-  if (!v) return { top: true, goal: true, cats: true, why: true };
+  if (!v) return { top: true, goal: true, cats: true, why: true, panels: true, next: true };
   const started = v.spec.kind !== 'first' || v.loop > 0;
   const [first, second] = [v.shelves[0]!.items, v.shelves[1]?.items ?? 0];
   return {
@@ -66,6 +66,8 @@ export const shows = live(() => {
     goal: started || second > 0 || seen('ba_topplecard'),
     cats: started || first >= 2 || v.cats.length > 0,
     why: started || second > 0 || seen('ba_panel'),
+    panels: started, // side columns, and their buttons on a phone
+    next: v.spec.kind !== 'first' || counter('H') > 0, // beyond this house there is nothing yet
   };
 });
 
@@ -77,6 +79,23 @@ export interface StockOffer {
   eta: number; // game seconds until it is affordable, 0 = now
   why: Reason | null;
 }
+
+/** What one tap on "Buy all" does now; null = nothing can be paid. Twice a second is enough. */
+export const allOffer = computed<{ count: number; gain: number } | null>(() => {
+  beat.value;
+  const h = running();
+  if (!h || !buysAll.value) return null;
+  const copy = h.fork();
+  copy.settle(now());
+  const before = copy.product(null);
+  const counts = copy.allCounts();
+  const count = counts.reduce((a, b) => a + b, 0);
+  if (!count) return null;
+  counts.forEach((n, g) => { copy.s.items[g]! += n; });
+  return { count, gain: before > 0 ? copy.product(null) / before : 1 };
+});
+/** From four shelves on it is work to go from tag to tag. */
+export const buysAll = live(() => { const v = house.value; return !!v && (v.spec.kind !== 'first' || v.loop >= 2); });
 
 /** Once per frame, one copy of the house for all shelves. */
 const counted = live<{ offers: StockOffer[]; full: string }>(() => {
@@ -354,6 +373,7 @@ export const betterSeat = live(() => {
 /** Game seconds in which the whole house has to fall for the second star; null = this house has none. Same rule as `parOf` of the engine (tests/ui/house.test.ts). */
 export function starTime({ spec }: Pick<HouseView, 'spec'>): number | null {
   const share = BALANCE.star2[spec.base.vanSec ?? 0];
+  if (spec.kind === 'first' && share !== undefined) return BALANCE.star2First;
   return share === undefined ? null : share * spec.loops.length * BALANCE.loopSec * spec.pace;
 }
 

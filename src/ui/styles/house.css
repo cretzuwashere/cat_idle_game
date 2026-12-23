@@ -220,6 +220,8 @@ html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is emp
 .topple { position: relative; }
 .topple[aria-disabled='true']::after { display: none; }
 .topple { flex: 1; font-family: var(--font-story); font-size: var(--t-lg); }
+.buy-all { flex: none; display: grid; justify-items: center; align-content: center; gap: 0; min-width: 5.2rem; padding: 0 var(--s-3); line-height: 1.15; }
+.buy-all small { font-size: var(--t-xs); font-weight: 600; opacity: 0.85; }
 /* it glows and stays where it is: a target must not move */
 .topple-ready::before { content: ''; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 18px 6px var(--lamp); opacity: 0.25; pointer-events: none; animation: call 1.6s ease-in-out infinite; }
 @keyframes call { 50% { opacity: 0.85; } }
@@ -409,6 +411,12 @@ html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is emp
 @media (min-width: 1180px) {
   .house { grid-template-columns: 18rem minmax(0, 1fr) 21rem; gap: var(--s-5); }
   .side-left { order: -1; }
+}
+@media (min-width: 740px) {
+  .house-alone { grid-template-columns: minmax(0, 44rem); justify-content: center; }
+}
+@media (min-width: 740px) and (min-height: 700px) {
+  .room > .goal { position: sticky; top: 92px; z-index: 12; } /* requirement and reward stay in sight, however tall the wall is */
 }
 @media (min-width: 740px) and (max-height: 1000px) {
   @container (min-width: 620px) {

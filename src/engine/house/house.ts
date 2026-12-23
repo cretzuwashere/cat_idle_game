@@ -722,6 +722,48 @@ export class House {
    */
   pays(price: number, cash = this.s.cash): boolean { return cash >= price * PAID; }
 
+  /**
+   * What "Buy all" takes, per goods: the order of the top shelf first, then always the cheapest next item. A count only, nothing is bought.
+   * Items of other shelves do not change a price, so the order of the shelves does not matter when it is bought.
+   */
+  allCounts(): number[] {
+    const { s } = this;
+    const had = [...s.items];
+    const cash = s.cash;
+    const vanAt = s.vanAt;
+    const open = this.goodsAt.filter((g) => !this.whyStock(g));
+    const price = new Map(open.map((g) => [g, this.price(g)]));
+    for (let n = 0; n < 10_000 && open.length; n++) {
+      let best = open[0]!;
+      for (const g of open) if (price.get(g)! < price.get(best)!) best = g;
+      if (open.includes(this.top) && this.pays(price.get(this.top)!)) best = this.top;
+      if (!this.pays(price.get(best)!)) break;
+      s.cash = Math.max(0, s.cash - price.get(best)!);
+      s.items[best]!++;
+      if (best === this.top) s.vanAt = s.at + this.vanWait();
+      if (this.whyStock(best)) open.splice(open.indexOf(best), 1);
+      else price.set(best, this.price(best));
+    }
+    const counts = s.items.map((n, g) => n - had[g]!);
+    s.items.splice(0, s.items.length, ...had);
+    s.cash = cash;
+    s.vanAt = vanAt;
+    return counts;
+  }
+
+  /** One tap for the whole wall. Each shelf is a purchase of its own, for the rules that count purchases. */
+  stockAll(): Result {
+    let done: Result = no(this.s.done ? 'finished' : 'cash');
+    const counts = this.allCounts();
+    for (const g of [this.top, ...this.goodsAt.filter((x) => x !== this.top)]) {
+      if (!(counts[g]! > 0)) continue;
+      const r = this.stock(g, counts[g]!);
+      if (r.ok) done = r;
+      else if (!done.ok) done = r;
+    }
+    return done;
+  }
+
   stock(g: number, count: number | 'max', auto = false): Result {
     const { s, st } = this;
     const why = this.whyStock(g);
@@ -753,7 +795,7 @@ export class House {
   private topArrived(): void {
     const { s } = this;
     s.rec.firstTop = s.at - s.loopAt;
-    if (!this.lastLoop) this.openDrafts();
+    if (!this.lastLoop && this.spec.kind !== 'first') this.openDrafts(); // in house 1 a Habit is the reward after the Topple, not one more thing during it
   }
 
   // ---------------------------------------------------------------- Sweep

@@ -2,7 +2,7 @@
 import { computed, effect, signal } from '@preact/signals';
 import type { Game, HouseView } from '../../engine/index.ts';
 import { t } from '../../text/index.ts';
-import { counter, frame, game, house, progress } from '../bridge.ts';
+import { act, counter, frame, game, house, progress, shown } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
 import { hinting } from '../toasts.ts';
 import { sheet, unlocked, whyRead } from './model.ts';
@@ -20,7 +20,7 @@ const first = (v: HouseView) => v.spec.kind === 'first';
 const HINTS: HintDef[] = [
   { id: 'push', at: 'push', when: (v) => first(v) && v.loop === 0 && !v.shelves[0]!.items, done: (v) => v.shelves[0]!.items > 0 || v.cash >= 5 },
   { id: 'stock', at: 'stock-0', when: (v) => first(v) && v.loop === 0 && !v.shelves[0]!.items && v.cash >= 5, done: (v) => v.shelves[0]!.items > 0 },
-  { id: 'seat', at: 'seat-0', when: (v, g) => first(v) && !v.cats.length && v.shelves[0]!.items >= 2 && g.s.t > 20, done: (v) => v.cats.length > 0, sec: 90 },
+  { id: 'seat', at: 'seat-0', when: (v) => first(v) && v.loop === 0 && v.cats.length > 0, sec: 14 },
   { id: 'product', at: 'income', when: (v) => first(v) && v.loop === 0 && v.shelves[1]!.items > 0, sec: 14 },
   { id: 'goal', at: 'goal', when: (v, g) => first(v) && v.loop === 0 && (v.shelves[1]!.items > 1 || g.s.t > 200), done: (v) => v.loop > 0, sec: 20 },
   { id: 'why', at: 'income', when: (v, g) => first(v) && (g.s.t > 240 || v.loop > 0), done: () => sheet.value === 'why' || whyRead.value, sec: 20 },
@@ -60,6 +60,14 @@ effect(() => {
   const known = settings.value.hints;
   const next = HINTS.find((h) => !known.includes(h.id) && h.when(v, g) && !h.done?.(v, g));
   if (next) active.value = { id: next.id, since: Date.now(), house: v.spec.seed };
+});
+
+/** The first cat needs nobody to tell her where to sit. From the first Topple on the player decides. */
+effect(() => {
+  if (!frame.value) return;
+  const v = house.value;
+  if (!v || progress.value !== null || !first(v) || v.loop > 0 || v.cats.length || v.shelves[0]!.items < 2 || counter('H') > 0) return;
+  setTimeout(() => { if (!house.peek()?.cats.length) act({ type: 'place', hh: shown.peek(), cat: 'cat_pudding', pos: 0, posture: 'shove' }); });
 });
 
 /** Put next to the thing; it floats over the page and never moves anything. */

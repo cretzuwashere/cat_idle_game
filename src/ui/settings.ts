@@ -9,7 +9,7 @@ export interface Settings {
   motion: 'system' | 'reduced' | 'full';
   notation: Notation;
   hints: string[]; // read already
-  amount: 1 | 10 | 'max'; // items per purchase, the last choice
+  amount: 1 | 'max'; // items per purchase, the last choice
 }
 const KEY = 'cat_idle_game:ui';
 const FRESH: Settings = { sound: true, volume: 0.6, room: false, motion: 'system', notation: 'short', hints: [], amount: 1 };
@@ -23,7 +23,7 @@ function load(): Settings {
       room: raw.room === true,
       motion: raw.motion === 'reduced' || raw.motion === 'full' ? raw.motion : 'system',
       notation: raw.notation === 'scientific' || raw.notation === 'engineering' ? raw.notation : 'short',
-      amount: raw.amount === 10 || raw.amount === 'max' ? raw.amount : 1,
+      amount: raw.amount === 'max' ? raw.amount : 1,
       hints: Array.isArray(raw.hints) ? raw.hints.filter((x) => typeof x === 'string') : [],
     };
   } catch {

@@ -87,6 +87,7 @@ export const HANDLERS: Handlers = {
   // ---------------------------------------------------------------- one house
   push: (g, a) => g.withHouse(a.hh, (h) => h.push()),
   stock: (g, a) => g.withHouse(a.hh, (h) => h.stock(a.goods, a.count)),
+  stockAll: (g, a) => g.withHouse(a.hh, (h) => h.stockAll()),
   sweep: (g, a) => g.withHouse(a.hh, (h) => h.sweep(a.goods)),
   dash: (g, a) => g.withHouse(a.hh, (h) => h.dash()),
   topple: (g, a) => g.withHouse(a.hh, (h) => h.topple()),

@@ -319,6 +319,7 @@ export type Action =
   // one house
   | { type: 'push'; hh: HouseholdId }
   | { type: 'stock'; hh: HouseholdId; goods: number; count: number | 'max' }
+  | { type: 'stockAll'; hh: HouseholdId } // the top order, then always the cheapest next item
   | { type: 'sweep'; hh: HouseholdId; goods: number }
   | { type: 'dash'; hh: HouseholdId }
   | { type: 'place'; hh: HouseholdId; cat: CatId; pos: number; posture: PostureId }

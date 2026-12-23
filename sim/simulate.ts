@@ -117,7 +117,7 @@ export const ROAD: ReadonlySet<HouseKind> = new Set<HouseKind>(['lot', 'corner',
 /** What makes a player look at the screen. */
 const NEWS = new Set<GameEvent['type']>(['topple', 'houseStart', 'houseEnd', 'idle', 'choice', 'gain', 'level', 'seen', 'runStart', 'runEnd', 'draft', 'moonPush', 'moonFalls']);
 /** Presses that need no thought, or are the business of an automation later. */
-const ROUTINE = new Set<Action['type']>(['policy', 'auto', 'presence', 'stock', 'sweep', 'dash', 'topple', 'treat', 'pushMoon']);
+const ROUTINE = new Set<Action['type']>(['policy', 'auto', 'presence', 'stock', 'stockAll', 'sweep', 'dash', 'topple', 'treat', 'pushMoon']);
 const DAY = 86400;
 const STUCK = 6 * 3600;
 

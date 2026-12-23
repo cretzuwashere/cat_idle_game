@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { CatId } from '../../engine/index.ts';
 import { FxLayer } from '../../art/index.tsx';
+import { fmtGain } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
 import { act, beat, house, onGame, refusal, shown } from '../bridge.ts';
 import { waits } from '../registry.ts';
@@ -20,7 +21,7 @@ import { HelpersPanel, PlansPanel, useHelpers, usePlans } from './Helpers.tsx';
 import { Hint } from './Hints.tsx';
 import { HouseDone } from './HouseDone.tsx';
 import { Households } from './Households.tsx';
-import { amount, betterSeat, chooseAmount, crew, FALLS, leaning, open, sheet, seatsNow, shows, type Amount, type SheetId } from './model.ts';
+import { allOffer, amount, betterSeat, buysAll, chooseAmount, crew, FALLS, leaning, open, sheet, seatsNow, shows, type Amount, type SheetId } from './model.ts';
 import { HouseFall, StampView } from './Moments.tsx';
 import { PushLayer } from './push.tsx';
 import { HouseHead, RulesSheet } from './Rules.tsx';
@@ -50,10 +51,12 @@ export function HouseScreen() {
   const slim = useComputed(() => !two.value && !!house.value && (house.value.spec.kind !== 'first' || house.value.shelves.length >= 4));
   const see = useComputed(() => Object.entries(shows.value).filter(([, on]) => on).map(([k]) => k).join(' '));
   if (!has.value) return <><Households />{falling.value ? <HouseFall /> : <HouseDone />}</>;
-  const tools = !two.value && see.value.includes('cats');
+  const panels = see.value.includes('panels');
+  const next = see.value.includes('next');
+  const tools = !two.value && panels;
   const cats = <Panel title={t('cats')} id="cats"><CatsPanel /></Panel>;
   return (
-    <main class={`house${tools && slim.value ? ' house-slim' : ''}`}>
+    <main class={`house${tools && slim.value ? ' house-slim' : ''}${panels ? '' : ' house-alone'}`}>
       <div class="room">
         <Households />
         <HouseHead slim={slim.value} />
@@ -63,16 +66,16 @@ export function HouseScreen() {
         <Wall />
         <ActionBar />
       </div>
-      {three.value && (
+      {three.value && panels && (
         <aside class="side side-left">
-          <Slot name="aside" />
+          {next && <Slot name="aside" />}
           {see.value.includes('why') && <Panel title={t('whyTitle')} id="why"><WhyPanel /></Panel>}
           {later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
         </aside>
       )}
-      {two.value && (
+      {two.value && panels && (
         <aside class="side side-right">
-          {!three.value && <Slot name="aside" />}
+          {!three.value && next && <Slot name="aside" />}
           {see.value.includes('cats') && <><SelectedShelf />{cats}</>}
           {!three.value && later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
           {plans.value && <Panel title={t('plans')} id="plans"><PlansPanel /></Panel>}
@@ -143,7 +146,7 @@ function Floor() {
 }
 
 // ---------------------------------------------------------------- below the thumb
-const AMOUNTS: Amount[] = [1, 10, 'max'];
+const AMOUNTS: Amount[] = [1, 'max'];
 
 /** after the first Topple of all */
 const useLater = () => useComputed(() => (house.value?.loop ?? 0) > 0 || (house.value?.habits.length ?? 0) > 0 || house.value?.spec.kind !== 'first');
@@ -165,12 +168,23 @@ function ActionBar() {
           {AMOUNTS.map((x) => <button key={x} aria-pressed={amount.value === x} onClick={() => { chooseAmount(x); }}>{x === 'max' ? t('max') : `×${x}`}</button>)}
         </div>
       )}
+      <BuyAll />
       <Hint at="amount" />
       <button class={`btn topple${ready.value ? ' btn-main topple-ready' : ''}`} aria-disabled={!ready.value} onClick={() => { if (act({ type: 'topple', hh }).ok) afterMoment(() => { if (house.value?.draft) sheet.value = 'draft'; }); }}>
         {t('topple')}
       </button>
       <p class="sr" role="status">{no}</p>{/* the eye sees the button shake */}
     </div>
+  );
+}
+
+function BuyAll() {
+  const count = useComputed(() => allOffer.value?.count ?? 0);
+  const gain = useComputed(() => (allOffer.value ? fmtGain(allOffer.value.gain) : '–'));
+  if (!buysAll.value) return null;
+  return (
+    <button class="btn buy-all" aria-disabled={count.value === 0} aria-label={t('buyAllLabel', { n: count.value, gain: gain.value })} data-testid="buy-all"
+      onClick={() => act({ type: 'stockAll', hh: shown.value })}><span>{t('buyAll')}</span><small class="num">{gain}</small></button>
   );
 }
 
@@ -184,8 +198,9 @@ function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; sli
   const later = useLater();
   const draft = useComputed(() => !!house.value?.draft);
   const next = useComputed(() => { beat.value; return waits.value() || undefined; });
+  const ahead = useComputed(() => shows.value.next);
   const goal = useComputed(() => { const top = house.value?.shelves.find((s) => s.need !== null); return top ? `${top.items}/${top.need}` : ''; });
-  const many = 1 + [later.value, plans, helpers, filled('aside')].filter(Boolean).length >= 3;
+  const many = 1 + [later.value, plans, helpers, ahead.value && filled('aside')].filter(Boolean).length >= 3;
   return (
     <div class={`tools${slim ? ' tools-slim' : many ? ' tools-many' : ''}`}>
       {slim && <><Tool id="goal" icon="down" label={t('goalShort')} count={goal} /><Hint at="goal" /></>}
@@ -193,7 +208,7 @@ function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; sli
       {later.value && (draft.value ? <Tool id="draft" icon="card" label={t(slim ? 'habitShort' : 'chooseHabitShort')} {...(slim ? { count: '!' } : {})} hot /> : <Tool id="habits" icon="card" label={t('habits')} count={habits} />)}
       {plans && <Tool id="plans" icon="plan" label={t('plans')} />}
       {helpers && <Tool id="helpers" icon="helper" label={t('helpers')} />}
-      {filled('aside') && <Tool id="more" icon="street" label={t('nextShort')} count={next.value === undefined ? undefined : <span class="badge">{next}<span class="sr"> {t('waiting')}</span></span>} />}
+      {ahead.value && filled('aside') && <Tool id="more" icon="street" label={t('nextShort')} count={next.value === undefined ? undefined : <span class="badge">{next}<span class="sr"> {t('waiting')}</span></span>} />}
       <Hint at="cats" />
     </div>
   );

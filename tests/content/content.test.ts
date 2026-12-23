@@ -343,8 +343,8 @@ describe('the engine knows every name', () => {
     const sets = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const h = House.start(firstHouse(seed));
-      h.s.cash = 1e150;
-      h.stock(h.top, 1);
+      h.s.items[h.top] = h.need; // the cards come with the Topple
+      expect(h.topple().ok).toBe(true);
       const { cards } = h.s.drafts[0]!;
       expect(new Set(cards).size, `seed ${seed}`).toBe(3);
       for (const id of cards) expect(`${id}: ${ruleAt(id)}`).not.toMatch(/sweep|swept|rubble|zoomies|nap|stare|knead/i);

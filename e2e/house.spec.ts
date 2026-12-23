@@ -82,7 +82,7 @@ test('the whole first house, played with the buttons on the screen', async ({ pa
   expect(minutes).toBeGreaterThan(20);
 });
 
-test('stock ×10 and Max, and the price is the one that is paid', async ({ page }) => {
+test('stock one by one and Max, and the price is the one that is paid', async ({ page }) => {
   await page.clock.install(); // the game stands still between the steps, so amounts can be compared
   // rich enough for the next ten: the test is about the buttons, not about waiting for money
   await openWith(page, played(20, { edit: (g) => { g.houses[0]!.s.cash += g.houses[0]!.income * 36_000; } }), ALL_READ);
@@ -103,13 +103,29 @@ test('stock ×10 and Max, and the price is the one that is paid', async ({ page 
     await page.clock.runFor(200);
     return { more: await items() - before.items, paid: before.cash - await cash(), ...before };
   };
-  const ten = await buy('×10');
-  expect(ten.more).toBe(10);
-  expect(Math.abs(ten.paid - ten.price)).toBeLessThan(ten.cash * 0.01); // both amounts are shown with three digits
+  const one = await buy('×1');
+  expect(one.more).toBe(1);
+  expect(Math.abs(one.paid - one.price)).toBeLessThan(one.cash * 0.01); // both amounts are shown with three digits
   const max = await buy('Max');
   expect(max.more).toBeGreaterThan(0);
   expect(max.price).toBeLessThanOrEqual(max.cash * 1.01);
   expect(Math.abs(max.paid - max.price)).toBeLessThan(max.cash * 0.01);
+});
+
+test('Buy all: one tap for the whole wall, and the income grows by what the button said', async ({ page }) => {
+  await page.clock.install();
+  await openWith(page, played(20, { edit: (g) => { g.houses[0]!.s.cash += g.houses[0]!.income * 600; } }), ALL_READ);
+  await page.clock.runFor(1000);
+  const all = page.getByTestId('buy-all');
+  const said = (await all.locator('small').textContent())!;
+  const n = Number(/Buy all: (\d+) items/.exec((await all.getAttribute('aria-label'))!)![1]);
+  expect(n).toBeGreaterThan(3);
+  expect(said).toMatch(/^[+×]/);
+  const items = async () => (await page.getByTestId('items').allTextContents()).reduce((a, x) => a + parseInt(x, 10), 0);
+  const before = await items();
+  await all.click(); // time stands still: the new income has bought nothing yet
+  await expect(page.locator('.tag:not([aria-disabled="true"])')).toHaveCount(0); // nothing is left that could be paid
+  expect(await items()).toBe(before + n);
 });
 
 test('a Sweep: before and after are shown first, then the rubble is what was promised', async ({ page }) => {
@@ -131,7 +147,9 @@ test('a refused action says why and changes nothing', async ({ page }) => {
 });
 
 test('Topple, then a Habit is chosen', async ({ page }) => {
-  await openWith(page, played(60, { until: (g) => g.view(0)?.loop === 2, edit: fillTop }), ALL_READ);
+  const chosen = (g: Game) => { while (g.houses[0]!.s.drafts.length) g.dispatch({ type: 'habit', hh: 0, card: 0 }); }; // the bot stops right after a Topple, with its cards still on the table
+  await openWith(page, played(60, { until: (g) => g.view(0)?.loop === 2, edit: (g) => { chosen(g); fillTop(g); } }), ALL_READ);
+  await expect(page.getByRole('button', { name: /Choose a Habit/ })).toHaveCount(0); // the reward comes after the Topple
   await button(page, 'Topple').click();
   const draft = page.getByTestId('draft');
   await expect(draft).toBeVisible();

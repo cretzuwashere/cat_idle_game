@@ -19,6 +19,7 @@ import { bump, count, own, show } from './unlocks.ts';
 /** Game seconds for the second star; null = this house has no Van, no par and no stars. */
 export function parOf(spec: HouseSpec): number | null {
   const share = BALANCE.star2[spec.base.vanSec ?? 0];
+  if (spec.kind === 'first' && share !== undefined) return BALANCE.star2First;
   return share === undefined ? null : share * spec.loops.length * BALANCE.loopSec * spec.pace;
 }
 /** Majors that take turns are judged by the loops they ruled. */

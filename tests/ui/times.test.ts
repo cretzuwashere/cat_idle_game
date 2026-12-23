@@ -205,23 +205,27 @@ describe('the Topple clock, played by hand', () => {
 
   it('answers a purchase at once, and a bad Sweep makes it go up', () => {
     // a moment with something sensible to buy, and a Sweep that the engine says costs half a minute
-    const hurts = (g: Game) => {
+    const bad = (g: Game): number | undefined => {
       const [h, now] = [g.houses[0]!, g.houseNow(0)];
-      const swept = h.fork();
-      const goods = h.goodsAt.filter((x) => x !== h.top).at(-1)!;
-      swept.settle(now);
-      return sensible(g).length > 0 && swept.sweep(goods).ok && estimateLoop(swept, null, now, LOOKAHEAD, 4e5).sec > estimateLoop(h, null, now, LOOKAHEAD, 4e5).sec + 30;
+      const left = estimateLoop(h, null, now, LOOKAHEAD, 4e5).sec;
+      return h.goodsAt.find((x) => {
+        const swept = h.fork();
+        swept.settle(now);
+        return x !== h.top && swept.sweep(x).ok && estimateLoop(swept, null, now, LOOKAHEAD, 4e5).sec > left + 30;
+      });
     };
-    const minute = Array.from({ length: 24 }, (_, i) => 20 + i * 2).find((m) => hurts(byHand(m)));
+    /** by then the bot has often spent its Zoomies; the test needs one Sweep */
+    const withZoomies = (m: number) => { const g = byHand(m); const h = g.houses[0]!; h.s.zoom = Math.max(h.s.zoom, h.st.zoomBank); h.refresh(); return g; };
+    const minute = Array.from({ length: 14 }, (_, i) => 20 + i * 2).find((m) => { const g = withZoomies(m); return sensible(g).length > 0 && bad(g) !== undefined; });
     need(minute, 'in no minute of house 1 a Sweep hurts');
-    const g = byHand(minute);
+    const g = withZoomies(minute);
     const before = loopTime(g, 0)!;
     const [good] = sensible(g);
     g.dispatch({ type: 'stock', hh: 0, goods: good!, count: 1 });
     expect(loopTime(g, 0)!).toBeLessThanOrEqual(before);
     const now = loopTime(g, 0)!;
-    // the highest shelf below the top: its sweep hurts most
-    const goods = g.houses[0]!.goodsAt.filter((x) => x !== g.houses[0]!.top && !g.houses[0]!.whySweep(x)).at(-1)!;
+    const goods = bad(g);
+    need(goods !== undefined, 'after the purchase no Sweep hurts any more');
     expect(clockChange(g, 0, { type: 'sweep', goods })).toBeGreaterThan(20);
     expect(g.dispatch({ type: 'sweep', hh: 0, goods })).toEqual({ ok: true });
     expect(loopTime(g, 0)!).toBeGreaterThan(now + 20);

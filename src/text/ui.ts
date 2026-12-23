@@ -32,6 +32,8 @@ export const UI_TEXT: Record<string, string> = {
   atOnce: 'at once',
   seconds: '{n} s',
   max: 'Max',
+  buyAll: 'Buy all', // the top order first, then always the cheapest
+  buyAllLabel: 'Buy all: {n} items, income {gain}',
   amount: 'Items per purchase',
   waiting: 'waiting',
   messages: 'Messages',
@@ -253,12 +255,12 @@ export const UI_TEXT: Record<string, string> = {
   // hints of the first minutes: one line, once
   'hint.push': 'Push the saucer. It is close to the edge anyway.',
   'hint.stock': `${upper(inWords(SHELVES[0]!.p))} pieces buy the next saucer.`,
-  'hint.seat': 'Pudding could sit up here. Tap the shelf.',
+  'hint.seat': 'Pudding helps. The more saucers, the harder she pushes.',
   'hint.product': 'Shelves multiply each other.',
   'hint.goal': 'Fill the top shelf and it all Topples.',
   'hint.why': 'Tap your income to see where it comes from.',
   'hint.sweep': 'A Sweep trades items for rubble that stays.',
-  'hint.max': 'Max buys as many as you can pay.',
+  'hint.max': 'Max: every tap buys as many as you can pay.',
   'hint.full': 'Enough Zoomies. Sweep now, or after two more items?',
   'hint.nap': 'A napping cat charges Zoomies faster.',
   'hint.second': 'Room for a second cat. Seat her.',
