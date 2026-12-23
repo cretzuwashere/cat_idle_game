@@ -1,7 +1,7 @@
 // Plays the sounds. Silent until the first touch or key, and careful that a house that plays by itself never becomes noise.
 import type { GameEvent } from '../engine/index.ts';
 import { cueOf, type Cue } from './cues.ts';
-import { ambient, draw, SOUNDS, type SoundName } from './sounds.ts';
+import { SOUNDS, TAKES, type SoundName, type Take } from './sounds.ts';
 import { RATE } from './synth.ts';
 
 export interface SoundSettings {
@@ -32,14 +32,30 @@ export interface SoundPlayer {
   listen(page: Document): () => void;
 }
 
+/** The part of Worker we use: gets a Take, answers with its samples. */
+export interface Drawer {
+  postMessage(take: Take): void;
+  onmessage: ((e: { data: Float32Array<ArrayBuffer> }) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  terminate(): void;
+}
+
 interface Options {
   context?: () => AudioContext;
+  drawer?: () => Drawer;
   now?: () => number; // ms
 }
 
-export function createSound({ context = () => new AudioContext(), now = () => performance.now() }: Options = {}): SoundPlayer {
+const ownWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as Drawer;
+
+export function createSound({ context = () => new AudioContext(), drawer = ownWorker, now = () => performance.now() }: Options = {}): SoundPlayer {
   const settings: SoundSettings = { volume: 0.6, muted: false, ambient: false };
-  const buffers = new Map<string, AudioBuffer>();
+  const buffers = new Map<Take, AudioBuffer>();
+  /** still to be drawn, one at a time, the next one first */
+  let todo = [...TAKES];
+  let worker: Drawer | null = null;
+  let drawing: Take | null = null;
+  let lost = false; // no worker to be had
   const lastAt = new Map<SoundName, number>();
   let voices: { until: number; peak: number; volume: GainNode }[] = [];
   let ctx: AudioContext | null = null;
@@ -49,25 +65,64 @@ export function createSound({ context = () => new AudioContext(), now = () => pe
   let autoAt = -Infinity;
   let count = 0;
 
-  const buffer = (key: string, make: () => Float32Array<ArrayBuffer>): AudioBuffer => {
-    let b = buffers.get(key);
-    if (!b) {
-      const data = make();
-      b = ctx!.createBuffer(1, data.length, RATE);
-      b.copyToChannel(data, 0);
-      buffers.set(key, b);
-    }
-    return b;
-  };
   /** The ear hears doubling, not adding: half way up should sound half as loud. */
   const level = () => (settings.muted ? 0 : Math.min(1, Math.max(0, settings.volume)) ** 2);
+
+  /** Has the next one drawn, beside the page. While sound is off nothing is, not even the one just begun. */
+  function prepare(): void {
+    if (!ctx || level() === 0 || !todo.length) {
+      worker?.terminate();
+      worker = drawing = null;
+      return;
+    }
+    if (drawing) return;
+    try {
+      worker ??= hire();
+      drawing = todo[0]!;
+      worker.postMessage(drawing);
+    } catch { giveUp(); }
+  }
+  function hire(): Drawer {
+    const w = drawer();
+    w.onmessage = ({ data }) => {
+      if (w !== worker || !ctx || !drawing) return;
+      const b = ctx.createBuffer(1, data.length, RATE);
+      b.copyToChannel(data, 0);
+      buffers.set(drawing, b);
+      todo = todo.filter((take) => take !== drawing);
+      drawing = null;
+      apply();
+    };
+    w.onerror = giveUp;
+    return w;
+  }
+  /** No worker, no more sounds: the game is complete without them, and drawing here would hold it up. */
+  function giveUp(): void {
+    lost = true;
+    todo = [];
+    prepare();
+  }
+  /** One of the takes that are ready. If there is none yet, this time stays silent and the sound is drawn next. */
+  function ready(sound: SoundName): AudioBuffer | undefined {
+    const { takes } = SOUNDS[sound];
+    for (let i = 0; i < takes; i++) {
+      const b = buffers.get(`${sound}:${(count + i) % takes}`);
+      if (b) return b;
+    }
+    const first: Take = `${sound}:0`;
+    if (todo.includes(first)) todo = [first, ...todo.filter((take) => take !== first)];
+    return undefined;
+  }
 
   function apply(): void {
     if (!ctx || !master) return;
     master.gain.setTargetAtTime(level(), ctx.currentTime, 0.03); // no click
-    if (settings.ambient && !room) {
+    const air = buffers.get('ambient');
+    todo = todo.filter((take) => take !== 'ambient');
+    if (settings.ambient && !air && !lost) todo.push('ambient');
+    if (settings.ambient && !room && air) {
       room = ctx.createBufferSource();
-      room.buffer = buffer('ambient', ambient);
+      room.buffer = air;
       room.loop = true;
       room.connect(master);
       room.start();
@@ -75,6 +130,7 @@ export function createSound({ context = () => new AudioContext(), now = () => pe
       room.stop();
       room = null;
     }
+    prepare();
   }
 
   function touch(): void {
@@ -97,6 +153,8 @@ export function createSound({ context = () => new AudioContext(), now = () => pe
     const t = now();
     const def = SOUNDS[sound];
     if (t - (lastAt.get(sound) ?? -Infinity) < def.gap || (auto && t - autoAt < AUTO_GAP)) return;
+    const buffer = ready(sound);
+    if (!buffer) return;
     const gain = auto ? AUTO_LEVEL : 1;
     const peak = def.peak * gain;
     voices = voices.filter((v) => v.until > t);
@@ -107,10 +165,9 @@ export function createSound({ context = () => new AudioContext(), now = () => pe
     if (voices.length >= VOICES || voices.reduce((sum, v) => sum + v.peak, AMBIENT_PEAK + peak) > BUDGET) return;
     lastAt.set(sound, t);
     if (auto) autoAt = t;
-    const take = count++ % def.takes;
     const source = ctx.createBufferSource();
-    source.buffer = buffer(`${sound}:${take}`, () => draw(sound, take));
-    const rate = pitch * (0.97 + 0.012 * (count % 6)); // never twice the same
+    source.buffer = buffer;
+    const rate = pitch * (0.97 + 0.012 * (++count % 6)); // never twice the same
     source.playbackRate.value = rate;
     const volume = ctx.createGain();
     volume.gain.value = gain;

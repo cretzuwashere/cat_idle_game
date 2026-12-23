@@ -35,7 +35,7 @@ export const RUNS: RunTable = {
   eclipse: rows([2.95, 2.95, 2.9, 2.9], ECLIPSE, (n) => ({ shelves: [2, 8 + n], commissions: n < 4 ? 5 : 3 })),
   // Eight phases, PHASES has the shelves. Commissions = ropes per phase.
   moon: [
-    { lots: 8, pace: 3.15, lotDecades: 40, allow: 4, van: 180, hard: [0.4, 0.4], shelves: [5, 12], floors: 2, posts: 6, commissions: 3 },
+    { lots: 8, pace: 3.15, lotDecades: 40, allow: 4, van: 180, hard: [0.4, 0.4], shelves: [5, 12], floors: 2, posts: 6, commissions: 4 },
   ],
   finale: [
     { lots: 1, pace: 1.2, lotDecades: 0, allow: 4, van: 60, hard: [0.55, 0.55], shelves: [3, 12], floors: 1, posts: 6, commissions: 3 },
@@ -64,5 +64,7 @@ export const HOUSE_MODES: HouseModeTable = {
 
 /** Posts of house 1 by loop (GDD 5.1). */
 export const FIRST_HOUSE_POSTS = [1, 1, 2, 2, 3, 3];
+/** Top items of house 1 by loop. */
+export const FIRST_HOUSE_NEED = [3, 3, 3, 3, 3, 3];
 /** The Lean starts earlier in house 1. */
 export const FIRST_HOUSE_LEAN = 420;

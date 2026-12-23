@@ -1,10 +1,10 @@
 // Main thread cost of the real page, measured with Chrome tracing on production builds. Several builds can run in turns, so that a
 // busy computer hits all of them alike:
 //   node tests-manual/perf.ts new=http://localhost:5195/cat_idle_game/ old=http://localhost:5195/base/ --scenes=start,wall --runs=3
-// Options: --cpu=4 (slowdown), --sec=6 (length of one window), --top=12 (rows of the cost list), --head (visible window), --why (also record who dirtied style and layout: slow), --save=file (raw trace), --cache=folder (keep the saves)
+// Options: --cpu=4 (slowdown), --sec=6 (length of one window), --top=12 (rows of the cost list), --head (visible window), --why (also record who dirtied style and layout: slow), --save=file (raw trace), --cache=folder (keep the saves), --settle=14 (seconds before late, watch and hidden)
 // --silent takes the sound away: its first use costs a long task, which hides the ones of the page.
 // --css=name:rules adds rules to the page of one build: the quickest way to learn what a rule or an animation costs.
-// Scenes: start, wall (Push 8 times a second), idle, late (three households, all by hand), watch (the same, all automatic), hidden, topple, fall, cats, tabs (longest task), long (leaks; --sec=240).
+// Scenes: start, wall (Push 8 times a second), idle, late (three households, all by hand), watch (the same, all automatic), hidden, topple, fall, cats, tabs (longest task), long (leaks; --sec=240 --clock=20, --from=eclipse-3 starts late).
 // Busy = sum of all tasks of the main thread, without any probe in the page. Cpu = the same as processor time: other programs and the
 // slowdown do not count in it, so it is the number to compare on a busy computer. Gaps = a second window with a requestAnimationFrame probe.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +21,7 @@ const opt = (name: string, or: string) => args.find((a) => a.startsWith(`--${nam
 const builds = args.filter((a) => !a.startsWith('--')).map((a) => a.split(/=(.*)/).slice(0, 2) as [string, string]);
 const scenes = opt('scenes', 'start,wall,late').split(',');
 const [runs, cpu, sec, top] = [Number(opt('runs', '3')), Number(opt('cpu', '4')), Number(opt('sec', '6')), Number(opt('top', '12'))];
+const settle = Number(opt('settle', '14'));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const HINTS = ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'max', 'full', 'nap', 'second', 'packing', 'posture-knead', 'posture-stare', 'posture-nap'];
 
@@ -29,7 +30,7 @@ const fillTop = (g: Game) => { const x = g.view(0)!.shelves.find((s) => s.need !
 const inLoop = (loop: number, edit?: (g: Game) => void) => played(90, { until: (g) => g.view(0)?.loop === loop && g.view(0)!.loopTime > 60, edit });
 const SAVES: Record<string, () => GameState | null | Promise<GameState>> = {
   start: () => null, wall: () => inLoop(5), idle: () => inLoop(5), late: () => milestone('eclipse-3'), hidden: () => milestone('eclipse-3'), watch: () => automated('eclipse-3'),
-  topple: () => inLoop(3, fillTop), fall: () => inLoop(5, fillTop), cats: () => inLoop(5), tabs: () => milestone('eclipse-3'), long: () => null,
+  topple: () => inLoop(3, fillTop), fall: () => inLoop(5, fillTop), cats: () => inLoop(5), tabs: () => milestone('eclipse-3'), long: () => (opt('from', '') ? automated(opt('from', '')) : null),
 };
 
 /** The milestone as it was played: everything that can run by itself does. What an idle phone shows for hours. */
@@ -42,7 +43,7 @@ async function automated(id: string): Promise<GameState> {
 /** Playing a save takes the bot some seconds; --cache=folder keeps it. */
 async function save(scene: string): Promise<GameState | null> {
   const dir = opt('cache', '');
-  const file = `${dir}/perf-${scene}.json`;
+  const file = `${dir}/perf-${scene}${scene === 'long' ? opt('from', '') : ''}.json`;
   if (dir && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
   const state = await SAVES[scene]!();
   if (dir) writeFileSync(file, JSON.stringify(state));
@@ -125,7 +126,7 @@ async function run(browser: Browser, name: string, url: string, scene: string, s
   await page.locator('.head').waitFor();
   for (const a of args) if (a.startsWith(`--css=${name}:`)) await page.addStyleTag({ content: a.slice(name.length + 7) });
   const cdp = await context.newCDPSession(page);
-  await sleep(1500);
+  await sleep(['late', 'watch', 'hidden'].includes(scene) ? settle * 1000 : 1500); // the first seconds after loading go to estimates (engine)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await sleep(1000);
   try {
@@ -179,11 +180,15 @@ async function long(page: Page, cdp: CDPSession, errors: string[]): Promise<Row>
   const count = async () => {
     await cdp.send('HeapProfiler.collectGarbage');
     const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-    const more = await page.evaluate(() => ({ dom: document.querySelectorAll('*').length, moving: document.getAnimations().length, shelves: document.querySelectorAll('.shelf').length }));
-    return `nodes ${m.Nodes} (page ${more.dom}) listeners ${m.JSEventListeners} heap ${(m.JSHeapUsedSize! / 1e6).toFixed(1)} MB animations ${more.moving} audio ${m.AudioHandlers ?? '-'} shelves ${more.shelves}`;
+    const more = await page.evaluate(() => ({ dom: (() => { let n = 1; const w = document.createTreeWalker(document, NodeFilter.SHOW_ALL); while (w.nextNode()) n++; return n; })(), moving: document.getAnimations().length, shelves: document.querySelectorAll('.shelf').length }));
+    return `nodes ${m.Nodes} (${more.dom} in the page) listeners ${m.JSEventListeners} heap ${(m.JSHeapUsedSize! / 1e6).toFixed(1)} MB animations ${more.moving} audio ${m.AudioHandlers ?? '-'} shelves ${more.shelves}`;
   };
   const end = Date.now() + sec * 1000;
-  while (Date.now() < end) { console.log(`   ${Math.round((end - Date.now()) / 1000)} s left: ${await count()}`); await sleep(Math.max(5000, sec * 100)); }
+  while (Date.now() < end) {
+    for (let i = 0; i < 12; i++) { await page.touchscreen.tap(20, 500); await sleep(120); } // a real touch, or there is no sound
+    console.log(`   ${Math.round((end - Date.now()) / 1000)} s left: ${await count()}`);
+    await sleep(Math.max(5000, sec * 100));
+  }
   return { note: `${await count()} ${errors.join(' ')}` };
 }
 

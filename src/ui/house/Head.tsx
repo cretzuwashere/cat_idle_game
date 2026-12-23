@@ -7,7 +7,8 @@ import { house } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { settingsOpen } from '../shell/Settings.tsx';
 import { MoonPic } from './art.tsx';
-import { Hint } from './Hints.tsx';
+import { anchor, Hint } from './Hints.tsx';
+import { useWide } from './HouseScreen.tsx';
 import { open, shows, toGo, unlocked } from './model.ts';
 
 export function useText(read: (v: HouseView) => string) {
@@ -23,8 +24,10 @@ export function Head() {
     const top = v.shelves.find((x) => x.need !== null);
     return eta !== null ? fmtTime(eta) : top ? `${top.items}/${top.need}` : '';
   });
+  const wide = useWide('(min-width: 740px)');
   const goalOn = useComputed(() => shows.value.goal);
   const has = useComputed(() => house.value !== null);
+  const longCash = useComputed(() => cash.value.length > 8); // 4.27e1131
   const zoomies = useComputed(() => !!house.value && unlocked(house.value, 'sweep'));
   return (
     <header class={`head${zoomies.value ? ' head-zoom' : ''}`}>
@@ -32,13 +35,13 @@ export function Head() {
       <h1 class="sr">{t('title')}</h1>
       {has.value ? (
         <div class="money">
-          <p class="cash num"><b data-testid="cash">{cash}</b> <span>{t('smithereens')}</span></p>
+          <p class={`cash num${longCash.value ? ' cash-long' : ''}`}><b data-testid="cash">{cash}</b> <span>{t('smithereens')}</span></p>
           <div class="money-line">
-            <button class="income num" onClick={() => open('why')}>
+            <button class={`income num${anchor.value === 'income' ? ' income-lit' : ''}`} onClick={() => open('why')}>
               <b data-testid="income">{income}</b> {t('perSecond')}<Icon id="down" size={16} /><span class="sr"> {t('whyTitle')}</span>
             </button>
             {goalOn.value && <span class="goal-eta num"><Icon id="clock" size={16} /><span class="sr">{t('topple')} </span><span data-testid="goal-eta">{goal}</span></span>}
-            <Hint at="income" />
+            {wide.value && <Hint at="income" />}
           </div>
         </div>
       ) : <p class="money story head-title">{t('title')}</p>}

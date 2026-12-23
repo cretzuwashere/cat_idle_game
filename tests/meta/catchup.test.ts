@@ -86,7 +86,8 @@ describe('an older version of the content', () => {
 
   it('content that is new or has moved to the front arrives; content that has moved away stays', async () => {
     const catId = (Object.keys(CATS) as (keyof typeof CATS)[]).filter((id) => /^[HLV]:/.test(CATS[id]!.from)).sort((a, b) => Number(CATS[a]!.from.slice(2)) - Number(CATS[b]!.from.slice(2)))[0]!;
-    const late = (Object.keys(MINORS) as (keyof typeof MINORS)[]).find((id) => MINORS[id]!.from === 'H:81')!;
+    const at = (id: keyof typeof MINORS) => (MINORS[id]!.from.startsWith('H:') ? Number(MINORS[id]!.from.slice(2)) : 0);
+    const late = (Object.keys(MINORS) as (keyof typeof MINORS)[]).reduce((a, b) => (at(b) > at(a) ? b : a)); // the last one of all
     const s = await oldSave((c) => {
       delete (c.CATS as Record<string, unknown>)[catId]; // not invented yet
       c.HABITS.hb_sw2!.from = 'H:200'; // was much later
@@ -98,6 +99,7 @@ describe('an older version of the content', () => {
     expect(s.cats[catId]).toBeUndefined();
     expect(s.autos).not.toContain('au_stock');
     expect(late in s.seen && 'da_swap' in s.seen).toBe(true);
+    expect([due(s, late), due(s, 'da_swap')]).toEqual([false, false]); // ahead of their place in this version
 
     const g = Game.load(copy(s));
     expect([...g.caughtUp].sort()).toEqual([catId, 'au_stock', 'hb_sw2', 'sy_corner'].sort());

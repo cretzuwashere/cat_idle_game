@@ -7,7 +7,7 @@ import { name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { toast } from '../toasts.ts';
-import { Build, send, wayFor } from './build.tsx';
+import { Build, send, smallReason, wayFor } from './build.tsx';
 import { Do, Fold, New, Pic, Section, Stars, Tag, useLook } from './parts.tsx';
 import { go, lotName, useView, views } from './read.ts';
 
@@ -17,11 +17,19 @@ export function Extras() {
   return <>{v.calls && <Calls />}{v.dares && <Dares />}{v.free && <Free />}{v.replays && <Replays />}</>;
 }
 
+/** Small houses are played by hand, one at a time: says it once, above the buttons that wait for it. */
+function OneAtATime() {
+  const why = useView(() => (game().houses[0] && isSmall(game().s.households[0]!.order?.kind) ? smallReason() : ''));
+  return why ? <p class="note" data-testid="small-busy">{why}</p> : null;
+}
+const isSmall = (kind?: string): boolean => ['dare', 'call', 'again', 'free'].includes(kind ?? '');
+
 // ---------------------------------------------------------------- Quick Calls and Treats
 function Calls() {
   const v = useView(() => { const c = views().calls(); return { ...c, nextIn: c.nextIn === null ? null : Math.ceil(c.nextIn), best: game().s.calls.best }; });
   return (
     <Section title={t('calls')} note={t('calls.note')} testid="calls" end={<span class="chip num"><Pic name="treat" size={18} />{t('treatsHave', { n: v.treats })}</span>}>
+      {v.stored.length + v.lost.length > 0 && <OneAtATime />}
       <ul class="shelf-list">
         {v.stored.map((id, i) => (
           <li key={`${i} ${id}`} class="souvenir"><Icon id="clock" /><div><b class="story">{name(id)}</b> <New id={id} /><p>{rule(id)}</p>{v.best[id] !== undefined && <p class="muted num">{t('bestTime', { time: fmtTime(v.best[id]!) })}</p>}</div><Build order={{ kind: 'call', id: id as CallId }} testid="call-go">{t('answer')}</Build></li>
@@ -44,6 +52,7 @@ function Dares() {
   const done = v.filter((d) => d.done);
   return (
     <Section title={t('dares')} note={t('dares.note')} testid="dares" end={<span class="chip num">{t('ofAll', { n: done.length, all: Object.keys(DARES).length })}</span>}>
+      {open.length > 0 && <OneAtATime />}
       <ul class="dare-list">{open.map((d) => <Dare key={d.id} id={d.id} />)}</ul>
       {!open.length && <p class="empty">{t('dares.none')}</p>}
       {done.length > 0 && <Fold title={t('dares.done')} count={done.length}>{() => <ul class="plain">{done.map((d) => <li key={d.id}><Icon id="check" size={16} /> <b class="story">{name(d.id)}</b> {t('dares.gave', { what: prize(d.id) })}</li>)}</ul>}</Fold>}

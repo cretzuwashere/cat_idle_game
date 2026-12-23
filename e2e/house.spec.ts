@@ -230,7 +230,9 @@ test('nothing on the wall moves while the numbers run', async ({ page }) => {
     const r = e.getBoundingClientRect();
     return [r.x, r.y, r.width, r.height].map(Math.round).join();
   }).join(' '));
-  await page.waitForTimeout(800); // arrival animations
+  // The shelves arrive once, growing. On a busy computer the first frame comes a second after `load`, so no fixed time will do.
+  await expect(page.locator('.shelf').first()).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => (a as CSSAnimation).animationName !== 'arrive'));
   const first = await places();
   for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); expect(await places()).toBe(first); }
 });

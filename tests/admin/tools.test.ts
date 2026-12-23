@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
 import * as stats from '../../src/admin/stats.ts';
 import {
-  buildWish, clashes, dealDraft, finishHouseNow, finishLoop, finishRunNow, goTo, GROUPS, LENGTH, RESOURCES, ROAD, takeHabit, wishSpec, type HouseWish,
+  buildWish, clashes, dealDraft, finishHouseNow, finishLoop, finishRunNow, goTo, GROUPS, RESOURCES, takeHabit, wishSpec, type HouseWish,
 } from '../../src/admin/tools.ts';
 import * as C from '../../src/content/index.ts';
 import { Game, type CustomId, type HabitId, type LawId, type MinorId, type RunOrder, type TraitId } from '../../src/engine/index.ts';
@@ -13,18 +13,7 @@ const at = (kind: RunOrder['kind'], index = 1, seed = 1) => { const g = Game.cre
 const reload = (g: Game) => { const d = decode(encode(g.s, 0)); expect(d.repairs).toEqual([]); return Game.load(d.state); };
 const keys = <T extends string>(x: Partial<Record<T, unknown>>) => Object.keys(x) as T[];
 
-describe('jumps', () => {
-  // how long a jump may take is checked in e2e/admin.spec.ts
-  test('every run can be reached and plays on', () => {
-    for (const kind of ROAD) for (const index of new Set([1, LENGTH[kind]])) {
-      const g = reload(at(kind, index));
-      expect([g.s.run.kind, g.s.run.index]).toEqual([kind, index]);
-      g.advance(600);
-      expect(g.s.t).toBeGreaterThan(599);
-      for (const [, view] of [['info', stats.info], ['soon', stats.soon], ['extra', stats.extra]] as const) for (const row of view(g)) expect(row.join(' ')).not.toMatch(/undefined|NaN/);
-    }
-  }, 120_000);
-
+describe('jumps (to every run: jumps.test.ts)', () => {
   test('wishes: bylaw, custom and law are the ones chosen', () => {
     const g = Game.create(2);
     const law = keys<LawId>(C.LAWS)[2]!;

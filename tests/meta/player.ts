@@ -4,6 +4,7 @@ import type {
   Action, CatId, Counter, GameEvent, HouseholdId, HouseOrder, KeyId, LandmarkId, MetaViews, RunKind, RunOrder, StarId, TraitId,
 } from '../../src/engine/index.ts';
 import { candidatePlans, defaultRun, Game, metaViews, rng } from '../../src/engine/index.ts';
+import { LONG } from '../long.ts';
 
 /**
  * Houses of a few loops with a very strong push: for this test process only (Vitest gives every test file its own copy of the content).
@@ -29,8 +30,8 @@ export function shortHouses(): void {
   for (const def of Object.values(DARES)) { def!.setup.end = Math.min(def!.setup.end, def!.setup.start + 1); def!.setup.floors = 1; }
 }
 
-/** Time limit for a test or hook that plays a whole game: 1 to 3 s here, but a busy or slow machine may take many times that. */
-export const WHOLE_GAME = 120_000;
+/** Time limit for a test or hook that plays a whole game: 2 to 7 s here, but a busy or slow machine may take many times that. */
+export const WHOLE_GAME = LONG ? 900_000 : 120_000;
 
 export interface Choices {
   /** which run next; null = the default one */
@@ -41,6 +42,11 @@ export interface Choices {
   watch?: (g: Game) => void;
   /** a number: between the decisions somebody else presses buttons at random, sensible or not */
   chaos?: number;
+  /**
+   * Count the times on the cards, as the game does. This player takes the first card whatever it says, so only a test that wants the whole
+   * game as it is needs them: they are three quarters of its work. Without them the slowest card is taken to be the first one.
+   */
+  times?: boolean;
 }
 
 /** After these the player looks at the game again. */
@@ -274,5 +280,9 @@ export class Player {
   }
 }
 
-export const play = (seed: number, choices: Choices = {}): Player => new Player(Game.create(seed), choices);
+export function play(seed: number, choices: Choices = {}): Player {
+  const g = Game.create(seed);
+  g.hurry = !choices.times && !LONG;
+  return new Player(g, choices);
+}
 export const kindIs = (...kinds: RunKind[]) => (g: Game): boolean => kinds.includes(g.s.run.kind);

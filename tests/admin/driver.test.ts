@@ -81,14 +81,3 @@ test('an engine error stops the driver and is shown, not thrown', async () => {
   expect(d.error).toContain('boom');
   expect(d.speed).toBe(1);
 });
-
-test.each([['first', 0], ['litter', 1], ['district', 1], ['country', 1], ['eclipse', 1], ['moon', 1], ['finale', 1], ['endless', 1]] as const)('autoplay moves %s along', async (kind, index) => {
-  const { s } = test_game((g) => { if (kind !== 'first') goTo(g, kind, index); });
-  const d = new Driver(s, { pause: async () => {} });
-  d.setAutoplay(new Autoplay());
-  const r = await d.skip(2 * 3600);
-  expect(d.error).toBe('');
-  expect(r!.topples, JSON.stringify(r)).toBeGreaterThan(0);
-  d.setAutoplay(null);
-  for (const h of s.game.s.households) if (s.game.houses[h.id]) expect(h.policy === null || h.order?.kind === 'finale').toBe(true);
-}, 60_000);

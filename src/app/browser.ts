@@ -3,6 +3,7 @@ import { metaViews } from '../engine/index.ts';
 import type { Slot, Store } from '../save/storage.ts';
 import type { Channel, Locks } from './lock.ts';
 import { Session, type ExportFile } from './session.ts';
+import { RANK, spare } from './spare.ts';
 
 /** localStorage, also where the browser throws at the mere mention of it. */
 export function browserStore(): Store {
@@ -25,8 +26,11 @@ export function openSession(slot: Slot, onFrame: () => void = () => {}): Session
     channel: ifAllowed(() => new BroadcastChannel(`cat_idle_game:${slot}`) as Channel),
     // timers of a hidden page run once a second at best, so it does more each time
     piece: () => (document.hidden ? 200 : 10),
+    counting: 0,
   });
+  const count = (more: () => boolean) => session.count(more); // the times on new cards, beside the game
   const step = () => {
+    if (session.waiting) spare(count, RANK.cards, () => session.late);
     const played = session.tick(); // a long absence goes on for a while; the frames in between show its progress
     onFrame();
     void played.then(onFrame);

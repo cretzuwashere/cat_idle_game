@@ -4,8 +4,8 @@
 // (a save, a bot, a test) gets it counted to the end at once. Nothing of this is in the save: a saved card holds a plain number.
 import type { Game } from '../game.ts';
 import { House } from '../house/house.ts';
-import { candidatePlans } from '../house/plans.ts';
-import { estimateLoop, LOOKAHEAD } from '../house/view.ts';
+import { searchPlans } from '../house/plans.ts';
+import { LOOKAHEAD } from '../house/view.ts';
 import type { Offer } from '../meta-types.ts';
 import type { HabitId, HouseSpec, Plan, Policy } from '../types.ts';
 import { restOf, shiftOf } from './cats.ts';
@@ -14,8 +14,6 @@ import { restOf, shiftOf } from './cats.ts';
 export const WHOLE_HOUSE: Policy = { ...LOOKAHEAD, stockEvery: 1 };
 /** game seconds; a house that takes longer is shown with this */
 const LIMIT = 400_000;
-/** House events in one piece. Few, because one event may hold two hundred purchases: with all automations a whole house is only a hundred events. */
-const PIECE = 8;
 interface Answer { sec: number; finished: boolean }
 
 /**
@@ -28,7 +26,7 @@ const LATER = 4;
 const ROUGH = 20;
 
 /**
- * Plays the house to its end, with a pause every PIECE events. The same moves as estimateHouse in house/view.ts, which cannot
+ * Plays the house to its end, with a pause after every event: late in the game one event may hold two hundred purchases. The same moves as estimateHouse in house/view.ts, which cannot
  * pause and does not know who rests under Union Rules; tests/meta/spec-estimates.test.ts holds the two together elsewhere.
  */
 function* play(start: House, given: Plan | null, habits: readonly HabitId[] | null, limit: number, policy: Policy): Generator<void, Answer> {
@@ -45,7 +43,6 @@ function* play(start: House, given: Plan | null, habits: readonly HabitId[] | nu
       if (wanted || !h.pickHabit(0).ok) h.skipDraft();
     }
   };
-  let n = 0;
   let seats = given;
   while (!h.s.done && h.s.at <= end) {
     const { loop } = h.s;
@@ -58,11 +55,29 @@ function* play(start: House, given: Plan | null, habits: readonly HabitId[] | nu
     while (h.s.loop === loop && !h.s.done && h.next <= end) {
       h.step();
       if (h.s.loop === loop && !h.s.done) answer(); // drafts come in the middle of a loop too, and nobody lets them lie
-      if (++n % PIECE === 0) yield;
+      yield;
     }
     if (h.s.loop === loop && !h.s.done) return { sec: limit, finished: false };
   }
   return { sec: h.s.at * spec.pace, finished: h.s.done && !h.s.lost };
+}
+
+/** estimateLoop of house/view.ts with pauses. */
+function* tryLoop(h: House, plan: Plan, policy: Policy, limit = 6000): Generator<void, Answer> {
+  const copy = h.fork();
+  copy.settle(h.s.at);
+  copy.s.policy = policy;
+  if (!copy.setPlan(plan).ok) return { sec: Infinity, finished: false };
+  copy.refresh();
+  const { loop } = copy.s;
+  const from = h.s.at;
+  const end = from + limit / h.spec.pace;
+  while (copy.s.loop === loop && !copy.s.done && copy.next <= end) {
+    copy.step();
+    yield;
+  }
+  const finished = copy.s.loop !== loop && !copy.s.lost;
+  return { sec: ((finished ? copy.s.at : end) - from) * h.spec.pace, finished };
 }
 
 /** The best seats for the loop that begins. A try stops as soon as it is slower than the best one. */
@@ -70,8 +85,9 @@ function* bestSeats(h: House, last: Plan | null = null): Generator<void, Plan> {
   const policy = { ...h.s.policy, stockEvery: ROUGH };
   let best: Plan | null = null;
   let least: number | undefined;
-  for (const plan of [...(last ? [last] : []), ...candidatePlans(h, last ? LATER : PLANS)]) {
-    const { sec, finished } = estimateLoop(h, plan, h.s.at, policy, least);
+  const found = yield* searchPlans(h, last ? LATER : PLANS);
+  for (const plan of [...(last ? [last] : []), ...found]) {
+    const { sec, finished } = yield* tryLoop(h, plan, policy, least);
     if (!best || (finished && (least === undefined || sec < least))) {
       best = plan;
       if (finished) least = sec;
@@ -91,6 +107,12 @@ export function estimateHouse(start: House, plan: Plan, policy: Policy = LOOKAHE
   let step = work.next();
   while (!step.done) step = work.next();
   return step.value;
+}
+
+/** The same in pieces, for the house as it is at this moment: every call counts one further. undefined = not there yet. */
+export function houseInPieces(house: House, plan: Plan, policy: Policy, limit: number): () => Answer | undefined {
+  const work = play(house.fork(), plan.map((p) => ({ ...p })), null, limit, policy);
+  return () => { const step = work.next(); return step.done ? step.value : undefined; };
 }
 
 /**
@@ -156,39 +178,52 @@ export function estimateLater(g: Game, offers: readonly Offer[], specs: readonly
 }
 
 /** Are the numbers on this card there already? Reading them before that costs time. */
-export const isCounted = (o: Offer): boolean => LAZY.every((field) => !Object.getOwnPropertyDescriptor(o, field)?.get);
+export const isCounted = (o: Offer): boolean => LAZY.every((field) => isPlain(o, field));
+/** Is its time there? The Keys may still wait for the other cards of the lot. */
+export const isTimed = (o: Offer): boolean => isPlain(o, 'estimate');
+const isPlain = (o: Offer, field: (typeof LAZY)[number]): boolean => !Object.getOwnPropertyDescriptor(o, field)?.get;
+
+/** Are there cards whose times are not counted yet? */
+export const isCounting = (g: Game): boolean => !!waiting.get(g)?.length;
 
 /**
  * Counts on as long as `more()` says yes, at least one piece. True = nothing is left to count.
- * For whoever watches the clock on the wall: a few milliseconds in every frame.
+ * For whoever watches the clock on the wall: a few milliseconds in every frame. `first` = these cards before all others; it changes no number.
  */
-export function countEstimates(g: Game, more: () => boolean): boolean {
+export function countEstimates(g: Game, more: () => boolean, first: (o: Offer) => boolean = () => false): boolean {
   const list = waiting.get(g) ?? [];
-  for (let first = true; list.length; first = false) {
-    if (!first && !more()) return false;
-    const { offers, estimates } = list[0]!;
-    const next = estimates.find((x) => !x.done);
-    if (next) { next.next(); continue; }
-    for (const o of offers) for (const field of LAZY) void o[field]; // plain numbers from now on
-    list.shift();
+  const open = (d: Deal, wanted: (o: Offer) => boolean = () => true) => d.offers.findIndex((o, i) => !d.estimates[i]!.done && wanted(o));
+  for (let begun = false; list.length; begun = true) {
+    if (begun && !more()) return false;
+    const deal = list.find((d) => open(d, first) >= 0) ?? list[0]!;
+    const { offers, estimates } = deal;
+    const wanted = open(deal, first);
+    const i = wanted >= 0 ? wanted : open(deal);
+    if (i >= 0) {
+      estimates[i]!.next();
+      if (estimates[i]!.done) void offers[i]!.estimate; // a plain number from now on, however long the others still take
+    }
+    if (open(deal) >= 0) continue;
+    for (const o of offers) for (const field of LAZY) void o[field];
+    list.splice(list.indexOf(deal), 1);
   }
   return true;
 }
 
 // ---------------------------------------------------------------- the saved plan in a house it was not made for
-/** The saved plan is worth a word when it takes this much longer than good seats... */
+/** The saved plan does well as long as it takes no longer than this times good seats in every loop. */
 const MISFIT = 1.5;
-/** Seats are suggested when they are faster than it by this much, although they too are kept for the whole house. */
-const HELPS = 1.2;
-/** suggested: null = no plan does well here from the first loop to the last; the cats want new seats after every Topple */
-export interface Misfit { sec: number; suggested: { plan: Plan; sec: number } | null }
+/** Two times that differ by less than this are one: only beyond it other seats are looked for, and suggested. They too are kept for the whole house. */
+const HELPS = 1.1;
+/** sec = with the saved plan in every loop. suggested null = nothing to gain, or (fits false) no plan does well from the first loop to the last */
+export interface Misfit { sec: number; fits: boolean; suggested: { plan: Plan; sec: number } | null }
 interface Look { about: string; saved: Estimate; seats: Generator<void, Plan>; plan: Plan | null; other: Estimate | null }
 const looks = new WeakMap<Offer, Look>();
 
-/** null = the saved plan does well here, or there is none. undefined = still counting: `more()` said no. Not in the save, changes nothing. */
+/** null = there is no saved plan. undefined = still counting: `more()` said no. Not in the save, changes nothing. */
 export function misfitOf(offer: Offer, spec: HouseSpec, saved: Plan, more: () => boolean): Misfit | null | undefined {
   if (!saved.length) return null;
-  if (!isCounted(offer)) return undefined;
+  if (!isTimed(offer)) return undefined;
   const about = JSON.stringify([saved, spec]);
   let x = looks.get(offer);
   if (x?.about !== about) {
@@ -198,7 +233,8 @@ export function misfitOf(offer: Offer, spec: HouseSpec, saved: Plan, more: () =>
   }
   for (; !x.saved.done; x.saved.next()) if (!more()) return undefined;
   const sec = x.saved.finish();
-  if (sec <= MISFIT * offer.estimate) return null;
+  const fits = sec <= MISFIT * offer.estimate;
+  if (sec <= HELPS * offer.estimate) return { sec, fits, suggested: null };
   while (!x.plan) {
     if (!more()) return undefined;
     const step = x.seats.next();
@@ -207,5 +243,5 @@ export function misfitOf(offer: Offer, spec: HouseSpec, saved: Plan, more: () =>
   x.other ??= new Estimate(spec, x.plan);
   for (; !x.other.done; x.other.next()) if (!more()) return undefined;
   const other = x.other.finish();
-  return { sec, suggested: other * HELPS < sec ? { plan: x.plan, sec: other } : null };
+  return { sec, fits, suggested: other * HELPS < sec ? { plan: x.plan, sec: other } : null };
 }

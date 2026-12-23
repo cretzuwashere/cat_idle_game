@@ -54,13 +54,14 @@ describe('easeOf where nothing was measured', () => {
   });
   it('stays near its known parts: at most half a decade beyond them', () => {
     const at = (law: string[], m: string[], posts: number, k: number) => easeOf(law, m, posts, k);
+    const rounded = 0.02; // the cells are stored with two digits, and up to three of them add up
     for (const law of [[], ...Object.keys(LAWS).map((x) => [x])]) for (let i = 0; i < majors.length; i++) {
       const [a, b, c] = [0, 1, 4].map((d) => majors[(i + d) % majors.length]!) as [TraitId, TraitId, TraitId];
       for (const posts of [3, 5, 6]) for (const k of [2, 3, 4]) {
         const parts = [[], [a], [b], [c], [a, b], [a, c], [b, c]].map((m) => at(law, m, posts, k));
         const e = at(law, [a, b, c], posts, k);
-        expect(e, `${law} ${a} ${b} ${c} ${posts} ${k}`).toBeLessThanOrEqual(Math.max(...parts) + 0.5 + 1e-9);
-        expect(e).toBeGreaterThanOrEqual(Math.min(...parts) - 0.5 - 1e-9);
+        expect(e, `${law} ${a} ${b} ${c} ${posts} ${k}`).toBeLessThanOrEqual(Math.max(...parts) + 0.5 + rounded);
+        expect(e).toBeGreaterThanOrEqual(Math.min(...parts) - 0.5 - rounded);
       }
     }
   });

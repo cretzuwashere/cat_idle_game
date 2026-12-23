@@ -5,6 +5,7 @@ import { fmt, fmtMul } from '../../format.ts';
 import { t } from '../../text/index.ts';
 import { calm } from '../settings.ts';
 import { falling, stamp } from './effects.ts';
+import { heavierText } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
 /** "Push ×3", the old value rolling to the new one, and what stands there now. */
@@ -33,6 +34,7 @@ export function StampView() {
         <b class="story">{s.upstairs ? t('stamp.upstairs') : more ? t('stamp.push', { x: fmtMul(gain) }) : t('topple')}</b>
         {more && <span class="num stamp-roll"><span>{fmt(s.from)}</span> → <span ref={roll}>{fmt(calm.peek() ? s.to : s.from)}</span></span>}
         {s.goods !== null && <span class="stamp-new">{t('stamp.shelf', { shelf: shelfName(s.goods) })}</span>}
+        {s.heavier !== 1 && <span class="stamp-weight num">{heavierText(s.heavier)}</span>}
       </div>
     </div>
   );

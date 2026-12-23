@@ -1,7 +1,7 @@
 // The only place that knows wall clock time. Owns the running game of one slot: ticking, absence, saving.
 // API for the screens: ai-memory/reports/W9.md. The browser side (storage, locks, page events) is in browser.ts.
 import { BALANCE } from '../content/index.ts';
-import { countEstimates, Game, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
+import { countEstimates, Game, isCounting, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
 import { decode, encode, fromText, toText, type Loaded, type Owed } from '../save/envelope.ts';
 import { SaveError, type SaveProblem } from '../save/error.ts';
 import {
@@ -11,7 +11,10 @@ import { tipFor } from './tip.ts';
 import { tabLock, type Channel, type Locks, type TabLock } from './lock.ts';
 
 const SAVE_EVERY = 10_000; // ms
-const COUNT = 16; // ms per tick for the estimates on new cards
+/** A save would have to finish the times on new cards at once, so it waits for them: after so many ms they are counted faster... */
+const SAVE_LATE = 10_000;
+/** ...and after so many it waits no longer */
+const SAVE_NOW = 50_000;
 const DAY = 20 * 3_600_000; // ms, age at which the `day` copy is replaced
 const CLOCK_BACK = 60; // s. Computers correct their clock by less all the time: not worth a word
 const MAX_IMPORT = 8_000_000; // characters
@@ -26,6 +29,8 @@ export interface SessionOptions {
   pause?: () => Promise<void>;
   /** ms of one such piece */
   piece?: () => number;
+  /** ms per tick for the times on new cards; 0 = none, whoever has time calls count() */
+  counting?: number;
   /** with this the session waits for its turn: one tab plays */
   locks?: Locks | null;
   channel?: Channel | null;
@@ -103,6 +108,7 @@ export class Session {
   private owed: Owed | null = null;
   private triedAt = 0; // last attempt to save
   private saveSoon = false;
+  private dueAt: number | null = null; // since when a save has been waiting for the times on new cards, by the stopwatch
   private busy = false;
   /** what we read or wrote last in the main slot; undefined = we could not even look, so nothing may be written */
   private mine: string | null | undefined;
@@ -114,7 +120,7 @@ export class Session {
 
   constructor(options: SessionOptions) {
     this.o = {
-      now: () => Date.now(), mono: options.now ?? (() => performance.now()), pause: () => new Promise((done) => setTimeout(done)), piece: () => 8,
+      now: () => Date.now(), mono: options.now ?? (() => performance.now()), pause: () => new Promise((done) => setTimeout(done)), piece: () => 8, counting: 16,
       locks: null, channel: null, credit: () => BALANCE.offline.credit, ...options,
     };
     this.mono = this.o.mono();
@@ -197,6 +203,7 @@ export class Session {
   private setGame(game: Game): void {
     if (this.game) this.game.onEvent = null;
     this.game = game;
+    this.dueAt = null;
     this.epoch++;
     game.onEvent = (e) => this.hear(e);
   }
@@ -237,12 +244,29 @@ export class Session {
       game.advance((wall > 0 ? wall : passed) * this.speed); // an open page goes on by its own stopwatch
       this.latest = now;
     }
-    // the times on new cards are counted while the game goes on; a save would have to finish them at once
-    if (this.count() && (this.saveSoon || this.o.now() - this.triedAt >= SAVE_EVERY || this.o.now() < this.triedAt)) this.save();
+    const { counting } = this.o;
+    const end = performance.now() + counting;
+    if (counting) this.count(() => performance.now() < end);
+    const since = this.o.now() - this.triedAt;
+    if (!this.saveSoon && since >= 0 && since < SAVE_EVERY) return;
+    if (this.waiting) this.dueAt ??= mono;
+    if (!this.waiting || mono - this.dueAt! >= SAVE_NOW) this.save();
   }
-  private count(): boolean {
-    const end = performance.now() + COUNT;
-    return countEstimates(this.game, () => performance.now() < end);
+  /** Are there new cards whose times are not counted yet? They are counted while the game goes on. */
+  get waiting(): boolean { return this.state === 'running' && !this.owed && isCounting(this.game); } // an absence counts for itself
+  /** Is a save waiting for them for too long? */
+  get late(): boolean { return this.dueAt !== null && this.o.mono() - this.dueAt >= SAVE_LATE; }
+  /** These cards first: the ones on the screen. */
+  first: (card: { seed: number }) => boolean = () => false;
+  /** Counts them as long as `more()` says yes. True = nothing is left to count now. */
+  count(more: () => boolean): boolean {
+    if (!this.waiting) return true;
+    try {
+      return countEstimates(this.game, more, (o) => this.first(o));
+    } catch (err) {
+      this.crash(err);
+      return true;
+    }
   }
 
   /** E-9: at most 36 h, times the credit. */
@@ -337,6 +361,7 @@ export class Session {
     const { store, slot } = this.o;
     this.triedAt = this.o.now();
     this.saveSoon = false;
+    this.dueAt = null;
     try {
       if (this.mine === undefined) { // storage could not be read at the start
         if (store.getItem(keyOf(slot)) ?? store.getItem(keyOf(slot, 'bak'))) throw new SaveError(this.problem === 'full' ? 'full' : 'blocked', 'an unread save is there');

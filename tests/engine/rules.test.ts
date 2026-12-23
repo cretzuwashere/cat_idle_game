@@ -115,7 +115,7 @@ describe('majors', () => {
     expect(h.stock(0, 1).ok).toBe(true);
   });
 
-  it('music: everybody one up, the top cat to the bottom, Knead restarts; the places are kept after the Topple', () => {
+  it('music: everybody one up, the top cat to the bottom, Knead restarts; a new loop starts from the plan, because the plan belongs to the player (rule changed by D-030)', () => {
     const h = using({ music: { every: 45 } });
     h.runTo(44);
     expect(cat(h, 'cat_biscuit').step).toBeGreaterThan(0);
@@ -125,7 +125,8 @@ describe('majors', () => {
     h.runTo(90);
     expect(h.s.posts.map((p) => p.pos)).toEqual([3, 4, 0, 2]);
     finish(h);
-    expect(h.s.posts.map((p) => p.pos)).toEqual([3, 4, 0, 2]);
+    expect(h.s.posts.map((p) => p.pos)).toEqual([1, 2, 3, 0]);
+    expect(h.s.plan.map((p) => p.pos)).toEqual([1, 2, 3, 0]);
   });
 
   it('doors and wetPaint: opposite halves of the same shelves', () => {

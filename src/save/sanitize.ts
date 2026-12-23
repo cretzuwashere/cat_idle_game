@@ -55,7 +55,7 @@ const catSheet: Check<CatSheet> = obj<CatSheet>(allOf(BASE_CAT, num(-1e6, 1e6)),
 const spec: Check<HouseSpec> = obj<HouseSpec>({
   kind: oneOf('first', 'lot', 'corner', 'capital', 'commission', 'tower', 'dare', 'call', 'exam', 'phase', 'finale', 'rematch', 'stroll', 'oldAddress', 'free'),
   seed: SEED, address: num(0, 1e6), decades: num(-1e6, 1e6), pace: num(1e-6, 1e6), push: num(1e-200, 1e200), extra: num(1e-9, 1e100),
-  loops: list(obj({ floor: int(0, 99), shelves: int(1, SHELF_COUNT), need: int(1, 10_000), posts: int(0, SHELF_COUNT), boost: num(1e-200, 1e250) })),
+  loops: list(obj({ floor: int(0, 99), shelves: int(1, SHELF_COUNT), need: int(1, 10_000), posts: int(0, SHELF_COUNT), boost: num(1e-200, 1e250), weight: opt(num(1e-200, 1e200)) })),
   majors: list(trait), minors: list(minor), laws: list(law), customs: list(custom), bylaw: orNull(bylaw), reversed: bool,
   sources: list(obj({ id: id(C.SOURCES), power: num(-1e3, 1e3), kit: bool, turn: opt(obj({ of: int(1, 99), is: int(0, 98) })) })),
   base: partial(id(BASE_STATS as unknown as Record<keyof Stats, unknown>), num(-1e9, NEVER)),

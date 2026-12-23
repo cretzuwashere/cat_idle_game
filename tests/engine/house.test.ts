@@ -16,7 +16,7 @@ describe('house 1', () => {
     expect(h.s.items[1]).toBe(1); // the Van brings one at a time
     expect(h.stock(1, 1)).toEqual({ ok: false, why: 'van' });
     expect(h.topple()).toEqual({ ok: false, why: 'needMore' });
-    for (let i = 0; i < 2; i++) {
+    while (h.s.items[1]! < h.need) {
       while (h.s.at < h.s.vanAt) h.step();
       h.stock(1, 1);
     }

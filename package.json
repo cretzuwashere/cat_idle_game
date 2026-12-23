@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.engine.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:long": "vitest run --mode long --testTimeout=900000",
     "sim": "node sim/run.ts",
     "calibrate": "node sim/calibrate.ts",
     "bench": "node sim/bench.ts",

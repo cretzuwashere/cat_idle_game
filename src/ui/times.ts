@@ -1,6 +1,8 @@
 // "How long until...": the only place that answers it, for the head, the goal note, the household tabs, "What next" and the lists.
 // The engine plays the house to its end on a copy. Today's income says nothing: it grows by orders of magnitude in every loop.
-import { estimateHouse, LOOKAHEAD, type Game, type House, type HouseholdId } from '../engine/index.ts';
+import { houseInPieces, LOOKAHEAD, type Game, type House, type HouseholdId } from '../engine/index.ts';
+import { RANK, spare } from '../app/spare.ts';
+import { fmtTime } from '../format.ts';
 
 /** The clock of one loop: `shown` seconds at game time `at`, running down at `speed` (0 = it stands still). */
 interface Kept { key: string; at: number; every: number; found: number | null; shown: number; speed: number; buys: number; sweeps: number; eta: number }
@@ -10,26 +12,43 @@ const LIMIT = 400_000; // game seconds; whatever takes longer gets no time
 const LOOP_AGE = 10; // a loop that plays itself is counted again after so many seconds: a few ms
 const HAND_AGE = 1; // played by hand: whoever does not buy like the estimate would find a clock that ran too far, and then jumps up
 const SLACK = 1.2; // a sensible purchase can look up to this much worse only because the estimate is no perfect player
-const HOUSE_AGE = 900; // the loops after it cost up to a quarter of a second: rarely, and never two houses in one frame
+const HOUSE_AGE = 900; // the loops after it cost up to a quarter of a second: rarely, and in pieces
 const HABIT_AGE = 120; // a new Habit changes them, but not at every Topple of a fast house
 
 let loops = new Map<HouseholdId, Kept>();
 let rests = new Map<HouseholdId, KeptRest>(); // from the next Topple to the end of the house
 let of: Game | null = null;
-let heavyAt = -Infinity;
+/** A rest that is being counted: what `rest` needs from the moment it was asked for. */
+interface Half { key: string; loop: number; next: () => { sec: number; finished: boolean } | undefined; keep: (sec: number | null) => void }
+let halves = new Map<HouseholdId, Half>();
+
+/** Counts the rests that were asked for, in turn, beside the running page. */
+function work(more: () => boolean): boolean {
+  do {
+    const first = halves.entries().next().value;
+    if (!first) return true;
+    const [hh, half] = first;
+    halves.delete(hh); // should it break, then once
+    const found = half.next();
+    if (found) half.keep(found.finished ? found.sec : null);
+    else halves.set(hh, half);
+  } while (more());
+  return !halves.size;
+}
 
 /** The same stretch by the clock of the player: a Treat makes a household faster for a while. */
-function byClock(g: Game, hh: HouseholdId, sec: number): number {
+const byClock = (g: Game, hh: HouseholdId, sec: number): number => clockOf(g, hh)(sec);
+function clockOf(g: Game, hh: HouseholdId): (sec: number) => number {
   const h = g.s.households[hh]!;
   const speed = h.clock.rate * g.houses[hh]!.spec.pace;
-  if (!(speed > 1.001)) return sec;
+  if (!(speed > 1.001)) return (sec) => sec;
   const left = Math.max(0, h.treatUntil - g.s.t);
-  return sec <= left * speed ? sec / speed : sec - left * (speed - 1);
+  return (sec) => (sec <= left * speed ? sec / speed : sec - left * (speed - 1));
 }
 
 /** What both answers depend on. An import or a reset puts another game in place: forget everything. */
 function known(g: Game, hh: HouseholdId): string {
-  if (of !== g) { of = g; loops = new Map(); rests = new Map(); asked = new Map(); }
+  if (of !== g) { of = g; loops = new Map(); rests = new Map(); asked = new Map(); halves = new Map(); }
   const { spec } = g.houses[hh]!;
   return `${spec.seed} ${spec.address} ${g.s.households[hh]!.clock.rate}`;
 }
@@ -81,8 +100,8 @@ export function loopTime(g: Game, hh: HouseholdId): number | null {
   const now = g.houseNow(hh);
   const from = performance.now();
   const found = count(g, hh, house, now);
-  // a slow device counts less often: about one hundredth of its time
-  const next: Kept = { key, at: t, every: Math.max(HAND_AGE, Math.min(LOOP_AGE, (performance.now() - from) / 10)), found, shown: found ?? 0, speed: 1, buys, sweeps, eta: plain(house, now) };
+  // a slow device counts less often: about one hundredth of its time. But never later than after a tenth of what the clock shows
+  const next: Kept = { key, at: t, every: Math.max(HAND_AGE, Math.min(LOOP_AGE, (performance.now() - from) / 10, (found ?? Infinity) / 10)), found, shown: found ?? 0, speed: 1, buys, sweeps, eta: plain(house, now) };
   if (same && found !== null && k.found !== null) {
     const delayed = sweeps !== k.sweeps || next.eta * house.spec.pace > Math.max(0, k.eta * house.spec.pace - passed) + 1;
     if (passed > 0) next.speed = Math.max(0, Math.min(1, (k.found - found) / passed));
@@ -141,7 +160,10 @@ export function clockChange(g: Game, hh: HouseholdId, tap: Tap): number | null {
   return change;
 }
 
-/** Seconds from now to the end of the house: never less than loopTime, and the same in the last loop. null as above. */
+/**
+ * Seconds from now to the end of the house: never less than loopTime, and the same in the last loop. null as above, or not counted yet:
+ * it is counted beside the page, see `restPending`.
+ */
 export function houseTime(g: Game, hh: HouseholdId): number | null {
   const loop = loopTime(g, hh);
   if (loop === null) return null;
@@ -161,11 +183,21 @@ export function houseTime(g: Game, hh: HouseholdId): number | null {
   }
   const age = k ? Math.abs(t - k.at) : Infinity;
   if (!k || age > HOUSE_AGE || (k.habits !== s.habits.length && age > HABIT_AGE)) {
-    if (performance.now() - heavyAt < 30) return k && k.rest !== null ? loop + k.rest : null; // another house was just counted: next frame
-    const { sec, finished } = estimateHouse(house, plan, LOOKAHEAD, LIMIT);
-    k = { key, at: t, habits: s.habits.length, loop: s.loop, rest: finished ? Math.max(0, byClock(g, hh, sec - now * spec.pace) - loop) : null };
-    rests.set(hh, k);
-    heavyAt = performance.now();
+    const half = halves.get(hh);
+    if (half?.key !== key || half.loop !== s.loop) { // begun for another moment: forget it
+      const asked = { key, at: t, habits: s.habits.length, loop: s.loop };
+      const clock = clockOf(g, hh);
+      halves.set(hh, {
+        key, loop: s.loop, next: houseInPieces(house, plan, LOOKAHEAD, LIMIT),
+        keep: (sec) => rests.set(hh, { ...asked, rest: sec === null ? null : Math.max(0, clock(sec - now * spec.pace) - loop) }),
+      });
+      spare(work, RANK.clock);
+    }
   }
-  return k.rest === null ? null : loop + k.rest;
+  return !k || k.rest === null ? null : loop + k.rest; // the old one until the new one is there
 }
+
+/** houseTime for the screens: 'wait' = a number will come, keep its place. */
+export type HouseEta = number | 'wait' | null;
+export const houseEta = (g: Game, hh: HouseholdId): HouseEta => houseTime(g, hh) ?? (halves.has(hh) && g.houses[hh] && loopTime(g, hh) !== null ? 'wait' : null);
+export const etaText = (eta: HouseEta): string => (eta === null ? '' : eta === 'wait' ? '…' : fmtTime(eta));

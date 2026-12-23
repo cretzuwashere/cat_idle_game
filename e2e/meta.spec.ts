@@ -277,7 +277,9 @@ test('Eclipse: an exam of two cards is laid and begins', async ({ page }) => {
   await start(page, await milestone('first-exam', (g) => {
     roomy(g, 'eclipse');
     const v = metaViews(g);
+    g.hurry = true; // the times on the cards of these lots are not looked at
     for (let i = 0; i < 30 && v.sky().exam.why === 'order' && v.offers().length; i++) { stand(g, 0); finishHouseNow(g, 0); } // exams come after the lots
+    g.hurry = false;
     need(!v.sky().exam.why, `no exam can be taken: ${v.sky().exam.why}`);
   }));
   await part(page, 'Map', 'sky');
@@ -416,7 +418,6 @@ for (const id of ['litter-3', 'town-4', 'tour-3']) {
     await start(page, await milestone(id, (g) => {
       const alone = id === 'litter-3';
       roomy(g, alone ? 'litter' : id === 'town-4' ? 'district' : 'country', alone ? {} : { lots: 2, jobs: 2 });
-      stand(g, 0, 1);
       onlyMoney(g);
       if (!alone) { stand(g, 1); stand(g, 2); }
       need(g.s.households.length === (alone ? 1 : 3) && g.s.households.every((h) => h.house), 'every household should have a house');

@@ -18,6 +18,7 @@
 .rule-names { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); }
 .rule-hint { font-size: var(--t-sm); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clocks { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+button.chip { min-height: 40px; border: 0; }
 .rule-list { display: grid; gap: var(--s-4); }
 .flavour { font-style: italic; color: var(--text-2); }
 .households { display: flex; gap: var(--s-2); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px; }
@@ -61,7 +62,7 @@
 @media (max-width: 739px) {
   .house-slim .room { gap: 4px; }
   .house-slim .households { margin-block: -2px; } /* its padding is only for the focus ring */
-  .house-slim .household { flex-basis: 6.6rem; padding-inline: var(--s-2); min-height: var(--touch); padding-block: 2px; line-height: 1.25; }
+  .household { flex-basis: 6.6rem; padding-inline: var(--s-2); min-height: var(--touch); padding-block: 2px; line-height: 1.25; }
   .house-slim { padding-top: 4px; }
 }
 .tools.tools-slim { gap: 4px; }
@@ -103,6 +104,7 @@
 .shelf-line .count { font-weight: 700; color: var(--lamp-2); }
 .rubble { display: inline-flex; align-items: center; gap: 3px; color: var(--zoom); }
 .mark { padding: 0 6px; border-radius: 6px; background: rgb(11 16 34 / 0.55); color: var(--text); font-size: var(--t-xs); font-weight: 600; }
+.mark .short { display: none; }
 .mark-next { background: var(--zoom); color: var(--zoom-ink); }
 .mark-packed { background: var(--paper-2); color: var(--ink); }
 .is-closed .shelf-art, .is-idle .shelf-art, .is-flooded .shelf-art { opacity: 0.62; }
@@ -131,6 +133,7 @@
 .tag > * { position: relative; }
 .tag-word { font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
 .tag-price { font-size: 1rem; font-weight: 700; white-space: nowrap; }
+@media (max-width: 739px) { .tag-long { font-size: 0.875rem; } }
 .tag-more { display: flex; justify-content: space-between; gap: 4px; font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
 .tag-gain { display: inline-flex; align-items: center; gap: 2px; color: #24602a; }
 .tag-gain.delay { color: #97260f; }
@@ -191,7 +194,9 @@
 .stamp > b { font-size: 2.375rem; line-height: 1.1; white-space: nowrap; }
 .stamp-roll { font-size: var(--t-xl); font-weight: 700; color: var(--moon); }
 .stamp-roll > span { display: inline-block; min-width: 1.2ch; }
+.stamp-weight { color: var(--text-2); font-weight: 600; white-space: nowrap; }
 .stamp-new { color: var(--text); font-weight: 600; }
+html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is empty: without motion it simply stands there and goes */
 @keyframes stamp {
   0%, 16% { transform: scale(1.9); opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
   26% { transform: scale(0.95); opacity: 1; }
@@ -222,7 +227,7 @@
 
 /* ---- hints: a note that floats, never pushes */
 .hint { position: absolute; z-index: 12; width: max-content; max-width: min(15rem, calc(100vw - 2.5rem)); white-space: normal; animation: arrive var(--mid) var(--hop); }
-.hint button { position: relative; min-height: 40px; padding: 0.45rem 0.8rem; border: 0; border-radius: var(--r-md); background: var(--moon); color: var(--ink); font-family: var(--font-story); font-weight: 600; font-size: var(--t-md); line-height: 1.25; text-align: left; box-shadow: var(--shadow-2); }
+.hint button { position: relative; min-height: var(--touch); padding: 0.45rem 0.8rem; border: 0; border-radius: var(--r-md); background: var(--moon); color: var(--ink); font-family: var(--font-story); font-weight: 600; font-size: var(--t-md); line-height: 1.25; text-align: left; box-shadow: var(--shadow-2); }
 .hint button::after { content: ''; position: absolute; width: 12px; height: 12px; background: inherit; transform: rotate(45deg); }
 .hint-stock, .hint-sweep, .hint-seat, .hint-push, .hint-amount { bottom: calc(100% + 10px); }
 .hint-stock, .hint-sweep { right: 0; }
@@ -234,11 +239,12 @@
 .hint-push button::after { bottom: -5px; left: 70px; }
 .hint-amount button::after { bottom: -5px; left: 40px; }
 .hint-income, .hint-zoom, .hint-goal, .hint-cats { top: calc(100% + 8px); left: 0; }
+/* below the number on a phone are the name, the rules and the tools of the house: the note stands over the floor, and the number glows */
+.action-bar .hint-income { top: auto; bottom: calc(100% + 10px); left: 12px; }
+.action-bar .hint-income button::after { display: none; }
+.income-lit { border-radius: var(--r-sm); box-shadow: 0 0 0 2px var(--moon), 0 0 14px rgb(255 240 190 / 0.5); }
 .hint-goal { left: 40px; }
-/* on a phone the Zoomies bar runs right below the income: the note hangs lower, on a thread */
 @media (max-width: 739px) {
-  .head-zoom .hint-income { top: calc(100% + 38px); }
-  .head-zoom .hint-income::before { content: ''; position: absolute; left: 21px; top: -36px; width: 2px; height: 37px; background: var(--moon); }
   .hint-zoom { top: calc(100% + 14px); }
 }
 .hint-income button::after, .hint-zoom button::after, .hint-goal button::after, .hint-cats button::after { top: -5px; left: 28px; }
@@ -348,6 +354,11 @@
   .shelves-tight .shelf-art > svg { height: auto; top: auto; bottom: 0; }
   .shelves-tight .shelf-line { grid-area: art; align-self: end; z-index: 1; flex-wrap: nowrap; gap: 0 5px; min-height: 16px; height: 16px; padding: 0 5px; border-radius: 4px; background: rgb(27 18 30 / 0.8); font-size: 0.6875rem; line-height: 16px; white-space: nowrap; overflow: hidden; pointer-events: none; }
   .shelves-tight .shelf-line .story { overflow: hidden; text-overflow: ellipsis; }
+  .shelves-tight .shelf-line .count, .shelves-tight .mark { flex: none; }
+  .shelves-tight .mark { padding: 0 4px; font-size: 0.625rem; }
+  .shelves-tight .has-mark .factor { display: none; } /* 360 px: the name and the mark come first */
+  .shelves-tight .mark .long { display: none; }
+  .shelves-tight .mark .short { display: inline; }
   .shelves-tight .shelf-line .rubble { display: none; } /* the Sweep button beside it says it */
   @media (max-height: 700px) { /* a phone with the bars of its browser */
     .wall-tight.wall { padding-top: 0; }

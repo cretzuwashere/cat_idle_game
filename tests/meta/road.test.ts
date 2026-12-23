@@ -34,7 +34,7 @@ describe('the whole road', () => {
   const starts: { kind: string; index: number; before: GameState; after: GameState }[] = [];
 
   beforeAll(() => {
-    p = play(4, { extras: true });
+    p = play(4, { extras: true, times: true });
     const press = p.do.bind(p);
     p.do = (a) => {
       if (a.type !== 'startRun') return press(a);

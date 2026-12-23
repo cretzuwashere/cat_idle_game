@@ -1,14 +1,16 @@
 // After a house: what it brought, in the words of the outer game, and what can be built next.
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
+import { RANK, spare } from '../../app/spare.ts';
 import { fmt, fmtTime } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { game, shown } from '../bridge.ts';
 import { lastEnd } from '../house/HouseDone.tsx';
 import { Icon } from '../shell/Icon.tsx';
-import { Build, Jobs, Offers, RunProgress, thirdStar } from './build.tsx';
+import { hhName, Jobs, Offers, RunProgress, thirdStar } from './build.tsx';
 import { news, rise } from './ending.ts';
 import { Pic } from './parts.tsx';
+import { IdleAdvice, idleAdvice } from './Idle.tsx';
 import { runRule, runTitle, useView, views } from './read.ts';
 import { RunCall } from './RunStart.tsx';
 import { PhaseDoor } from './Moon.tsx';
@@ -16,17 +18,21 @@ import { WhatNext } from './WhatNext.tsx';
 
 /** Lines on the card of the finished house. */
 export function HouseEnd() {
-  const e = lastEnd.value;
-  const strength = useSignal<{ without: number; you: number } | null>(null);
+  const hh = shown.value;
+  const e = hh === 0 ? lastEnd.value : null; // the engine tells the whole story of a house only for the front one
+  const strength = useSignal<{ without: number; you: number } | null | undefined>(undefined);
   useEffect(() => { // costs two whole houses: once, after the card is on the screen
-    let wait = setTimeout(function count() {
-      const end = performance.now() + 12;
-      const found = views().strength(0, () => performance.now() < end);
-      if (found === undefined) wait = setTimeout(count, 30);
-      else strength.value = found;
+    strength.value = undefined;
+    let stop = () => {};
+    const wait = setTimeout(() => {
+      stop = spare((more) => {
+        const found = views().strength(hh, more);
+        strength.value = found;
+        return found !== undefined;
+      }, RANK.line);
     }, 250);
-    return () => clearTimeout(wait);
-  }, [e]);
+    return () => { clearTimeout(wait); stop(); };
+  }, [e, hh]);
   useEffect(() => { if (e) scrollTo({ top: 0 }); }, [e]);
   const majors = useView(() => [...(game().ended[0]?.spec.majors ?? [])]);
   const up = rise.value;
@@ -47,7 +53,9 @@ export function HouseEnd() {
           {(e.treats ?? 0) > 0 && <span><Pic name="treat" size={20} />+{e.treats} {t('gain.treat')}</span>}
         </p>
       )}
-      {s && s.without > s.you * 1.02 && <p class="end-strength" data-testid="strength">{t('strength', { without: fmtTime(s.without), you: fmtTime(s.you) })}</p>}
+      {s !== null && ( // the line keeps its place while it is counted, and when there is nothing to say
+        s === undefined || s.without <= s.you * 1.02 ? <p class="end-strength" aria-hidden="true">{s ? '\u00a0' : '…'}</p>
+          : <p class="end-strength" data-testid="strength">{t('strength', { without: fmtTime(s.without), you: fmtTime(s.you) })}</p>)}
       {e?.lost && e.order?.kind === 'call' && <p class="end-gains" data-testid="end-lost">{t('end.lost')}</p>}
       {e && <News />}
     </div>
@@ -82,12 +90,13 @@ export function NextHouse() {
     const { run } = game().s;
     return { kind: run.kind, index: run.index, complete: run.complete, rule: runRule(run), jobs: run.jobs.some((j) => j.state === 'open') };
   });
-  if (shown.value !== 0) return <div class="next-house"><SideIdle /></div>;
+  if (shown.value !== 0) return <div class="next-house"><SideIdle key={shown.value} /></div>;
   return (
     <div class="next-house" data-testid="next-house">
       <div class="next-main">
         <header class="run-head"><h2 class="story">{runTitle(v.kind, v.index)}</h2>{v.rule.map((id) => <span key={id} class="chip">{name(id)}</span>)}</header>
         <RunProgress />
+        <IdlePanel />
         {v.complete ? <RunCall /> : null}
         {v.kind === 'moon' && <PhaseDoor />}
         <Offers />
@@ -97,6 +106,14 @@ export function NextHouse() {
     </div>
   );
 }
+function IdlePanel() {
+  const any = useView(() => !!idleAdvice(0));
+  return any ? <section class="panel meta-panel"><h2>{t('idle.front')}</h2><IdleAdvice hh={0} /></section> : null;
+}
 function SideIdle() {
-  return <section class="panel meta-panel"><p>{t('side.idle')}</p><div class="btn-row"><Build order={{ kind: 'tower' }}>{t('house.tower')}</Build><button class="btn" onClick={() => { shown.value = 0; }}><Icon id="house" size={18} />{t('household.front')}</button></div></section>;
+  const hh = shown.value;
+  return (
+    <section class="panel meta-panel" data-testid="side-idle"><h2>{hhName(hh)}</h2><p>{t('side.idle')}</p><IdleAdvice hh={hh} />
+      <button class="btn" onClick={() => { shown.value = 0; }}><Icon id="house" size={18} />{t('household.front')}</button></section>
+  );
 }

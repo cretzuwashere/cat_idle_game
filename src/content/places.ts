@@ -114,9 +114,9 @@ export const STARS: Table<StarId, StarDef> = {
   ml_quirk: { cost: 5, meta: { mul: { quirkPower: 1.25 } } },
   ml_inst: { cost: 7, meta: { add: { instinctSlots: 1 } } },
   ml_tower: { cost: 6, meta: { min: { towerPace: 12 } } },
-  ml_fickle: { cost: 5, needs: 'E:3', meta: { add: { habitRerolls: 2, offerRerolls: 1 } } },
-  ml_sill: { cost: 5, needs: 'E:3', meta: { mul: { sillSpeed: 1.5 } } },
-  ml_party: { cost: 5, needs: 'E:3', meta: { add: { queue: 3 }, mul: { treatMinutes: 1.5 } } },
+  ml_fickle: { cost: 5, needs: 'M:76', meta: { add: { habitRerolls: 2, offerRerolls: 1 } } },
+  ml_sill: { cost: 5, needs: 'M:84', meta: { mul: { sillSpeed: 1.5 } } },
+  ml_party: { cost: 5, needs: 'M:92', meta: { add: { queue: 3 }, mul: { treatMinutes: 1.5 } } },
   ml_ladder: { cost: 6, opens: 'moon', needs: 'E:4' },
 };
 

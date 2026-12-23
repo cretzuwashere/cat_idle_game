@@ -3,9 +3,9 @@
 //   deeds  run engine code on the living game (finish a house, force a run)
 import * as C from '../content/index.ts';
 import {
-  candidatePlans, defaultRun, finishHouseNow, finishRunNow, forceRun, House, metaViews, specOf, withoutKit,
+  candidatePlans, defaultRun, finishHouseNow, finishRunNow, finishRunSteps, forceRunSteps, House, metaViews, specOf, withoutKit,
   type BylawId, type CallId, type CatId, type CustomId, type Game, type GameState, type HabitId, type HouseholdId, type HouseSpec, type LawId,
-  type MinorId, type Offer, type Result, type RunKind, type RunOrder, type StampId, type TraitId,
+  type MinorId, type Offer, type Reason, type Result, type RunKind, type RunOrder, type StampId, type Steps, type TraitId,
 } from '../engine/index.ts';
 
 const OK: Result = { ok: true };
@@ -152,16 +152,50 @@ function wish(g: Game, o: RunOrder, c: RunChoice): RunOrder {
  * Goes on (houses are over at once, choices are defaults) until this run has just begun. There is no way back:
  * for an earlier run take a checkpoint or a new game.
  */
-export function goTo(g: Game, kind: RunOrder['kind'], index = 1, choice: RunChoice = {}): Result {
+export function* goToSteps(g: Game, kind: RunOrder['kind'], index = 1, choice: RunChoice = {}): Steps {
   if (reached(g.s, kind) >= index) return { ok: false, why: 'order' };
   for (let i = 0; i < 40; i++) {
     const next = defaultRun(g);
     const here = next.kind === kind && reached(g.s, kind) + 1 >= index;
     if (!here && ROAD.indexOf(next.kind as RunOrder['kind']) > ROAD.indexOf(kind)) return { ok: false, why: 'order' };
-    const done = forceRun(g, here ? wish(g, next, choice) : next, here);
+    const done = yield* forceRunSteps(g, here ? wish(g, next, choice) : next, here);
     if (!done.ok || here) return done;
   }
   return { ok: false, why: 'notNow' };
+}
+/** The same in one go. */
+export function goTo(g: Game, kind: RunOrder['kind'], index = 1, choice: RunChoice = {}): Result {
+  const work = goToSteps(g, kind, index, choice);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+/** The running run to its end. A run that is over has nothing left to finish: said here, not shown as done. */
+export function* finishRun(g: Game): Steps {
+  return g.s.run.complete ? { ok: false, why: 'finished' } : yield* finishRunSteps(g);
+}
+
+export const RUN_NAMES: Record<RunKind, string> = {
+  first: 'House 1', litter: 'Street', district: 'District', country: 'Country', eclipse: 'Eclipse', moon: 'New Moon', finale: 'Finale', endless: 'Endless',
+};
+export const runName = (s: GameState): string => (s.run.kind in COUNTERS ? `${RUN_NAMES[s.run.kind]} ${s.run.index}` : RUN_NAMES[s.run.kind]);
+
+/** Why one of the big buttons did nothing, and what to press instead. */
+export function advice(g: Game, what: 'loop' | 'house' | 'run' | 'go', why: Reason): string | null {
+  const { run } = g.s;
+  if (what === 'run') {
+    if (run.complete) return `${runName(g.s)} is finished already. "Go" starts a later run, or choose one in the game.`;
+    const open = (list: { state: string }[]) => list.filter((x) => x.state !== 'done').length;
+    return `${runName(g.s)} cannot be finished from here: ${open(run.slots)} lots and ${open(run.jobs)} jobs are open and none of them can be built. Take a checkpoint, or copy the state under "State" for a bug report.`;
+  }
+  if (what === 'go') {
+    return why === 'order' ? `This game is at ${runName(g.s)} already, and runs only go forward. Take an earlier checkpoint or a new game (under "Checkpoints") and press Go there.`
+      : `The way there stops at ${runName(g.s)}. Take a checkpoint closer to it.`;
+  }
+  if (why === 'noHouse') return 'No house stands in front. Choose one in the game first, or press "Finish the run".';
+  if (why === 'finished') return 'This house is finished already. Choose the next one in the game.';
+  return null;
 }
 
 // ---------------------------------------------------------------- any house (edit)

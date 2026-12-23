@@ -1,7 +1,7 @@
 // Turns the state of the outer game into a frozen HouseSpec: the only place where outer progress becomes house numbers.
 // frameOf says where and how heavy (GDD 7.6, ECONOMY E-4, E-6), recipe what it is made of, buildSpec adds the kit.
 import {
-  BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, EASE, FIRST_HOUSE_LEAN, FIRST_HOUSE_POSTS, HABITS, HOUSE_MODES, JOBS, LAWS,
+  BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, EASE, FIRST_HOUSE_LEAN, FIRST_HOUSE_NEED, FIRST_HOUSE_POSTS, HABITS, HOUSE_MODES, JOBS, LAWS,
   MINORS, PHASES, RUNS, TRAITS,
 } from '../../content/index.ts';
 import type { BylawDef, DareDef, RunDef } from '../../content/schema.ts';
@@ -32,6 +32,9 @@ export function loopList(shelves: [start: number, end: number], floors: number, 
   });
 }
 
+/** Houses that begin with the shelves your Keys give, so without the boxes of smaller loops. All others begin where their row of the table does. */
+const FRESH: ReadonlySet<HouseKind> = new Set<HouseKind>(['lot', 'corner', 'capital', 'exam', 'phase']);
+
 interface LoopPlan {
   start: number;
   end: number;
@@ -43,6 +46,8 @@ interface LoopPlan {
   /** Habits the nominal player holds */
   habits: (floor: number, k: number) => number;
   stairs: number; // decades added upstairs
+  /** decades of push on top, for the n-th loop of its floor */
+  weigh: (loop: number, floor: number, n: number, shelves: number) => number;
 }
 
 function buildLoops(p: LoopPlan): LoopSpec[] {
@@ -58,7 +63,10 @@ function buildLoops(p: LoopPlan): LoopSpec[] {
         least = e - BALANCE.minStepDown;
         e += (floor ? p.stairs : 0) - BALANCE.habitCorrection * Math.min(BALANCE.houseHabits, p.habits(floor, k));
       }
-      out.push({ floor, shelves, need: BALANCE.need[shelves - 1]! + (k - shelves), posts: p.posts, boost: BALANCE.tau ** (k - 2) * 10 ** e });
+      out.push({
+        floor, shelves, need: BALANCE.need[shelves - 1]! + (k - shelves), posts: p.posts, boost: BALANCE.tau ** (k - 2) * 10 ** e,
+        weight: 10 ** p.weigh(i, floor, k - p.start, shelves),
+      });
     }
   }
   return out;
@@ -88,7 +96,7 @@ export function firstHouse(seed: number): HouseSpec {
   return {
     kind: 'first', seed: hash(seed, 'house', 0, 0), address: 1, decades: 0, pace: run.pace, push: 1,
     extra: 1,
-    loops: loopList(run.shelves, run.floors, (i) => FIRST_HOUSE_POSTS[i]!),
+    loops: loopList(run.shelves, run.floors, (i) => FIRST_HOUSE_POSTS[i]!).map((x, i) => ({ ...x, need: FIRST_HOUSE_NEED[i]! })),
     majors: [], minors: [], laws: [], customs: [], bylaw: null, reversed: false, sources: [],
     base: { vanSec: run.van, leanAfter: FIRST_HOUSE_LEAN, pack: 0 },
     cats: catSheets(['cat_pudding', 'cat_professor', 'cat_dumpling']),
@@ -160,8 +168,10 @@ export function phaseRecipe(g: Game, seed: number, rope: boolean): Recipe {
 interface Frame {
   kind: HouseKind;
   address: number;
-  /** push before EXTRA, as the front household gets it; buildSpec adds RunDef.side */
+  /** push before EXTRA and `allow`, as the front household gets it; buildSpec adds RunDef.side */
   push: number;
+  /** what your kit is expected to be worth (E-6) */
+  allow: number;
   pace: number;
   van: number;
   floors: number;
@@ -225,7 +235,7 @@ const floorsAndPace = (hh: HouseholdId, def: RunDef) => ({ floors: def.floors, p
 /** A lot of the running street; `no` = its number in the order of starting. */
 function lotFrame(g: Game, hh: HouseholdId, kind: HouseKind, no: number, recipe: Recipe, hard: number): Frame {
   return {
-    kind, address: g.s.run.firstAddress + no - 1, push: hard / allowNow(g), ...floorsAndPace(hh, rowNow(g)),
+    kind, address: g.s.run.firstAddress + no - 1, push: hard, allow: allowNow(g), ...floorsAndPace(hh, rowNow(g)),
     start: startShelves(g, recipe.end), posts: postsOf(g, hh, recipe), ease: true,
   };
 }
@@ -238,7 +248,7 @@ function replayFrame(g: Game, hh: HouseholdId, mode: 'rematch' | 'stroll' | 'old
   const surplus = Math.min(30, s.weights[s.bestAddress]! - s.weights[lot.address]! + rowNow(g).lotDecades);
   return {
     kind: mode, address: lot.address, pace: def.pace * sideways(hh), van: def.van, floors: 1,
-    push: def.hard === 'present' ? 10 ** surplus / own.allow : (first ? 1 : def.hard) / allowNow(g),
+    push: def.hard === 'present' ? 10 ** surplus : first ? 1 : def.hard, allow: def.hard === 'present' ? own.allow : allowNow(g),
     start: startShelves(g, lot.recipe.end), posts: postsOf(g, hh, lot.recipe), ease: !first,
   };
 }
@@ -270,7 +280,7 @@ export function specOf(g: Game, hh: HouseholdId, order: HouseOrder): HouseSpec |
     case 'tower': {
       const def = JOBS.tower;
       return buildSpec(g, hh, { ...NO_TRAITS, seed: seed('tower', s.town.towers), end: def.shelves![1] }, {
-        kind: 'tower', address: s.bestAddress, push: def.hard / allowNow(g), pace: metaStats(g).towerPace, van: rowNow(g).van, floors: def.floors,
+        kind: 'tower', address: s.bestAddress, push: def.hard, allow: allowNow(g), pace: metaStats(g).towerPace, van: rowNow(g).van, floors: def.floors,
         start: def.shelves![0], posts: def.posts!, ease: true,
       });
     }
@@ -285,14 +295,14 @@ export function specOf(g: Game, hh: HouseholdId, order: HouseOrder): HouseSpec |
       const row = rowNow(g);
       const recipe = phaseRecipe(g, hash(seed('phase', contract.id), hh), false);
       return buildSpec(g, hh, recipe, {
-        ...lotFrame(g, hh, 'phase', phases.length + 1, recipe, row.hard[0]), start: BALANCE.phaseStart, posts: Math.min(row.posts, def.posts ?? row.posts),
+        ...lotFrame(g, hh, 'phase', phases.length + 1, recipe, row.hard[0] * (def.hard ?? 1)), start: BALANCE.phaseStart, posts: Math.min(row.posts, def.posts ?? row.posts),
         worlds: [contract.id], sources: [{ id: contract.id, power: 1, kit: false }],
       });
     }
     case 'finale': {
       const row = rowNow(g);
       return buildSpec(g, hh, { ...NO_TRAITS, seed: seed('finale', 0), end: row.shelves[1] }, {
-        kind: 'finale', address: s.bestAddress, push: row.hard[0] / allowNow(g), ...floorsAndPace(hh, row), start: row.shelves[0], posts: row.posts, ease: true,
+        kind: 'finale', address: s.bestAddress, push: row.hard[0], allow: allowNow(g), ...floorsAndPace(hh, row), start: row.shelves[0], posts: row.posts, ease: true,
       });
     }
     case 'again': {
@@ -308,7 +318,7 @@ export function specOf(g: Game, hh: HouseholdId, order: HouseOrder): HouseSpec |
       const free = hash('free', order.seed, order.address);
       const major = rng(free, 'major').sample(Object.keys(TRAITS) as TraitId[], 1);
       return buildSpec(g, hh, { ...NO_TRAITS, seed: free, majors: major, end: def.shelves![1] }, {
-        kind: 'free', address: order.address, push: def.hard, pace: def.pace!, van: def.van!, floors: def.floors, start: def.shelves![0], posts: def.posts!,
+        kind: 'free', address: order.address, push: def.hard, allow: 1, pace: def.pace!, van: def.van!, floors: def.floors, start: def.shelves![0], posts: def.posts!,
         ease: true, bare: true,
       });
     }
@@ -324,9 +334,9 @@ function jobSpec(g: Game, hh: HouseholdId, job: number, cards: TraitId[] | null)
   const def = rope ? JOBS.rope : JOBS.commission;
   const { contract } = g.s.moon;
   return buildSpec(g, hh, recipe, {
-    kind: 'commission', address: bestAddress, push: def.hard / allowNow(g), ...floorsAndPace(hh, rowNow(g)), floors: def.floors,
+    kind: 'commission', address: bestAddress, push: def.hard * (rope && contract ? PHASES[contract.id]!.hard ?? 1 : 1), allow: allowNow(g), ...floorsAndPace(hh, rowNow(g)), floors: def.floors,
     start: Math.min(def.shelves![0], recipe.end), posts: def.posts ?? postsOf(g, hh, recipe), ease: true,
-    ...(rope && contract ? { worlds: [contract.id], sources: [{ id: contract.id, power: 1, kit: false }] } : {}),
+    ...(rope && contract ? { worlds: [contract.id] } : {}), // the late Lean of Leaning Moon is for its own house only
   });
 }
 
@@ -361,7 +371,7 @@ function dareSpec(g: Game, hh: HouseholdId, id: string, def: DareDef): HouseSpec
   const { start, end, posts = 4, floors = 1 } = def.setup;
   const job = JOBS.dare;
   return buildSpec(g, hh, { ...NO_TRAITS, seed: hash(s.seed, 'dare', id, Math.floor(s.t)), majors, laws, end }, {
-    kind: 'dare', address: s.bestAddress, push: job.hard / allowNow(g), pace: job.pace!, van: job.van!, floors, start, posts, ease: true,
+    kind: 'dare', address: s.bestAddress, push: job.hard, allow: allowNow(g), pace: job.pace!, van: job.van!, floors, start, posts, ease: true,
     worlds: [id], sources: [{ id, power: 1, kit: false }], ...(def.noHabits ? { habits: false as const } : {}),
   });
 }
@@ -376,7 +386,7 @@ function callSpec(g: Game, hh: HouseholdId, id: keyof typeof CALLS): HouseSpec {
   const habits = r.sample((Object.keys(HABITS) as HabitId[]).filter((x) => x in s.seen && (HABITS[x]!.minPosts ?? 0) <= (def.posts ?? job.posts!)), def.habits ?? 0);
   const shown = def.ease && !majors.length ? [def.ease] : [];
   const spec = buildSpec(g, hh, { ...NO_TRAITS, seed, majors: [...majors, ...shown], end: def.shelves }, {
-    kind: 'call', address: s.bestAddress, push: job.hard / allowNow(g), pace: job.pace!, van: job.van!, floors: 1, start: def.shelves, posts: def.posts ?? job.posts!,
+    kind: 'call', address: s.bestAddress, push: job.hard, allow: allowNow(g), pace: job.pace!, van: job.van!, floors: 1, start: def.shelves, posts: def.posts ?? job.posts!,
     ease: true, silent: shown, worlds: [id], sources: [{ id, power: 1, kit: false }], habits, startZoom: def.startZoom ?? 'full', reversed: !!def.reversed,
   });
   if (!def.rules?.fixedPlan) return spec;
@@ -426,11 +436,15 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
     if (bylaw.drafts?.keepAtMost) return bylaw.drafts.keepAtMost;
     return floor ? recipe.end - 1 + (k - f.start) + (floor - 1) * floorLoops : k - 2;
   };
+  const allow = f.allow / (side && !f.bare ? rowNow(g).side ?? 1 : 1);
+  const slope = BALANCE.allowSlope * Math.sqrt(Math.max(0, Math.log10(allow))); // a kit is worth more with more shelves
   const loops = buildLoops({
     start: f.start, end: recipe.end, floors: f.floors, posts: f.posts, habits: habitsAt,
     cap: (i) => Math.min(...flat, ...ruling(i).map((id) => TRAITS[id]!.maxShelves ?? Infinity), Infinity),
     ease: f.ease ? (i, k) => easeOf(worlds, ruling(i), f.posts, k) : null,
     stairs: stairsOf(recipe.laws, recipe.majors.some((id) => TRAITS[id]!.rules?.noPack)),
+    weigh: (i, floor, n, shelves) => slope * (BALANCE.allowShelves - shelves)
+      + (FRESH.has(f.kind) ? BALANCE.newFloor[f.floors > 1 ? 1 : 0][Math.min(floor, 1)]?.[n] ?? 0 : 0) + (BALANCE.mixed[ruling(i).length] ?? 0),
   });
 
   // who acts in it
@@ -450,7 +464,7 @@ function buildSpec(g: Game, hh: HouseholdId, recipe: Recipe, f: Frame): HouseSpe
   const d = bylaw.drafts;
   return {
     kind: f.kind, seed: recipe.seed, address: f.address, decades: f.bare ? 0 : weightAt(g, f.address), pace: f.pace,
-    push: f.push * (side && !f.bare ? rowNow(g).side ?? 1 : 1),
+    push: f.push / allow,
     extra: f.bare ? 1 : extraOf(g, hh), loops,
     majors: [...recipe.majors], minors: [...recipe.minors], laws: [...recipe.laws], customs: [...recipe.customs], bylaw: recipe.bylaw,
     reversed: !!f.reversed || recipe.laws.some((id) => LAWS[id]!.reversed), sources,

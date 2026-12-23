@@ -118,7 +118,7 @@ describe('exclusions', () => {
     const want = [
       'tr_glass+tr_carpet', 'tr_glass+tr_night', 'tr_clingy+tr_doors', 'tr_library+tr_night', 'tr_restless+tr_doors', 'tr_studio+tr_doors',
       'tr_topheavy+tr_glass', 'tr_restless+tr_watched', 'tr_topheavy+tr_clingy', 'tr_night+tr_carpet', 'tr_topheavy+cu_pilgrim',
-      'mi_basket+tr_heatwave',
+      'mi_basket+tr_heatwave', 'mi_tom+tr_glass',
       'law_nobreak+tr_glass', 'law_nobreak+tr_carpet', 'law_nobreak+tr_night', 'law_nobreak+tr_topheavy',
       'law_landing+tr_heatwave', 'law_landing+tr_carpet', 'law_landing+tr_topheavy', 'law_landing+tr_glass', 'law_dough+tr_glass',
       'law_nobreak+law_landing', 'law_nobreak+cu_echo', 'law_nobreak+cu_pilgrim', 'cu_border+cu_plateau', 'cu_frost+cu_ferry', 'cu_frost+law_landing',
@@ -144,14 +144,47 @@ describe('numbers of the tables', () => {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const cost = (branch: string) => sum(Object.values(C.KEYS).filter((k) => k.branch === branch).map((k) => k.cost));
 
+  /** Moonlight each Eclipse pays for certain: it does not end before its goal is met, and nothing pays any afterwards */
+  const goals = C.RUNS.eclipse!.map((r) => r.moonlight ?? C.BALANCE.moonlight.goal);
+
+  it('exactly the Moonlight of the goals opens and pays for every star, so Moon dust too (D-031)', () => {
+    const left = new Set(Object.keys(C.STARS));
+    let earned = 0;
+    let light = 0;
+    const buy = (ended: number) => {
+      for (const [id, s] of Object.entries(C.STARS)) {
+        const [counter, n] = (s.needs ?? 'E:0').split(':');
+        expect(['E', 'M'], id).toContain(counter);
+        if (!left.has(id) || (counter === 'E' ? ended : earned) < Number(n) || s.cost > light) continue;
+        light -= s.cost;
+        left.delete(id);
+      }
+    };
+    goals.forEach((goal, i) => {
+      for (let k = 0; k < goal; k++) {
+        earned++;
+        light++;
+        buy(i);
+      }
+      buy(i + 1);
+    });
+    expect([...left]).toEqual([]);
+  });
+
   it('all stars together cost no more than the Eclipses pay', () => {
     const cost = sum(Object.values(C.STARS).map((s) => s.cost));
-    const paid = C.BALANCE.moonlight.goal * C.RUNS.eclipse!.length;
+    const paid = sum(goals);
     expect(cost).toBe(95);
     expect(paid).toBeGreaterThanOrEqual(cost);
-    expect(paid - cost).toBeLessThan(C.BALANCE.dust.cost * 2); // and nearly all of it is wanted
+    expect(paid - cost).toBeLessThanOrEqual(C.BALANCE.dust.cost * C.BALANCE.dust.max); // the rest has a use too: Moon dust
     expect(C.STARS.ml_ladder!.needs).toBe(`E:${C.RUNS.eclipse!.length}`);
-    expect(Object.values(C.STARS).filter((s) => s.needs === 'E:3')).toHaveLength(3); // something new in the last Eclipse
+    // something new in the last Eclipse: three stars that wait for more Moonlight than the Eclipses before it ask for
+    const late = Object.entries(C.STARS).filter(([id, s]) => s.needs && id !== 'ml_ladder').map(([, s]) => s.needs!.split(':'));
+    expect(late).toHaveLength(3);
+    for (const [counter, n] of late) {
+      expect(counter).toBe('M');
+      expect(Number(n)).toBeGreaterThan(sum(goals.slice(0, -1)));
+    }
   });
 
   it('the Keys tree costs 56 with one branch of each pair, the ring ends there', () => {

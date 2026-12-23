@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { GameEvent, LoopRecord } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
-import { game } from '../bridge.ts';
+import { game, shown } from '../bridge.ts';
 import { name, t } from '../../text/index.ts';
 import { filled, Slot } from '../shell/Slot.tsx';
 import { CatPic, MoonPic } from './art.tsx';
@@ -13,8 +13,11 @@ export type EndEvent = Extract<GameEvent, { type: 'houseEnd' }>;
 export const lastEnd = signal<EndEvent | null>(null);
 
 export function HouseDone() {
-  const e = lastEnd.value;
-  const known = e ?? game().s.history.at(-1); // after a reload only the record is left
+  const front = shown.value === 0;
+  const e = front ? lastEnd.value : null;
+  // a side household has only what the game kept of its last house; the front house, after a reload, only the record
+  const side = front ? null : game().ended[shown.value];
+  const known = front ? e ?? game().s.history.at(-1) : side && { sec: side.sec, stars: 0 };
   const best = e?.log.reduce<LoopRecord | null>((a, b) => (a && a.maxRubble >= b.maxRubble ? a : b), null); // a house may be left before its first Topple
   return (
     <main class={`house-done${fresh.value ? ' house-done-new' : ''}`} data-testid="house-done">

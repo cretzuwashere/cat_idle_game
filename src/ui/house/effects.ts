@@ -8,6 +8,7 @@ import { counter, house } from '../bridge.ts';
 import { calm } from '../settings.ts';
 import { quiet } from '../toasts.ts';
 import { moonSleeps } from './art.tsx';
+import { heavier } from './model.ts';
 import { playPush } from './push.tsx';
 
 let layer: Fx | null = null;
@@ -35,6 +36,22 @@ export function playEvent(e: GameEvent, wall: HTMLElement): void {
     const [a, b] = [shelf(e.goods)?.getBoundingClientRect(), wall.getBoundingClientRect()];
     if (a) layer?.smash(a.left - b.left + a.width * 0.6, a.top - b.top + a.height * 0.6, e.goods + 1, e.items);
     shelf(e.goods)?.animate([{ transform: 'none' }, { transform: 'translateX(7px) rotate(.6deg)' }, { transform: 'translateX(-3px)' }, { transform: 'none' }], { duration: 380 });
+  }
+}
+
+/** The tower begins to lean (a jolt, dust at the floor), or it falls: a longer one, and things drop from the top shelves. */
+export function jolt(wall: HTMLElement, falls: boolean): void {
+  if (document.hidden || calm.peek() || end) return;
+  const by = falls ? 1.4 : 0.6; // `rotate` adds to the tilt, which is a `transform`
+  wall.querySelector('.shelves:not(.shelves-old)')?.animate(
+    [{ rotate: '0deg' }, { rotate: `${by}deg` }, { rotate: `${-by / 2}deg` }, { rotate: `${by / 4}deg` }, { rotate: '0deg' }], { duration: falls ? 900 : 600, easing: 'ease-out' },
+  );
+  const b = wall.getBoundingClientRect();
+  for (const x of [0.15, 0.5, 0.85]) layer?.puff(b.width * x, b.height - 8);
+  if (!falls) return;
+  for (const art of [...wall.querySelectorAll<HTMLElement>('.shelves:not(.shelves-old) [data-goods]')].slice(0, 3)) {
+    const a = art.getBoundingClientRect();
+    layer?.smash(a.left - b.left + a.width * 0.6, a.top - b.top + a.height * 0.5, Number(art.dataset.goods) + 1, 10);
   }
 }
 
@@ -67,7 +84,7 @@ export function afterMoment(fn: () => void): void { if (end) after.push(fn); els
 export const endMoment = (): void => end?.();
 
 // ---------------------------------------------------------------- Topple
-export interface Stamp { from: number; to: number; upstairs: boolean; /** new furniture */ goods: number | null; ms: number }
+export interface Stamp { from: number; to: number; upstairs: boolean; /** of the next loop, as in Reward */ heavier: number; /** new furniture */ goods: number | null; ms: number }
 export const stamp = signal<Stamp | null>(null);
 const LONG = 1800;
 const SHORT = 600; // from the tenth Topple on: by then the answer is known
@@ -95,7 +112,7 @@ function topple(loop: number, upstairs: boolean, wall: HTMLElement): void {
   const items = v.shelves.map((s) => s.items);
   const short = counter('T') >= 10;
   const ms = short ? SHORT : LONG;
-  const show: Stamp = { from: here.boost, to: next.boost, upstairs, goods: next.shelves > here.shelves ? next.shelves - 1 : null, ms };
+  const show: Stamp = { from: here.boost, to: next.boost, upstairs, heavier: heavier(here, next), goods: next.shelves > here.shelves ? next.shelves - 1 : null, ms };
   if (calm.peek()) { // the still version: the words, without anything moving
     moment(short ? 900 : LONG, () => { stamp.value = null; });
     stamp.value = show;

@@ -143,11 +143,12 @@ export interface LawDef extends EffectDef {
 export interface StarDef extends EffectDef {
   cost: number;
   opens?: string;
-  needs?: Cond; // the Eclipse of this number must have ENDED (The Ladder)
+  needs?: Cond; // 'E:n' = n Eclipses have ENDED (The Ladder), 'M:n' = Moonlight earned in all; n at most the sum of the Eclipse goals (D-031)
   masteredAbove?: number; // Sixth Sense: counts mastered majors above this
 }
 export interface PhaseDef extends EffectDef {
   shelves: number;
+  hard?: number; // push of its houses and ropes against the row of New Moon. Default 1
   loops?: number; // as in CapitalDef
   posts?: number;
   majors?: TraitId[]; // fixed, besides the cards

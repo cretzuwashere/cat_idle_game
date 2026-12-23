@@ -25,7 +25,7 @@ const NEEDS: Record<keyof Stats, readonly Need[]> = {
   catItems: [], alone: [], perItem: [], perItemSwept: ['sweep'], perSweep: ['sweep'], quartet: ['four'], oneMind: [],
   dawn: [], dawnSec: [], earlySec: [], lastLoop: [],
   topCut: [], stareCut: ['stare'], allCut: [], highCost: [],
-  vanSec: [], leanAfter: ['lean'], leanEvery: ['lean'], leanMul: [],
+  vanSec: [], leanAfter: ['lean'], leanFalls: ['lean'], leanEvery: ['lean'], leanMul: [],
 };
 
 /** Everything that cannot happen, or cannot matter, from this loop to the end of the house. */

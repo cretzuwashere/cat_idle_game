@@ -14,6 +14,7 @@ describe('determinism', () => {
     for (const { t, a: press } of a.log) {
       while (b.s.t < t) b.advanceTo(Math.min(t, b.s.t + 7 + ((n++ * 613) % 2000)));
       if (n % 5 === 0) b = Game.load(JSON.parse(JSON.stringify(b.s)) as GameState);
+      b.hurry = a.g.hurry; // how the game is played, not a part of its state. With the times of the cards: spec-later.test.ts
       b.dispatch(press);
     }
     // both the same last step: something may be due at this very moment

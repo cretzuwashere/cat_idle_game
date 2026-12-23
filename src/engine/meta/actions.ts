@@ -3,10 +3,10 @@
 import { AUTOS, BALANCE, PHASES, STARS, TOOLS } from '../../content/index.ts';
 import type { Game } from '../game.ts';
 import type { Action, ActionType, AutoSettings, HouseholdId, QueuedOrder } from '../meta-types.ts';
-import type { CatId, Plan, Placement, Reason, Result } from '../types.ts';
+import type { CatId, Placement, Reason, Result } from '../types.ts';
 import { isOpen, isSide, no, OK } from './base.ts';
-import { allCats, legalCats, release, restCats, sanePlan, settleSill } from './cats.ts';
-import { applyPolicy, begin, drop, leave, rateOf, savedPlan, seat, syncTeams, takesTreats, wake } from './flow.ts';
+import { allCats, legalCats, release, restCats, sanePlan, setCrew, settleSill } from './cats.ts';
+import { applyPolicy, begin, drop, leave, rateOf, seat, syncTeams, takesTreats, wake } from './flow.ts';
 import { drawOffers, landmarkCards } from './generate.ts';
 import {
   buyKey, darkThings, instinctCards, isLandmark, metaStats, setTree, trimWorn, whyDust, whyInstincts, whyKey, whyKit, whyLighten, whyStar, whyWear,
@@ -34,19 +34,17 @@ function whyCats(g: Game, hh: HouseholdId, cats: readonly CatId[]): Reason | nul
   return cats.every((id) => team.includes(id)) ? null : 'badTarget';
 }
 
-/** Where the cats are now becomes the saved plan. */
-function keepPlan(g: Game, hh: HouseholdId, change: (plan: Plan) => Plan): void {
+/** What the player has just changed in this house becomes the saved plan, with no more cats than the house will ever have posts. */
+function keepPlan(g: Game, hh: HouseholdId): void {
   const h = g.s.households[hh]!;
-  const house = g.houses[hh]!;
+  const { s, spec } = g.houses[hh]!;
   if (!savesPlan(h.order)) return;
-  const plan = change(savedPlan(h, house));
-  const most = Math.max(...house.spec.loops.map((l) => l.posts));
-  while (plan.length > most) {
-    const waiting = plan.findIndex((p) => !house.s.posts.some((q) => q.cat === p.cat));
-    plan.splice(Math.max(0, waiting), 1);
+  const most = Math.max(...spec.loops.map((l) => l.posts));
+  while (s.plan.length > most) {
+    const waiting = s.plan.findIndex((p) => !s.posts.some((q) => q.cat === p.cat));
+    s.plan.splice(Math.max(0, waiting), 1);
   }
-  h.plan = plan;
-  house.s.plan = plan.map((p) => ({ ...p }));
+  h.plan = s.plan.map((p) => ({ ...p }));
 }
 
 /** Why no Treat can be given to this household. */
@@ -102,7 +100,7 @@ export const HANDLERS: Handlers = {
     const seatNow: Placement = { cat: a.cat, pos: a.pos, posture: a.posture };
     const done = g.withHouse(a.hh, (h) => {
       const result = h.place(seatNow);
-      if (result.ok) keepPlan(g, a.hh, (plan) => [...plan.filter((p) => p.cat !== a.cat && p.pos !== a.pos), seatNow]);
+      if (result.ok) keepPlan(g, a.hh);
       return result;
     });
     if (done.ok) restCats(g);
@@ -111,7 +109,7 @@ export const HANDLERS: Handlers = {
   unplace(g, a) {
     const done = g.withHouse(a.hh, (h) => {
       const result = h.unplace(a.cat);
-      if (result.ok) keepPlan(g, a.hh, (plan) => plan.filter((p) => p.cat !== a.cat));
+      if (result.ok) keepPlan(g, a.hh);
       return result;
     });
     if (done.ok) restCats(g);
@@ -192,9 +190,10 @@ export const HANDLERS: Handlers = {
     if (a.cats.length > BALANCE.sidePosts + 1) return no('limit');
     if (new Set(a.cats).size < a.cats.length || a.cats.some((id) => !s.cats[id])) return no('badTarget');
     if (a.cats.some((id) => s.run.packed?.cats.includes(id))) return no('locked');
+    const before = { saved: h.plan, running: h.house?.plan };
     release(g, a.cats.filter((id) => !h.crew.includes(id)), () => true);
     release(g, h.crew.filter((id) => !a.cats.includes(id)), (hh) => hh === a.hh);
-    h.crew = [...a.cats];
+    setCrew(h, a.cats, before);
     if (g.houses[a.hh]) g.withHouse(a.hh, () => OK);
     return changed(g);
   },

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINORS, TRAITS } from '../../src/content/index.ts';
 import { metaStats } from '../../src/engine/index.ts';
-import { at, clashes, offers } from './common.ts';
+import { clashes, fresh, offers } from './common.ts';
 import { play, shortHouses, WHOLE_GAME } from './player.ts';
 
 shortHouses();
@@ -54,7 +54,7 @@ describe('generator', () => {
   }, WHOLE_GAME);
 
   it('the same save draws the same cards, another save others', () => {
-    const cards = (seed: number) => offers(at('litter', seed)).map((o) => ({ ...o, estimate: 0 }));
+    const cards = (seed: number) => offers(fresh('litter', seed)).map((o) => ({ ...o, estimate: 0 }));
     expect(cards(1)).toEqual(cards(1));
     expect(cards(1)).not.toEqual(cards(2));
   });

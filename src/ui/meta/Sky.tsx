@@ -1,5 +1,6 @@
 // Eclipse: the law that holds, lamps to light, Moonlight to spend, exams, and the Night Log.
-import { useSignal } from '@preact/signals';
+import { signal, useSignal } from '@preact/signals';
+import { useEffect, useRef } from 'preact/hooks';
 import type { LandmarkId, LawId, StampId, StarId, TraitId } from '../../engine/index.ts';
 import { Landmark } from '../../art/index.tsx';
 import { BALANCE, LANDMARKS, STARS } from '../../content/index.ts';
@@ -10,6 +11,11 @@ import { RunProgress } from './build.tsx';
 import { Do, Emblem, Fold, New, Pic, Section, Stars, useLook } from './parts.tsx';
 import { runTitle, useView, views } from './read.ts';
 import { openTable } from './Table.tsx';
+
+/** The star that opens New Moon. */
+export const LADDER = Object.keys(STARS).find((id) => STARS[id as StarId]!.opens === 'moon')!;
+/** Somebody was sent here for the stars; with an id, for this one. */
+export const starAt = signal<{ id: string } | null>(null);
 
 export function Sky() {
   const v = useView(() => {
@@ -57,13 +63,21 @@ function Relight({ dark, n }: { dark: (LandmarkId | StampId)[]; n: number }) {
 function StarShop() {
   const v = useView(() => ({ ...views().stars(), dust: views().sky().dust }));
   const at = useSignal<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const sent = starAt.value;
+  useEffect(() => {
+    if (!sent) return;
+    if (sent.id) at.value = sent.id;
+    starAt.value = null;
+    top.current?.closest('section')?.scrollIntoView({ block: 'start' });
+  }, [sent]);
   const first = v.nodes.find((n) => !n.owned && !n.why) ?? v.nodes.find((n) => !n.owned) ?? v.nodes[0]!;
   const node = v.nodes.find((n) => n.id === at.value) ?? first;
   const all = v.nodes.every((n) => n.owned);
   return (
     <Section title={t('stars2')} note={t('stars2.note')} testid="stars2" end={<span class="chip num"><Pic name="moonlight" size={18} />{v.light}</span>}>
-      <div class="sky-map" role="group" aria-label={t('stars2')}>
-        {v.nodes.map((n) => <button key={n.id} class={`sky-star${n.owned ? ' on' : n.why ? '' : ' can'}`} aria-pressed={node.id === n.id} aria-label={`${name(n.id)}, ${n.owned ? t('owned') : t('costs', { n: n.cost })}`} onClick={() => { at.value = n.id; }} data-testid={n.id}><i aria-hidden="true">{n.owned ? '★' : '☆'}</i><small class="num">{n.owned ? '' : n.cost}</small></button>)}
+      <div class="sky-map" ref={top} role="group" aria-label={t('stars2')}>
+        {v.nodes.map((n) => <button key={n.id} class={`sky-star${n.owned ? ' on' : n.why ? '' : ' can'}`} aria-pressed={node.id === n.id} aria-label={`${name(n.id)}, ${n.owned ? t('owned') : t('costs', { n: n.cost })}`} onClick={() => { at.value = n.id; }} data-testid={n.id}><i aria-hidden="true">{n.owned ? '★' : '☆'}</i><span class="sky-name" aria-hidden="true">{name(n.id)}</span><small class="num">{n.owned ? '' : n.cost}</small></button>)}
       </div>
       <div class="star-card"><div><b class="story">{name(node.id)}</b><p>{rule(node.id)}</p>{node.why === 'notNow' && <p class="note">{t('ladder.when')}</p>}</div>
         {node.owned ? <span class="chip"><Icon id="check" size={16} />{t('owned')}</span> : <Do a={{ type: 'buyStar', id: node.id as StarId }} why={node.why} reason={node.why === 'cost' ? t('stars2.cost', { n: node.cost - v.light }) : node.why === 'notNow' ? t('ladder.when') : undefined} testid="buy-star">{t('costs', { n: node.cost })}</Do>}

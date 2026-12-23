@@ -1,23 +1,25 @@
 // Who builds what: the household a tap on "Move in" or "Build" speaks for, and what happens when it is busy (the queue).
 import { signal, useSignal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
-import { metaStats, type HouseholdId, type HouseOrder, type JobView, type MetaViews, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
+import { useEffect, useRef } from 'preact/hooks';
+import { canQueue, metaStats, type HouseholdId, type HouseOrder, type JobView, type MetaViews, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
 import { BALANCE } from '../../content/index.ts';
 import { fmtTime } from '../../format.ts';
 import { houseName, ruleAt, starRule } from '../../text/content.ts';
 import { entry, name, t } from '../../text/index.ts';
-import { game } from '../bridge.ts';
+import { RANK, spare } from '../../app/spare.ts';
+import { game, session } from '../bridge.ts';
 import { tab } from '../registry.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { toast } from '../toasts.ts';
 import { Bar, Beads, Do, Emblem, New, Pips, Section, Stars, Tag } from './parts.tsx';
-import { go, jobWord, orderName, runPace, runRule, useView, views } from './read.ts';
-import { houseTime } from '../times.ts';
+import { go, jobWord, orderName, runPace, runRule, standing, useView, views } from './read.ts';
+import { etaText, houseEta } from '../times.ts';
 import { openTable } from './Table.tsx';
 
 export const hhName = (id: number): string => t(id === 0 ? 'household.front' : id === 3 ? 'household.half' : 'household.side', { n: id });
 /** null = whoever is free */
 const wanted = signal<HouseholdId | null>(null);
+export const forHousehold = (hh: HouseholdId): void => { wanted.value = hh; };
 
 /** Could this household do such a thing at all, busy or not? */
 export function able(hh: HouseholdId, o: HouseOrder): boolean {
@@ -42,10 +44,13 @@ export function wayFor(o: HouseOrder, only: HouseholdId | null = null): Way {
   const free = all.find((hh) => !views().whyBuild(hh, o));
   if (free !== undefined) return { hh: free, how: 'now', why: null };
   const view = views().households();
-  const room = all.filter((hh) => s.households[hh]!.house && view[hh]!.queue.length < view[hh]!.queueSize).sort((a, b) => view[a]!.queue.length - view[b]!.queue.length)[0];
+  // an idle household can queue what only waits for its turn: the last house of a street, a second Tower
+  const turn = o.kind === 'lot' ? 'order' : o.kind === 'tower' ? 'exclusive' : null;
+  const waits = (hh: HouseholdId) => !!s.households[hh]!.house || (!!turn && views().whyBuild(hh, o) === turn);
+  const room = !canQueue(o) ? undefined : all.filter((hh) => waits(hh) && view[hh]!.queue.length < view[hh]!.queueSize).sort((a, b) => view[a]!.queue.length - view[b]!.queue.length)[0];
   if (room !== undefined) return { hh: room, how: 'queue', why: null };
   const hh = all[0] ?? 0;
-  return { hh, how: 'no', why: s.households[hh]?.house ? 'limit' : views().whyBuild(hh, o) };
+  return { hh, how: 'no', why: s.households[hh]?.house && canQueue(o) ? 'limit' : views().whyBuild(hh, o) };
 }
 
 export function send(o: QueuedOrder, way: Way): boolean {
@@ -61,13 +66,17 @@ export function send(o: QueuedOrder, way: Way): boolean {
   return true;
 }
 
-export function Build({ order, children, main, testid }: { order: HouseOrder; children?: string; main?: boolean; testid?: string }) {
+/** Why a small house by hand cannot start: another one stands. */
+export const smallReason = (): string => t('busy.small', { house: standing(0) });
+
+/** `seats` = which seats this button uses, said under its word. */
+export function Build({ order, children, main, testid, seats }: { order: HouseOrder & { plan?: Plan }; children?: string; main?: boolean; testid?: string; seats?: string }) {
   const way = useView(() => wayFor(order, wanted.value));
   const word = way.how === 'queue' ? t('toQueue') : children ?? t('build');
   const many = game().s.households.length > 1 && hands(order).length > 1;
   return (
-    <Do a={() => { send(order, wayFor(order, wanted.value)); }} why={way.why} reason={way.why === 'limit' ? t('queueFull', { hh: hhName(way.hh) }) : way.why === 'order' ? t('cornerWaits') : undefined} main={main ?? false} testid={testid}>
-      {word}{many && way.how !== 'no' && <small>{hhName(way.hh)}</small>}
+    <Do a={() => { send(order, wayFor(order, wanted.value)); }} why={way.why} reason={way.why === 'limit' ? t('queueFull', { hh: hhName(way.hh) }) : way.why === 'order' ? t('cornerWaits') : way.why && !canQueue(order) && game().houses[0] ? smallReason() : undefined} main={main ?? false} testid={testid}>
+      {word}{(seats || (many && way.how !== 'no')) && <small>{[seats, many && way.how !== 'no' && hhName(way.hh)].filter(Boolean).join(' · ')}</small>}
     </Do>
   );
 }
@@ -120,37 +129,71 @@ const rerollsLeft = (used: number): number => Math.max(0, metaStats(game()).offe
 /** The third star: the conditions of all traits, or a present where there is none. */
 export const thirdStar = (majors: readonly string[]): string => majors.map(starRule).join(' ') || t('star.free');
 
-/** The saved plan was made for another house: says so before anybody waits all day, and builds with better seats at one tap. */
-function Misfit({ offer }: { offer: OfferView['offer'] }) {
-  const found = useSignal<ReturnType<MetaViews['misfit']>>(null);
-  const plan = useView(() => JSON.stringify(game().s.households[0]!.plan));
-  useEffect(() => { // costs up to three whole houses, so a few milliseconds at a time
-    let wait = setTimeout(function count() {
-      const end = performance.now() + 8;
-      const now = views().misfit(offer, () => performance.now() < end);
-      if (now === undefined) wait = setTimeout(count, 40);
-      else found.value = now;
-    }, 100);
-    return () => clearTimeout(wait);
-  }, [offer.seed, plan]);
-  const v = found.value;
-  if (!v) return null;
-  if (!v.suggested) return <p class="offer-small" data-testid="misfit">{t('offers.reseat', { time: fmtTime(v.sec) })}</p>;
-  const order = { kind: 'lot', offer, plan: v.suggested.plan } as const;
+type Seats = ReturnType<MetaViews['misfit']>;
+/** How the saved plan does in this house. undefined = still being counted; it costs up to three whole houses, so a few milliseconds at a time. */
+function useSeats(offer: OfferView['offer'], timed: boolean, plan: string): Seats {
+  const found = useSignal<Seats>(undefined);
+  useEffect(() => {
+    found.value = undefined;
+    if (!timed || plan === '[]') return undefined; // its own time first
+    return spare((more) => {
+      const now = views().misfit(offer, more);
+      found.value = now;
+      return now !== undefined;
+    }, () => (visible.has(offer.seed) ? RANK.shown : RANK.seats));
+  }, [offer.seed, plan, timed]);
+  return found.value;
+}
+
+/**
+ * Times and buttons of a card: never more than two times, and each button says which one it leads to. The faster one is the main button.
+ * One time where nobody has to choose. Nothing below moves when the answer comes: the last line keeps the height of a button.
+ */
+function MoveIn({ x }: { x: OfferView }) {
+  const { offer, timed } = x;
+  // the seats are those of the front house; another household sits down as it is used to
+  const plan = useView(() => (wayFor({ kind: 'lot', offer }, wanted.value).hh === 0 ? JSON.stringify(game().s.households[0]!.plan) : '[]'));
+  const v = useSeats(offer, timed, plan);
+  const own = plan !== '[]';
+  const order: HouseOrder = { kind: 'lot', offer };
+  const better = own && v?.suggested;
+  const time = (sec: number) => `≈ ${fmtTime(sec)}`;
   return (
-    <div class="offer-misfit" data-testid="misfit">
-      <p class="offer-small">{t('offers.misfit', { time: fmtTime(v.sec), best: fmtTime(v.suggested.sec) })}</p>
-      <Build order={order} testid="move-in-seats">{t('offers.seats')}</Build>
-    </div>
+    <>
+      <dl class="offer-times" data-testid="offer-times">
+        {better && <div class="best"><dt>{t('offers.suggested')}</dt><dd class="num">{time(better.sec)}</dd></div>}
+        <div><dt>{t(own && v ? 'offers.own' : 'offers.time')}</dt><dd class="num">{!timed || (own && v === undefined) ? '…' : time(v ? v.sec : offer.estimate)}</dd></div>
+      </dl>
+      {better
+        ? <Build order={{ ...order, plan: better.plan }} main testid="move-in" seats={t('seats.suggested')}>{t('moveIn')}</Build>
+        : <Build order={order} main testid="move-in" {...(own ? { seats: t('seats.own') } : {})}>{t('moveIn')}</Build>}
+      {own && (
+        <div class="offer-other" data-testid={v === undefined ? undefined : 'seats-known'}>
+          {better ? <Build order={order} testid="move-in-own" seats={t('seats.own')}>{t('moveIn')}</Build> : v !== undefined && <p class="offer-small">{t(v && !v.fits ? 'offers.reseat' : 'offers.fits')}</p>}
+        </div>
+      )}
+    </>
   );
+}
+
+/** Cards the player can see: their times are counted before all others. */
+const visible = new Set<number>();
+function onScreen(el: HTMLElement, seed: number): () => void {
+  session().first = (o) => visible.has(o.seed);
+  if (typeof IntersectionObserver === 'undefined') return () => {};
+  const eye = new IntersectionObserver((list) => { if (list.at(-1)!.isIntersecting) visible.add(seed); else visible.delete(seed); });
+  eye.observe(el);
+  return () => { eye.disconnect(); visible.delete(seed); };
 }
 
 function OfferCard({ x }: { x: OfferView }) {
   const { offer, recipe } = x;
   const run = useView(() => runRule(game().s.run)); // said once, above the cards
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => onScreen(card.current!, offer.seed), [offer.seed]);
   const extra = [...recipe.laws, ...recipe.customs, ...(recipe.bylaw ? [recipe.bylaw] : [])].filter((id) => !run.includes(id));
   return (
-    <article class="offer" data-testid="offer">
+    <article class="offer" data-testid="offer" ref={card}>
       <header><h3 class="story">{houseName(offer.name)}</h3><Pips n={offer.pips} /></header>
       {offer.majors.map((id) => (
         <div key={id} class="offer-trait"><Emblem id={id} size={44} /><p><b>{name(id)}</b> <New id={id} /><br />{ruleAt(id, runPace())}<em>{entry(id).hint && t('hintLine', { hint: entry(id).hint! })}</em></p></div>
@@ -160,15 +203,13 @@ function OfferCard({ x }: { x: OfferView }) {
       {offer.minors.map((id) => <p key={id} class="offer-small"><Emblem id={id} size={20} /><span><b>{name(id)}.</b> {ruleAt(id, runPace())}</span></p>)}
       {extra.length > 0 && <p class="offer-small muted-ink">{t('offers.also', { list: extra.map(name).join(', ') })}</p>}
       <dl class="offer-facts">
-        <div><dt>{t('offers.time')}</dt><dd class="num">{x.ready ? `≈ ${fmtTime(offer.estimate)}` : '…'}</dd></div>
         <div><dt>{t('done.keys')}</dt><dd class="num"><Icon id="key" size={16} />{x.ready ? offer.keys : '…'}{x.slowest && <small>{t('offers.slowest')}</small>}</dd></div>
         <div><dt>{t('offers.best')}</dt><dd><Stars n={x.bestStars} /></dd></div>
       </dl>
       <details class="offer-stars"><summary>{t('offers.stars')}</summary>
         <ol><li>{t('star.1')}</li><li>{t('star.2', { time: fmtTime(x.par) })}</li><li>{thirdStar(offer.majors)}</li></ol>
       </details>
-      {x.ready && <Misfit offer={offer} />}
-      <Build order={{ kind: 'lot', offer }} testid="move-in">{t('moveIn')}</Build>
+      <MoveIn x={x} />
     </article>
   );
 }
@@ -191,11 +232,11 @@ export function Jobs() {
   );
 }
 function JobRow({ j, table, kind }: { j: JobView; table: boolean; kind: Parameters<typeof jobWord>[0] }) {
-  const eta = useView(() => (j.state === 'building' && j.hh !== null ? houseTime(game(), j.hh) : null));
+  const eta = useView(() => (j.state === 'building' && j.hh !== null ? houseEta(game(), j.hh) : null));
   return (
     <li class="job">
       <span class="job-what">{j.major ? <><Tag id={j.major} /><small class="muted">{ruleAt(j.major, runPace())}</small></> : <b class="story">{jobWord(kind)} {j.job + 1}</b>}</span>
-      {j.state === 'building' && <span class="muted num">{hhName(j.hh ?? 1)}{eta !== null && `, ${t('eta', { time: fmtTime(eta) })}`}</span>}
+      {j.state === 'building' && <span class="muted num">{hhName(j.hh ?? 1)}{eta !== null && `, ${t('eta', { time: etaText(eta) })}`}</span>}
       {j.state === 'queued' && <span class="muted">{t('inQueue')}</span>}
       {j.state === 'open' && (
         <span class="btn-row">

@@ -46,6 +46,9 @@ function useRow(pos: number) {
   return { row, goods, items, need, rubble, marks };
 }
 
+/** where seven shelves share a small phone there is room for one word */
+const SHORT: Record<string, string> = { idle: 'mark.idleShort', flooded: 'mark.floodedShort' };
+
 export function Shelf({ pos }: { pos: number }) {
   const { row, goods, items, need, rubble, marks } = useRow(pos);
   const g = goods.value;
@@ -86,12 +89,12 @@ export function Shelf({ pos }: { pos: number }) {
           <span class={`seat seat-empty${freeSeat.value ? ' seat-free' : ''}`}><Icon id="paw" size={22} /><span class="sr">{t('seatEmpty')}</span></span>
         )}
       </button>
-      <p class="shelf-line">
+      <p class={`shelf-line${list.length ? ' has-mark' : ''}`}>
         <b class="story">{shelfName(g)}</b>
         <span class="count num"><span data-testid="items">{items}</span>{isTop && <> / {need}</>}</span>
-        <span class="num muted" title={t('shelfFactor')}>{factor}</span>
+        <span class="num muted factor" title={t('shelfFactor')}>{factor}</span>
         {rubbleText.value && <span class="rubble num"><Icon id="sweep" size={14} /><span class="sr">{t('rubble')} </span>{rubbleText}</span>}
-        {list.map((m) => <span key={m} class={`mark mark-${m}`}>{t(`mark.${m}`)}</span>)}
+        {list.map((m) => <span key={m} class={`mark mark-${m}`}>{m in SHORT ? <><span class="long">{t(`mark.${m}`)}</span><span class="short">{t(SHORT[m]!)}</span></> : t(`mark.${m}`)}</span>)}
       </p>
       <Tag goods={g} pos={pos} top={isTop} />
       {!isTop && sweeps.value && <SweepButton goods={g} pos={pos} />}
@@ -106,6 +109,7 @@ function Tag({ goods, pos, top }: { goods: number; pos: number; top: boolean }) 
   const decades = useComputed(() => house.value?.spec.decades ?? 0);
   const why = useComputed(() => offer.value?.why ?? null);
   const price = useComputed(() => (offer.value ? offer.value.why === 'full' ? '–' : fmt(offer.value.cost, decades.value) : ''));
+  const long = useComputed(() => price.value.length > 8); // 4.27e1131
   const count = useComputed(() => (offer.value && amount.value !== 1 && !top ? `+${offer.value.count}` : ''));
   const gain = useComputed(() => (offer.value ? fmtGain(offer.value.gain) : ''));
   const wait = useComputed(() => {
@@ -133,7 +137,7 @@ function Tag({ goods, pos, top }: { goods: number; pos: number; top: boolean }) 
         onClick={() => act({ type: 'stock', hh: shown.value, goods, count: top ? 1 : amount.value })}>
         <i class="tag-fill" style={fill} />
         <span class="tag-word">{short.value ? <b class="num">{short}</b> : <>{t(top ? 'order' : 'stock')} <b>{count}</b></>}</span>
-        <span class="tag-price num">{price}</span>
+        <span class={`tag-price num${long.value ? ' tag-long' : ''}`}>{price}</span>
         <span class="tag-more num">{clock.value ? <span class={`tag-gain${toneOf(clock.value)}`}><Icon id="clock" size={12} />{clock}</span> : <span class="tag-gain">{gain}</span>}<span class="tag-wait">{why.value === 'van' && <Icon id="van" size={14} />}{wait}</span></span>
       </button>
       {pos < 2 && <Hint at={`stock-${pos}`} />}

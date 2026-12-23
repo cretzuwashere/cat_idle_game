@@ -14,7 +14,7 @@ export const NAMES_UP_TO = 33;
 /** from 1e6 up. "Non", because "2.04 No per second" reads like a refusal. Those after it are the reserve for a loop that ran further than expected: better a rare name than a new format. */
 const UNITS = ['M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'Non', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc', 'OcDc', 'NonDc'];
 
-/** 1,234 / 12.3 M / 4.56 Qi / 1.23e45 / e1,234. `decades` moves the number up without ever leaving the range of a double. */
+/** 1,234 / 12.3 M / 4.56 Qi / 1.23e45 / 4.27e1131. `decades` moves the number up without ever leaving the range of a double. */
 export function fmt(value: number, decades = 0): string { return write(value, decades, trim); }
 
 /** For amounts that run: keeps its zeros and drops small change, so the text does not change length all the time. */
@@ -41,7 +41,6 @@ function write(value: number, decades: number, tidy: (t: string) => string): str
   }
   const step = notation.value === 'engineering' ? 3 : 1;
   let exp = Math.floor((log + 1e-9) / step) * step;
-  if (exp >= 1000) return `e${group(exp)}`;
   let m = 10 ** (log - exp);
   if (m >= (step === 3 ? 999.5 : 9.995)) { m /= 10 ** step; exp += step; }
   return `${step === 3 ? three(m, tidy) : m.toFixed(2)}e${exp}`;

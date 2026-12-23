@@ -45,15 +45,18 @@ describe('the machine dies while saving', () => {
       reset: (s: ReturnType<ReturnType<typeof world>['open']>) => { s.askReset().confirm(); },
       restore: (s: ReturnType<ReturnType<typeof world>['open']>) => { s.restore('bak'); },
     };
+    const before = world(); // two saves of one game; every try goes on from here on a disk of its own
+    const first = before.open();
+    automate(first);
+    first.game.advance(3000);
+    first.save();
+    first.game.advance(10);
+    first.save();
     for (const act of Object.values(steps)) {
       for (let life = 0; life < 9; life++) {
-        const w = world();
+        const w = world(before.disk.after());
         const s = w.open();
-        automate(s);
-        s.game.advance(3000);
-        s.save();
-        s.game.advance(10);
-        s.save();
+        expect(s.game.s.t).toBe(first.game.s.t);
         const old = s.game.s.t;
         w.disk.life = life;
         try { act(s); } catch { /* dead */ }

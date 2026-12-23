@@ -128,3 +128,15 @@ export function draw(name: SoundName, take: number): Float32Array<ArrayBuffer> {
   sound.draw(tape);
   return tape.finish(sound.peak);
 }
+
+/** One take of a sound, or the room. */
+export type Take = `${SoundName}:${number}` | 'ambient';
+export function drawn(take: Take): Float32Array<ArrayBuffer> {
+  if (take === 'ambient') return ambient();
+  const [name, no] = take.split(':') as [SoundName, string];
+  return draw(name, Number(no));
+}
+
+/** In this order they are made ready: what a new player hears first, the first take of everything, then the variations. */
+const FIRST: SoundName[] = ['tap', 'stock', 'smash0', 'topple', 'mrrp', 'smash1', 'chime', 'purr', 'smash2', 'reward', 'house', 'smash3', 'nudge', 'moon'];
+export const TAKES: Take[] = [0, 1, 2, 3].flatMap((no) => FIRST.filter((name) => no < SOUNDS[name].takes).map((name): Take => `${name}:${no}`));

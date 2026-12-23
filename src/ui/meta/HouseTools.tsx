@@ -3,7 +3,7 @@ import { useSignal } from '@preact/signals';
 import { useComputed } from '@preact/signals';
 import type { CatId, Plan } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
-import { houseName, starRule } from '../../text/content.ts';
+import { starRule } from '../../text/content.ts';
 import { name, t } from '../../text/index.ts';
 import { game, house, shown } from '../bridge.ts';
 import { CatFace } from '../house/art.tsx';
@@ -13,7 +13,7 @@ import { Icon } from '../shell/Icon.tsx';
 import { toast } from '../toasts.ts';
 import { Rest } from './Household.tsx';
 import { Do, Stars, Sure } from './parts.tsx';
-import { go, orderName, useView, views, tooEarly } from './read.ts';
+import { go, orderName, standing, useView, views, tooEarly } from './read.ts';
 
 /** Under the head of the house: only what is there to press or to know now. */
 export function HouseLine() {
@@ -40,7 +40,7 @@ export function ThisHouse() {
     const view = views().households()[hh]!;
     const stars = h.order?.kind === 'lot' || (h.order?.kind === 'designed' && h.order.use !== 'commission') || (h.order?.kind === 'again' && h.order.mode === 'rematch');
     return {
-      hh, name: h.order?.kind === 'lot' ? houseName(h.order.offer.name) : orderName(h.order), advice: 'ba_advice' in s.seen, calls: 'sy_calls' in s.seen, treats: s.treats, treat: view.treat, left: Math.ceil(view.treatLeft),
+      hh, name: standing(hh), advice: 'ba_advice' in s.seen, calls: 'sy_calls' in s.seen, treats: s.treats, treat: view.treat, left: Math.ceil(view.treatLeft),
       star: stars ? spec.majors[0] ?? null : null, leave: h.order?.kind !== 'finale', early: tooEarly(hh),
     };
   });

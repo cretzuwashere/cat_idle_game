@@ -12,6 +12,8 @@ import { toast } from '../toasts.ts';
 import { TreeCards } from './KeyTree.tsx';
 import { Do, Emblem, Fold, Pick, Section, Tag, whyText } from './parts.tsx';
 import { go, runTitle, useView, views, whyRunOrder } from './read.ts';
+import { showStar } from './Map.tsx';
+import { LADDER } from './Sky.tsx';
 import { TownGrid } from './TownGrid.tsx';
 
 const open = signal(false);
@@ -49,6 +51,7 @@ export function RunCall() {
       <h2>{t(`call.${v.kind}`)}</h2>
       <p class="story flavour">{t(`call.${v.kind}.text`)}</p>
       <Do a={openRun} main why={v.why} reason={t(`call.${v.why === 'cost' || v.why === 'locked' || v.why === 'needMore' ? 'ladder' : 'wait'}`)} wide testid="run-open">{t('call.choose', { run: runTitle(v.kind, v.n) })}</Do>
+      {v.kind === 'moon' && (v.why === 'cost' || v.why === 'locked' || v.why === 'needMore') && <button class="btn" onClick={() => showStar(LADDER)} data-testid="to-ladder">{t('call.toLadder')}</button>}
       {v.why && <p class="note">{t(v.kind === 'moon' ? 'call.ladder' : 'call.wait')}</p>}
     </section>
   );

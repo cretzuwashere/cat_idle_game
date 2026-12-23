@@ -30,7 +30,7 @@ export const TRAITS: Table<TraitId, TraitDef> = {
   tr_glass: {
     from: 'H:2', pips: 2, souvenir: 'sv_glass',
     rules: { glass: { exp: 1.3 }, noPack: {} },
-    excludes: ['tr_carpet', 'tr_night', 'tr_topheavy', 'law_nobreak', 'law_landing', 'law_dough'],
+    excludes: ['tr_carpet', 'tr_night', 'tr_topheavy', 'mi_tom', 'law_nobreak', 'law_landing', 'law_dough'],
     ...star(4, (log, n) => log.at(-1)!.closed >= n),
   },
   tr_restless: {
@@ -89,6 +89,6 @@ export const MINORS: Table<MinorId, MinorDef> = {
   mi_radiator: { from: 'H:13', pips: -1, mods: { mul: { napRate: 1.5 } } },
   mi_slick: { from: 'H:42', pips: 2, mods: { add: { sAdd: -0.04 } } },
   mi_mirror: { from: 'H:54', pips: -1, mods: { add: { stare: 0.15 } } },
-  mi_drowsy: { from: 'H:69', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
-  mi_tom: { from: 'H:81', pips: 2, rules: { tom: { every: 75 } } },
+  mi_drowsy: { from: 'H:75', pips: 1, mods: { mul: { zoomSec: 1.4 } } },
+  mi_tom: { from: 'H:96', pips: 2, rules: { tom: { every: 75 } }, excludes: ['tr_glass'] },
 };

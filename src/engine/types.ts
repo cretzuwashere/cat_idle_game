@@ -128,6 +128,8 @@ export interface Stats {
   // clocks
   vanSec: number;
   leanAfter: number;
+  /** seconds of a loop after which it no longer tires: the tower falls */
+  leanFalls: number;
   leanEvery: number;
   leanMul: number; // 1 = no Lean
 }
@@ -384,6 +386,8 @@ export interface LoopSpec {
   need: number; // items that finish the top shelf
   posts: number;
   boost: number; // 3^tp x Topple bonus of this loop, already multiplied out
+  /** a kit is worth more with more shelves, so every shelf makes the house heavier for you; missing = 1 */
+  weight?: number;
 }
 
 /** Something that carries mods or rules into a house. */

@@ -6,7 +6,7 @@ import { game, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { GoodPic } from './art.tsx';
 import { Hint } from './Hints.tsx';
-import { reward, starTime, toGo } from './model.ts';
+import { heavierText, reward, starTime, toGo } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
 /** What the next Topple brings, as words. */
@@ -15,17 +15,19 @@ function rewardText(): string {
   if (!v) return '';
   const r = reward(v);
   if (v.spec.kind === 'first' && v.loop === 0 && r.goods !== null) // four unknown words at once teach nothing
-    return [shelfName(r.goods), t('reward.push', { x: fmtMul(r.push) }), t('reward.trick')].join(', ');
+    return [shelfName(r.goods), t('reward.trick'), t('reward.push', { x: fmtMul(r.push) }), heavierText(r.heavier)].filter(Boolean).join(', ');
   if (r.end) return t('reward.end');
-  if (r.upstairs) return t('reward.upstairs');
+  const weight = heavierText(r.heavier);
+  if (r.upstairs) return [t('reward.upstairs'), weight].filter(Boolean).join(', ');
   return [
     r.goods !== null && shelfName(r.goods),
-    r.push > 1 && t('reward.push', { x: fmtMul(r.push) }),
     ...r.cats.map(name),
     r.posts > 0 && t(r.posts === 1 ? 'reward.post' : 'reward.posts', { n: r.posts }),
     r.sweep && t('reward.sweep'),
     ...r.postures.map((p) => t('reward.posture', { posture: t(p) })),
     r.habit && t('reward.habit'),
+    r.push > 1 && t('reward.push', { x: fmtMul(r.push) }), // after what is new, and right before what the new shelf weighs
+    weight,
   ].filter(Boolean).join(', ');
 }
 

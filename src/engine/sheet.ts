@@ -17,7 +17,7 @@ export const BASE_STATS: Stats = {
   napRate: 1.5, napHalf: 10, napFull: 0, napPush: 0, napPile: 0, napStare: 0,
   catItems: 0, alone: 1, perItem: 0, perItemSwept: 0, perSweep: 0, quartet: 1, oneMind: 0, dawn: 1, dawnSec: 60, earlySec: 120, lastLoop: 1,
   topCut: 1, stareCut: 1, allCut: 1, highCost: 1,
-  vanSec: 100, leanAfter: 600, leanEvery: 60, leanMul: 2,
+  vanSec: 100, leanAfter: 420, leanFalls: 720, leanEvery: 60, leanMul: 2,
 };
 
 /** A cat without any talent: every value means "no effect". */

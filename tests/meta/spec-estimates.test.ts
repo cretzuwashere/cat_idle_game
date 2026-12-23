@@ -1,10 +1,11 @@
-// An estimate is one number, whoever asks, whenever, and in however many pieces it was counted.
+// An estimate is one number, whoever asks, whenever, and in however many pieces it was counted. What a card does with it: spec-cards.test.ts.
 import { describe, expect, it } from 'vitest';
 import { listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
-import { countEstimates, estimateHouse, Game, House, isCounted, metaViews, rankPlans, specOf, withoutKit, type HabitId, type HouseSpec, type Offer, type Plan } from '../../src/engine/index.ts';
+import { candidatePlans, estimateHouse, Game, House, rankPlans, specOf, withoutKit, type HabitId, type HouseSpec, type Offer, type Plan } from '../../src/engine/index.ts';
+import { searchPlans } from '../../src/engine/house/plans.ts';
 import { restOf, shiftOf } from '../../src/engine/meta/cats.ts';
 import { seat, startHouse } from '../../src/engine/meta/flow.ts';
-import { Estimate, estimateLater, slowestOf, WHOLE_HOUSE } from '../../src/engine/meta/estimates.ts';
+import { Estimate, estimateLater, WHOLE_HOUSE } from '../../src/engine/meta/estimates.ts';
 import { sanitize } from '../../src/save/sanitize.ts';
 
 const all = await listCheckpoints();
@@ -34,6 +35,22 @@ function byHand(spec: HouseSpec, seats: (h: House) => Plan, look?: (h: House) =>
 }
 
 describe('an estimate in pieces', () => {
+  it.each(ERAS)('%s: the search for plans finds the same with and without pauses, and leaves the house alone', async (id) => {
+    const g = await at(id);
+    for (const spec of housesOn(g, cards(g))) {
+      const h = House.start(spec);
+      const before = JSON.stringify(h.s);
+      for (const limit of [4, 24]) {
+        const search = searchPlans(h, limit);
+        let n = 0;
+        let step = search.next();
+        for (; !step.done; step = search.next()) n++;
+        expect(n).toBeGreaterThan(3);
+        expect(step.value).toEqual(candidatePlans(h, limit));
+      }
+      expect(JSON.stringify(h.s)).toBe(before);
+    }
+  });
   it.each(ERAS)('%s: is what the engine finds in one go', async (id) => {
     const g = await at(id);
     const { plan } = g.s.households[0]!;
@@ -93,36 +110,6 @@ describe('an estimate in pieces', () => {
   });
 });
 
-describe('a saved plan that does not fit', () => {
-  const free = (g: Game) => { g.s.run.slots.at(-1)!.state = 'open'; return metaViews(g).offers()[0]!.offer; };
-  it('is named with its time and seats that are faster, however the counting is cut', async () => {
-    const g = await at('tour-3');
-    const offer = free(g); // Closed Doors: a saved plan with one cat is hopeless
-    g.s.households[0]!.plan = rankPlans(House.start(housesOn(g, [offer])[0]!), 0, 12)[0]!.plan.slice(0, 1);
-    const before = JSON.stringify(g.s);
-    const whole = metaViews(g).misfit(offer)!;
-    expect(whole.sec).toBeGreaterThan(1.5 * offer.estimate);
-    expect(whole.suggested!.sec).toBeLessThan(whole.sec / 1.2);
-    expect(whole.suggested!.plan.length).toBeGreaterThan(1);
-    const again = Game.load(JSON.parse(before) as typeof g.s);
-    let calls = 1;
-    let found = metaViews(again).misfit(offer, () => false);
-    for (; found === undefined; calls++) { let one = true; found = metaViews(again).misfit(offer, () => one && !(one = false)); }
-    expect(calls).toBeGreaterThan(10);
-    expect(found).toEqual(whole);
-    expect(JSON.stringify(g.s)).toBe(before); // looking changes nothing
-    // one tap: the house begins with these seats
-    expect(g.dispatch({ type: 'build', hh: 0, order: { kind: 'lot', offer }, plan: whole.suggested!.plan })).toEqual({ ok: true });
-    expect(g.houses[0]!.s.posts.map((p) => p.cat).sort()).toEqual(whole.suggested!.plan.map((p) => p.cat).sort());
-  });
-  it('says nothing about good seats, or when there is no plan', async () => {
-    const g = await at('town-4');
-    const offer = free(g);
-    g.s.households[0]!.plan = [];
-    expect(metaViews(g).misfit(offer)).toBeNull();
-  });
-});
-
 describe('Union Rules', () => {
   /** A house of town-8 under Union Rules, with a plan for every post. */
   async function union(): Promise<{ spec: HouseSpec; plan: ReturnType<typeof rankPlans>[number]['plan'] }> {
@@ -143,66 +130,5 @@ describe('Union Rules', () => {
     expect(most).toBeGreaterThan(0);
     expect(estimateHouse(House.start(spec), plan, WHOLE_HOUSE, 4_000_000).sec).toBe(sec);
     expect(new Estimate(spec, plan, null, 4_000_000).finish()).toBe(sec);
-  });
-});
-
-describe('cards that are counted later', () => {
-  /** What the cards say when everything is counted at once. */
-  const now = (g: Game): { estimate: number; keys: number }[] => {
-    const offers = cards(g);
-    housesOn(g, offers).forEach((spec, i) => { offers[i]!.estimate = new Estimate(spec, null).finish(); });
-    slowestOf(offers).keys += 1;
-    return offers.map(({ estimate, keys }) => ({ estimate, keys }));
-  };
-  const later = (g: Game): Offer[] => {
-    const offers = cards(g);
-    estimateLater(g, offers, housesOn(g, offers), 1);
-    return offers;
-  };
-  const numbers = (offers: readonly Offer[]) => offers.map(({ estimate, keys }) => ({ estimate, keys }));
-
-  it.each(['town-4', 'eclipse-2'])('%s: the numbers are the same whoever reads first, and after any number of pieces', async (id) => {
-    const g = await at(id);
-    const want = now(g);
-    expect(numbers(later(g))).toEqual(want); // read at once
-    expect((JSON.parse(JSON.stringify(later(g))) as Offer[]).map(({ estimate, keys }) => ({ estimate, keys }))).toEqual(want); // saved at once
-    expect(numbers(structuredClone(later(g)))).toEqual(want);
-    expect(later(g).map((o) => o.keys)).toEqual(want.map((o) => o.keys)); // the Keys asked for first
-    for (const pieces of [1, 7, 40]) {
-      const offers = later(g);
-      let left = pieces;
-      countEstimates(g, () => --left > 0);
-      expect(numbers(offers)).toEqual(want);
-    }
-  });
-  it('count with the house, the kit and the plan of the moment they were dealt', async () => {
-    const g = await at('town-4');
-    const want = now(g);
-    const offers = later(g);
-    g.s.run.tree = [];
-    g.s.souvenirs.worn = [];
-    g.s.households[0]!.plan.length = 1;
-    g.advance(600);
-    expect(numbers(offers)).toEqual(want);
-  });
-  it('say whether they are ready, and leave plain fields behind', async () => {
-    const g = await at('town-4');
-    const offers = later(g);
-    expect(offers.some(isCounted)).toBe(false);
-    expect(countEstimates(g, () => false)).toBe(false); // one piece
-    expect(offers.some(isCounted)).toBe(false);
-    expect(countEstimates(g, () => true)).toBe(true);
-    expect(offers.every(isCounted)).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(offers[0]!, 'keys')).toMatchObject({ writable: true, enumerable: true });
-    expect(countEstimates(g, () => false)).toBe(true); // nothing left
-  });
-  it('new cards for the same lot take the place of the old ones', async () => {
-    const g = await at('town-4');
-    const old = later(g);
-    const fresh = later(g);
-    countEstimates(g, () => true);
-    expect(fresh.every(isCounted)).toBe(true);
-    expect(old.some(isCounted)).toBe(false);
-    expect(numbers(old)).toEqual(numbers(fresh)); // still right for whoever holds them
   });
 });

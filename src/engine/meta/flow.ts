@@ -4,9 +4,9 @@ import type { Game } from '../game.ts';
 import { House, MANUAL } from '../house/house.ts';
 import { rankPlans } from '../house/view.ts';
 import type { Household, HouseholdId, HouseOrder, StandingOrder } from '../meta-types.ts';
-import type { HabitId, HouseSpec, KeyId, Plan, Policy, TraitId } from '../types.ts';
+import type { CatId, HabitId, HouseSpec, KeyId, Plan, Policy, TraitId } from '../types.ts';
 import { isSide, rowNow } from './base.ts';
-import { restCats, shiftOf, teamOf } from './cats.ts';
+import { regroup, restCats, shiftOf, teamOf } from './cats.ts';
 import { finishHouse, leaveHouse } from './finish.ts';
 import { isAway, setTree, whyWear } from './kit.ts';
 import {
@@ -104,9 +104,6 @@ function openingPlan(g: Game, h: Household, spec: HouseSpec, own: Plan | undefin
   return h.plan;
 }
 
-/** The arrangement that comes back in every loop. */
-export const savedPlan = (h: Household, house: House): Plan => (savesPlan(h.order) && h.plan.length ? h.plan : house.s.plan).map((p) => ({ ...p }));
-
 /** Seats the saved plan as far as this loop allows; the rest waits (GDD 17). By hand every post may be filled, also under Union Rules. */
 export function seat(g: Game, hh: HouseholdId, plan: Plan, byPlayer = false): void {
   const h = g.s.households[hh]!;
@@ -198,7 +195,7 @@ function unpark(g: Game, hh: HouseholdId): void {
   h.clock.rate = rateOf(g, hh);
   syncTeam(g, hh);
   applyPolicy(g, hh);
-  seat(g, hh, h.plan);
+  g.withHouse(hh, (h) => regroup(h), false); // who had left while it waited is replaced; nobody else gets up
 }
 
 /** Ends the running house without any reward. */
@@ -360,15 +357,15 @@ function nextHouse(g: Game, hh: HouseholdId): boolean {
 export function syncTeams(g: Game): void {
   for (const h of g.s.households) syncTeam(g, h.id);
 }
-/** Brings the cats of the running houses in line with who belongs to them now. Cats inside keep their numbers. */
+/** Brings the cats of the running houses in line with who belongs to them now. Cats inside keep their numbers, and their seats. */
 function syncTeam(g: Game, hh: HouseholdId): void {
   const house = g.houses[hh];
   if (!house || house.spec.kind === 'first' || house.spec.kind === 'free') return;
   const team = teamOf(g, hh);
-  const now = Object.keys(house.spec.cats);
+  const now = Object.keys(house.spec.cats) as CatId[];
   if (team.length === now.length && team.every((id) => house.spec.cats[id])) return;
   house.settle(g.houseNow(hh));
   house.s.spec = { ...house.spec, ...sheetsFor(g, team, house.spec.kind, isSide(hh), house.spec) };
   house.arrange();
-  seat(g, hh, house.s.plan.filter((p) => team.includes(p.cat)));
+  g.withHouse(hh, (h) => regroup(h, now.filter((id) => !team.includes(id))), false);
 }

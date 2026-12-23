@@ -7,7 +7,7 @@ import { name, rule, t } from '../../text/index.ts';
 import { act, frame, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { CatFace } from './art.tsx';
-import { crew, markCatsSeen, planWith, POSTURES, previewPlan, seatsNow, unlocked } from './model.ts';
+import { crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
 const useCrew = () => useComputed(() => (house.value ? crew(house.value).join(' ') : ''));
@@ -21,12 +21,18 @@ interface OptionView { text: string; why: string | null; /** factor on the incom
 /** What it would do if this cat sat like this on this place. */
 function tryOption(v: HouseView, cat: CatId, pos: number, posture: PostureId): OptionView {
   const here = v.cats.find((c) => c.cat === cat);
-  if (here && here.pos === pos && here.posture === posture) return { text: t('now'), why: null, income: 1 };
-  const p = previewPlan(planWith(v, { cat, pos, posture }));
+  // a Knead is judged fully grown here too, or the sheet would send her away the moment she has begun
+  if (here && here.pos === pos && here.posture === posture) {
+    const income = worthNow(here);
+    return { text: income > 1.005 ? `${t('now')} … ${fmtGain(income)}` : t('now'), why: null, income };
+  }
+  const p = previewSeat({ cat, pos, posture });
+  const say = (text: string) => (p.all ? t('allCats', { text }) : text);
   if (p.why) return { text: t(p.why === 'noPost' ? 'why.noPost' : `why.${p.why}`), why: p.why as string, income: 0 };
-  if (posture === 'nap' && unlocked(v, 'sweep')) return { text: `${fmtMul(p.charge)} ${t('zoomies')}`, why: null, income: p.income };
-  if (posture === 'knead' && p.grown > p.income * 1.005) return { text: `${fmtGain(p.income)} … ${fmtGain(p.grown)}`, why: null, income: p.grown };
-  return { text: fmtGain(p.income), why: null, income: p.income };
+  // a Nap is taken for the Zoomies, but where it frees the push that comes first
+  if (posture === 'nap' && unlocked(v, 'sweep')) return { text: say(`${p.income > 1.05 ? `${fmtGain(p.income)}, ` : ''}${fmtMul(p.charge)} ${t('zoomies')}`), why: null, income: p.income };
+  if (posture === 'knead' && p.grown > p.income * 1.005) return { text: say(`${fmtGain(p.income)} … ${fmtGain(p.grown)}`), why: null, income: p.grown };
+  return { text: say(fmtGain(p.income)), why: null, income: p.income };
 }
 function useOption(cat: CatId, pos: number, posture: PostureId) {
   const beat = useComputed(slow);
@@ -46,7 +52,7 @@ function Option({ cat, pos, posture }: { cat: CatId; pos: number; posture: Postu
   const on = useComputed(() => !!house.value?.cats.some((c) => c.cat === cat && c.pos === pos && c.posture === posture));
   const place = () => {
     const v = house.peek();
-    if (v) act({ type: 'plan', hh: shown.value, plan: planWith(v, { cat, pos, posture }) });
+    if (v) act({ type: 'place', hh: shown.value, cat, pos, posture });
   };
   return (
     <button class="option" aria-pressed={on} aria-disabled={blocked} onClick={place} data-testid={`${cat}-${posture}`}>
@@ -67,6 +73,7 @@ export function SeatPicker({ pos }: { pos: number }) {
   return (
     <section class="seats">
       <div class="seats-head"><h3>{t('seatWho')}</h3><span class="chip num">{posts}</span></div>
+      {onePosture.value && <p data-testid="one-posture">{t('onePosture')}</p>}
       {ids.map((cat) => (
         <div key={cat} class="seat-row">
           <CatFace cat={cat} size={40} />
@@ -94,6 +101,11 @@ export function CatsPanel() {
   const cats = useCrew();
   const posts = useComputed(() => (house.value ? postsText(house.value) : ''));
   const loop = useComputed(() => `${house.value?.spec.seed} ${house.value?.loop}`);
+  const union = useComputed(() => { // '' = no such rule here
+    const v = house.value;
+    if (v?.spec.bylaw !== 'by_union') return '';
+    return t('unionRule') + (v.resting.length ? ` ${t('unionRests', { cats: v.resting.map(name).join(', ') })}` : '');
+  });
   // those without work come first. The order holds until the next loop: a row must not run away from the finger
   const order = useMemo(() => {
     const busy = new Set(house.peek()?.cats.map((c) => c.cat));
@@ -103,6 +115,9 @@ export function CatsPanel() {
   return (
     <div class="cats">
       <p class="chip num">{posts}</p>
+      {onePosture.value && <p data-testid="one-posture">{t('onePosture')}</p>}
+      {napGate.value && <p class="num" data-testid="nap-gate">{napGate}</p>}
+      {union.value && <p data-testid="union-line">{union}</p>}
       {order.map((cat) => <CatRow key={cat} cat={cat} />)}
     </div>
   );
@@ -125,7 +140,7 @@ function CatRow({ cat }: { cat: CatId }) {
   });
   const put = (pos: number, p: PostureId) => {
     const v = house.peek();
-    if (v) act({ type: 'plan', hh: shown.value, plan: planWith(v, { cat, pos, posture: p }) });
+    if (v) act({ type: 'place', hh: shown.value, cat, pos, posture: p });
   };
   /** the highest free shelf below the goal */
   const free = () => { const v = house.peek()!; for (let i = v.shelves.length - 1; i > 0; i--) if (!v.cats.some((c) => c.pos === i)) return i; return 0; };

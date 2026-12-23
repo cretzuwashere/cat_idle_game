@@ -11,6 +11,7 @@ const login = chunk(() => import('./login.tsx'), true);
 export const MODE = 'cat_idle_game:admin-mode';
 export const UNLOCKED = 'cat_idle_game:admin-unlocked';
 const HOLD = 3000; // ms on the Moon
+const TAP = 250; // a shorter press is a tap: its place is not even looked up, because that forces a layout
 
 const flag = (key: string): boolean => { try { return sessionStorage.getItem(key) === '1'; } catch { return false; } };
 /** The slot of this page load. Without the password flag there is no test mode. */
@@ -41,16 +42,20 @@ export function startGate(): void {
 
   // The Moon lets touches through, so its place on the screen counts, not the target.
   let timer = 0;
+  let onMoon = false;
   let from = { x: 0, y: 0 };
-  const stop = () => { clearTimeout(timer); timer = 0; };
+  const stop = () => { clearTimeout(timer); timer = 0; onMoon = false; };
   addEventListener('pointerdown', (e) => {
     stop();
-    const moon = document.querySelector('.head-moon')?.getBoundingClientRect();
-    if (!moon || e.clientX < moon.left || e.clientX > moon.right || e.clientY < moon.top || e.clientY > moon.bottom) return;
     from = { x: e.clientX, y: e.clientY };
-    timer = window.setTimeout(() => { timer = 0; ask(); }, HOLD);
+    timer = window.setTimeout(() => {
+      const moon = document.querySelector('.head-moon')?.getBoundingClientRect();
+      if (!moon || from.x < moon.left || from.x > moon.right || from.y < moon.top || from.y > moon.bottom) return stop();
+      onMoon = true;
+      timer = window.setTimeout(() => { stop(); ask(); }, HOLD - TAP);
+    }, TAP);
   });
   addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 16) stop(); });
   for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, stop);
-  addEventListener('contextmenu', (e) => { if (timer) e.preventDefault(); });
+  addEventListener('contextmenu', (e) => { if (onMoon) e.preventDefault(); });
 }

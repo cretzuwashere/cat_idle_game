@@ -36,7 +36,7 @@ export function Street() {
 function Run() {
   const v = useView(() => {
     const { run } = game().s;
-    return { kind: run.kind, index: run.index, complete: run.complete, light: views().run().moonlight?.need ?? 0, lamps: views().run().lamps?.need ?? 0, rule: [...runRule(run), ...(run.uniform ? [run.uniform] : [])], old: views().run().oldAddress ? !views().run().oldAddress!.why : false, queue: !!game().s.households[0]!.house && views().households()[0]!.queueSize > 0 };
+    return { kind: run.kind, index: run.index, complete: run.complete, light: views().run().moonlight?.need ?? 0, lamps: views().run().lamps?.need ?? 0, rule: [...runRule(run), ...(run.uniform ? [run.uniform] : [])], old: views().run().oldAddress ? !views().run().oldAddress!.why : false, queue: (!!game().s.households[0]!.house || game().s.households[0]!.queue.length > 0) && views().households()[0]!.queueSize > 0 };
   });
   useLook(['sy_houses', 'sy_stars', 'sy_litter', 'sy_corner', 'sy_address', 'sy_packing', ...v.rule]);
   return (

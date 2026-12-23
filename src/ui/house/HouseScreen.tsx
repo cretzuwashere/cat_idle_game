@@ -1,5 +1,5 @@
 // The house: a wall of shelves in the middle, everything about it beside it on a wide screen or in sheets on a phone.
-import { useComputed, useSignal } from '@preact/signals';
+import { effect, useComputed, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { CatId } from '../../engine/index.ts';
@@ -13,14 +13,14 @@ import { useOnBody } from '../shell/onBody.ts';
 import { filled, Slot } from '../shell/Slot.tsx';
 import { CatPic } from './art.tsx';
 import { CatsPanel, list } from './Cats.tsx';
-import { afterMoment, attachFx, falling, playEvent, pushed } from './effects.ts';
+import { afterMoment, attachFx, falling, jolt, playEvent, pushed } from './effects.ts';
 import { Goal } from './Goal.tsx';
 import { DraftSheet, HabitsPanel } from './Habits.tsx';
 import { HelpersPanel, PlansPanel, useHelpers, usePlans } from './Helpers.tsx';
 import { Hint } from './Hints.tsx';
 import { HouseDone } from './HouseDone.tsx';
 import { Households } from './Households.tsx';
-import { amount, betterSeat, chooseAmount, crew, open, sheet, seatsNow, shows, type Amount, type SheetId } from './model.ts';
+import { amount, betterSeat, chooseAmount, crew, FALLS, leaning, open, sheet, seatsNow, shows, type Amount, type SheetId } from './model.ts';
 import { HouseFall, StampView } from './Moments.tsx';
 import { PushLayer } from './push.tsx';
 import { HouseHead, RulesSheet } from './Rules.tsx';
@@ -29,7 +29,7 @@ import { ShelfCard, usePlace } from './ShelfCard.tsx';
 import { WhyPanel } from './Why.tsx';
 
 /** The side columns exist only where there is room; the same panels open as sheets everywhere else. */
-function useWide(query: string) {
+export function useWide(query: string) {
   const wide = useSignal(matchMedia(query).matches);
   useEffect(() => {
     const q = matchMedia(query);
@@ -100,8 +100,17 @@ function Wall() {
   const places = useComputed(() => { const k = house.value?.shelves.length ?? 0; return shows.value.top ? k : Math.min(1, k); });
   const roomy = useComputed(() => (house.value?.shelves.length ?? 9) <= 2);
   const tight = useComputed(() => (house.value?.shelves.length ?? 0) >= 6);
-  const lean = useComputed(() => `--lean:${Math.min(5, house.value?.lean ?? 0)}`);
+  const lean = useComputed(() => `--lean:${leaning.value}`);
   useEffect(() => onGame((e) => { if ('hh' in e && e.hh === shown.peek() && box.current) playEvent(e, box.current); }), []);
+  useEffect(() => {
+    let [loop, was] = ['', 0];
+    return effect(() => {
+      const now = leaning.value;
+      const here = `${shown.value} ${house.peek()?.spec.seed} ${house.peek()?.loop}`;
+      if (here === loop && box.current && ((!was && now) || (was < FALLS && now === FALLS))) jolt(box.current, now === FALLS); // not on coming back to it
+      [loop, was] = [here, now];
+    });
+  }, []);
   return (
     <div class={`wall${roomy.value ? ' wall-roomy' : ''}${tight.value ? ' wall-tight' : ''}`} ref={box} style={lean}>
       <ol class={`shelves${tight.value ? ' shelves-tight' : ''}`} aria-label={t('shelves')}>
@@ -143,12 +152,14 @@ function ActionBar() {
   useOnBody('has-bar');
   const later = useLater();
   const ready = useComputed(() => house.value?.toppleWhy === null);
+  const wide = useWide('(min-width: 740px)');
   const no = useComputed(() => { const r = refusal.value; return r ? `${t(r.type)}: ${t(`why.${r.why}`)}${r.n % 2 ? '' : ' '}` : ''; });
   const hh = shown.value;
   return (
     <div class="action-bar">
       <button class={`btn push${later.value ? '' : ' btn-main'}`} onClick={() => { if (act({ type: 'push', hh }).ok) pushed(); }}><Icon id="paw" />{t('push')}</button>
       <Hint at="push" />
+      {!wide.value && <Hint at="income" />}
       {later.value && ( // right of Push, so that it never appears under a finger that pushes
         <div class="seg" role="group" aria-label={t('amount')}>
           {AMOUNTS.map((x) => <button key={x} aria-pressed={amount.value === x} onClick={() => { chooseAmount(x); }}>{x === 'max' ? t('max') : `×${x}`}</button>)}

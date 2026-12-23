@@ -21,6 +21,8 @@ export const HABITS: Table<HabitId, HabitDef> = {
   hb_kn3: { from: 'T:3', posture: 'knead', mods: { add: { kneadStart: 8 } } },
   hb_kn4: { from: 'T:3', posture: 'knead', mods: { mul: { kneadEvery: 0.5 } } },
 
+  // About the middle of a district from H:68 on, and late in countries 2 to 8 from H:119 on (Terraced Row moves them by three houses).
+  // Counted in houses and not by stop, so that a Combined Ticket or an old save cannot miss one.
   hb_sh4: { from: 'H:2', posture: 'shove', mods: { add: { shoveTeam: 0.07 } } },
   hb_sw1: { from: 'H:3', mods: { max: { splashUp: 0.5 } } },
   hb_na1: { from: 'H:4', posture: 'nap', mods: { mul: { napRate: 1.6 }, max: { napFull: 1 } } },
@@ -31,13 +33,13 @@ export const HABITS: Table<HabitId, HabitDef> = {
   hb_sw2: { from: 'H:15', mods: { max: { domino: 1 } } },
   hb_kn1: { from: 'H:21', posture: 'knead', mods: { max: { kneadKeep: 1 } } },
   hb_st5: { from: 'H:28', posture: 'stare', mods: { add: { sStare: 0.08 } } },
-  hb_na4: { from: 'H:35', posture: 'nap', mods: { add: { napPile: 1.5 } } },
+  hb_na4: { from: 'H:160', posture: 'nap', mods: { add: { napPile: 1.5 } } },
   hb_sh2: { from: 'H:48', posture: 'shove', mods: { add: { shoveUp: 0.6 } } },
-  hb_kn5: { from: 'H:63', posture: 'knead', mods: { add: { kneadPurr: 0.5 } } },
-  hb_na2: { from: 'H:75', posture: 'nap', mods: { add: { napPush: 1 } } },
-  hb_st3: { from: 'H:87', posture: 'stare', mods: { add: { stareSelf: 0.2 } } },
-  hb_kn6: { from: 'H:93', posture: 'knead', minPosts: 5, mods: { max: { kneadFree: 1 } } },
-  hb_na6: { from: 'H:99', posture: 'nap', mods: { max: { napStare: 0.3 } } },
+  hb_kn5: { from: 'H:68', posture: 'knead', mods: { add: { kneadPurr: 0.5 } } },
+  hb_na2: { from: 'H:82', posture: 'nap', mods: { add: { napPush: 1 } } },
+  hb_st3: { from: 'H:89', posture: 'stare', mods: { add: { stareSelf: 0.2 } } },
+  hb_kn6: { from: 'H:103', posture: 'knead', minPosts: 5, mods: { max: { kneadFree: 1 } } },
+  hb_na6: { from: 'H:132', posture: 'nap', mods: { max: { napStare: 0.3 } } },
 
   hb_mx1: { from: 'V:1', mods: { add: { perItem: 0.003 } } },
   hb_mx2: { from: 'V:2', mods: { add: { perSweep: 0.08 } } },

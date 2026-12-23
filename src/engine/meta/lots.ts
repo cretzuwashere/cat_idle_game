@@ -12,6 +12,8 @@ const LOT_RUNS: RunKind[] = ['litter', 'district', 'country', 'eclipse', 'endles
 /** A house of these waits for nobody: the front house waits for it, and it gives way to real work. */
 const INTERLUDES: OrderKind[] = ['dare', 'call', 'again', 'free'];
 const QUEUEABLE: OrderKind[] = ['lot', 'designed', 'commission', 'tower', 'again'];
+/** Dares and Quick Calls are played by hand: they start now or not at all. */
+export const canQueue = (o: HouseOrder): boolean => QUEUEABLE.includes(o.kind);
 export const isInterlude = (o: HouseOrder | null): boolean => !!o && INTERLUDES.includes(o.kind);
 /** Orders whose plan becomes the saved plan. A Dare with one post must not empty it. */
 export const savesPlan = (o: HouseOrder | null): boolean => !isInterlude(o);
@@ -126,7 +128,7 @@ export function whyBuild(g: Game, hh: HouseholdId, o: HouseOrder, queued = false
   const h = s.households[hh];
   if (!h || hh === 3) return 'noHouse';
   if (run.kind === 'first') return 'locked';
-  if (queued ? !QUEUEABLE.includes(o.kind) : false) return 'notNow';
+  if (queued && !canQueue(o)) return 'notNow';
   if (!queued) { const why = whyFree(h, o); if (why) return why; }
   const side = isSide(hh);
   const free = (state: Job['state']): Reason | null => (state === 'open' || (mine && state === 'queued') ? null : 'taken');

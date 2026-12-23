@@ -2,7 +2,7 @@
 // Checkpoint, see src/admin/checkpoints.ts.
 import { readFileSync } from 'node:fs';
 import { type Checkpoint, listCheckpoints, openCheckpoint } from '../../src/admin/checkpoints.ts';
-import { type AutoId, type BylawId, defaultRun, finishHouseNow, finishRunNow, forceRun, Game, type GameState, type HouseholdId, type HouseOrder, MANUAL, metaViews, type RunKind, type RunOption, type TraitId } from '../../src/engine/index.ts';
+import { type AutoId, type BylawId, defaultRun, estimateLoop, finishHouseNow, finishRunNow, forceRun, Game, type GameState, type HouseholdId, type HouseOrder, LOOKAHEAD, MANUAL, metaViews, type RunKind, type RunOption, type TraitId } from '../../src/engine/index.ts';
 import { AUTOS } from '../../src/content/index.ts';
 import { sanitize } from '../../src/save/sanitize.ts';
 
@@ -135,15 +135,23 @@ export function oldAddress(g: Game): void {
   need(g.houses[0] && order?.kind === 'again' && order.mode === 'oldAddress', `the Old Address should stand, but there is ${order?.kind ?? 'nothing'}`);
 }
 
-/** The front house goes on until, in this loop or a later one that is not the last, the van has come and only money is missing. */
+/**
+ * A front house in its second loop or later, not the last, where the van has come and only money is missing, for another minute at
+ * least. In some houses the van is always the last to come: then the next house is tried.
+ */
 export function onlyMoney(g: Game): void {
-  const house = g.houses[0];
-  need(house, 'there is no front house');
-  const waits = (): boolean => !house.vanLeft() && house.whyTopple() !== null && house.goalCost() - house.cashAt(g.houseNow(0)) > house.gross * 40;
-  g.dispatch({ type: 'presence', away: true });
-  for (let sec = 0; sec < 40_000 && !house.s.done && !waits(); sec++) g.advance(1);
-  g.dispatch({ type: 'presence', away: false });
-  need(!house.s.done && waits() && house.s.loop < house.spec.loops.length - 1, `only money should be missing, but loop ${house.s.loop + 1} of ${house.spec.loops.length} is not like that`);
+  for (let tries = 0; tries < 8; tries++) {
+    g.hurry = true; // the times on the cards of the lots that are passed over
+    stand(g, 0, 1);
+    g.hurry = false;
+    const house = g.houses[0]!;
+    const waits = (): boolean => !house.vanLeft() && house.whyTopple() !== null && estimateLoop(house, null, g.houseNow(0), LOOKAHEAD, 100).sec > 60; // counting further would only cost time
+    g.dispatch({ type: 'presence', away: true });
+    for (let sec = 0; sec < 40_000 && !house.s.done && !waits(); sec += 30) g.advance(30);
+    g.dispatch({ type: 'presence', away: false });
+    if (!house.s.done && waits() && house.s.loop < house.spec.loops.length - 1) return;
+  }
+  need(false, `in no house of ${where(g)} only money is missing`);
 }
 
 /** New Moon between two phases, with an agreement that is signed or still to be made. The ropes are done. */

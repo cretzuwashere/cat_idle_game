@@ -25,7 +25,7 @@ import {
 import { doneLots, lastLot, nextSlot, phaseCards, queueSize, resultOf, ropesNeeded, whyBuild } from './lots.ts';
 import { clash, seenMajors } from './mix.ts';
 import { kitFrame, kitFrameNow, lampsNeeded, nextKind, uniformPlot, whyCustom, whyPlot, whyRun, whyStart } from './runs.ts';
-import { Estimate, isCounted, misfitOf, slowestOf } from './estimates.ts';
+import { Estimate, isCounted, isTimed, misfitOf, slowestOf } from './estimates.ts';
 import { nextNo, offerRecipe, specOf, withoutKit } from './spec.ts';
 import { count, nextUnlock } from './unlocks.ts';
 
@@ -44,14 +44,16 @@ function offers(g: Game, peek = false): OfferView[] {
     return {
       offer, address: run.firstAddress + nextNo(run) - 1, recipe: offerRecipe(g, offer),
       bestStars: Math.min(...offer.majors.map((id) => majors[id]?.stars[eraOf(run.kind)] ?? 0)),
-      par: parOf(specOf(g, 0, order)!) ?? 0, slowest: card === slowest, ready, why: whyBuild(g, 0, order),
+      par: parOf(specOf(g, 0, order)!) ?? 0, slowest: card === slowest, timed: ready || isTimed(card), ready, why: whyBuild(g, 0, order),
     };
   });
 }
 
 /** The card without the two numbers that are not known yet. Its order is as good as any: the engine looks the card up by its seed. */
-const uncounted = ({ lot, card, kind, seed, majors, turns, minors, pips, name }: Offer): Offer =>
-  ({ lot, card, kind, seed, majors, turns, minors, pips, name, estimate: 0, keys: 0 });
+const uncounted = (o: Offer): Offer => {
+  const { lot, card, kind, seed, majors, turns, minors, pips, name } = o;
+  return { lot, card, kind, seed, majors, turns, minors, pips, name, estimate: isTimed(o) ? o.estimate : 0, keys: 0 };
+};
 
 /** What the next run may be. Runs chosen in advance are taken as done. */
 function options(g: Game): RunOption[] {

@@ -24,6 +24,8 @@ export class Driver {
   /** 0..1 during a skip */
   progress: number | null = null;
   error = '';
+  /** the game stands still while something else works on a copy of it */
+  private held = false;
   autoplay: Autoplay | null = null;
   private readonly session: Session;
   private readonly now: () => number;
@@ -53,7 +55,10 @@ export class Driver {
   }
   cancel(): void { this.stop = true; }
 
-  private hold(): void { this.session.speed = this.progress === null && this.speed === 1 ? 1 : 0; }
+  get busy(): boolean { return this.held || this.progress !== null; }
+  setHeld(on: boolean): void { this.held = on; this.last = this.now(); this.hold(); }
+
+  private hold(): void { this.session.speed = !this.busy && this.speed === 1 ? 1 : 0; }
   private ready(): boolean { return this.session.state === 'running' && this.session.progress === null && !this.session.game.s.away; }
 
   /** About ten times a second. */
@@ -62,7 +67,7 @@ export class Driver {
     // a page that slept does not catch up: time that was not played is lost, not owed
     const passed = Math.min(1000, now - this.last) / 1000;
     this.last = now;
-    if (this.progress !== null || !this.ready()) return;
+    if (this.busy || !this.ready()) return;
     this.guard(() => {
       const { game } = this.session;
       if (this.speed === 1) { this.look(game); return; }
@@ -76,7 +81,7 @@ export class Driver {
 
   /** Plays `sec` game seconds as fast as possible. The player is "here": only owned automations and the autoplay act. */
   async skip(sec: number): Promise<SkipReport | null> {
-    if (this.progress !== null || !this.ready()) return null;
+    if (this.busy || !this.ready()) return null;
     const { game } = this.session;
     const from = game.s.t;
     const started = this.now();
@@ -92,6 +97,8 @@ export class Driver {
       this.progress = Math.min(1, (game.s.t - from) / sec);
       await this.pause();
     }
+    // the save needs the times on new cards: also those in pieces
+    for (let left = this.session.game === game; left; await this.pause()) { const slice = this.now(); left = !countEstimates(game, () => this.now() - slice < PIECE); }
     this.progress = null;
     this.last = this.now();
     this.hold();

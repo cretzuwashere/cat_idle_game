@@ -1,6 +1,6 @@
 // The kit: Keys, souvenirs, Instincts, and whole kits in Packed Bags.
 import { signal, useSignal } from '@preact/signals';
-import type { KeyId, Kit, SouvenirId } from '../../engine/index.ts';
+import { isAway, type KeyId, type Kit, type SouvenirId } from '../../engine/index.ts';
 import { KEYS } from '../../content/index.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
@@ -42,8 +42,9 @@ function Tree() {
     const { run, permanentKeys, autos } = game().s;
     const bag = views().souvenirs();
     const bagFull = bag.list.some((x) => !x.worn && x.weight > bag.capacity - bag.used);
-    const good = k.why || run.kind === 'first' ? [] : suggest({ left: k.left, owned: run.tree, why: (id) => k.nodes.find((n) => n.id === id)?.why ?? null, autos, bagFull });
-    return { ...k, good, tree: run.tree, kept: permanentKeys, instincts: run.instincts, kind: run.kind };
+    const away = isAway(game().s, 'key_');
+    const good = k.why || away || run.kind === 'first' ? [] : suggest({ left: k.left, owned: run.tree, why: (id) => k.nodes.find((n) => n.id === id)?.why ?? null, autos, bagFull });
+    return { ...k, good, away, first: run.kind === 'litter' && run.index === 1, tree: run.tree, kept: permanentKeys, instincts: run.instincts, kind: run.kind };
   });
   const why = Object.fromEntries(v.nodes.map((n) => [n.id, n.why]));
   const spent = v.tree.some((id) => !v.kept.includes(id));
@@ -60,7 +61,7 @@ function Tree() {
     <>
       <section class="panel meta-panel purse" data-testid="purse">
         <p class="purse-left"><Pic name="keys" size={30} /><b class="num">{v.left}</b> {t('keys.left')}</p>
-        <p class="note">{t(v.why ? 'keys.packed' : 'keys.note')}</p>
+        <p class="note">{t(v.away ? 'keys.away' : v.why ? 'keys.packed' : 'keys.note')}</p>
         {v.spare > 0 && <p class="note">{t('keys.spare', { n: v.spare })}</p>}
         {!v.why && spent && <Sure ask={t('respec.ask')} yes={t('respec.yes')} onYes={() => { if (go({ type: 'respec' }).ok) toast({ kind: 'good', text: t('respec.done') }); }}>{t('respec')}</Sure>}
       </section>
@@ -69,7 +70,7 @@ function Tree() {
           <ul class="tree tree-good">{v.good.map((id) => <Node key={id} id={id} on={false} why={null} kept={false} onFlip={flip} />)}</ul>
         </Section>
       )}
-      {v.instincts.length > 0 && <Section title={t('instincts')} note={t('instincts.note')}><div class="things">{v.instincts.map((id) => <Thing key={id} id={id} />)}</div></Section>}
+      {v.instincts.length > 0 && <Section title={t('instincts')} note={t(v.first ? 'instincts.first' : 'instincts.note')}><div class="things">{v.instincts.map((id) => <Thing key={id} id={id} />)}</div></Section>}
       <Fold title={t('keys.all')} count={`${v.tree.length}/${v.nodes.length}`} open={!folded.value} testid="keys-all">
         {() => <TreeCards owned={v.tree} kept={v.kept} why={(id) => v.why ?? why[id] ?? null} onFlip={flip} />}
       </Fold>

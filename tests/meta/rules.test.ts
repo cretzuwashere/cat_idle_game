@@ -5,7 +5,7 @@ import {
   type BylawId, type CatId, type CustomId, defaultRun, finishHouseNow, finishRunNow, forceRun, Game, type GameState, type HouseOrder, type LawId,
   metaViews, type MetaViews, type RunKind, type RunOrder, type TraitId,
 } from '../../src/engine/index.ts';
-import { at, build, clashes, NEVER_TOGETHER, offers, OK } from './common.ts';
+import { at, build, clashes, fresh, NEVER_TOGETHER, offers, OK } from './common.ts';
 import { shortHouses, WHOLE_GAME } from './player.ts';
 
 shortHouses();
@@ -226,7 +226,7 @@ describe('Dares', () => {
 describe('forceRun', () => {
   const KINDS: RunOrder['kind'][] = ['litter', 'district', 'country', 'eclipse', 'moon', 'finale', 'endless'];
   it.each(KINDS)('puts the game in front of %s, with a save a player could have', (kind) => {
-    const g = at(kind);
+    const g = fresh(kind);
     const { s } = g;
     expect(s.run.kind).toBe(kind);
     const past = KINDS.slice(0, KINDS.indexOf(kind));

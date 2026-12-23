@@ -2,10 +2,10 @@
 import { BALANCE, CATS, QUIRKS } from '../../content/index.ts';
 import type { Game } from '../game.ts';
 import type { House } from '../house/house.ts';
-import type { HouseholdId } from '../meta-types.ts';
+import type { Household, HouseholdId } from '../meta-types.ts';
 import { rng } from '../rng.ts';
 import { BASE_CAT, buildSheet, NEVER, scaleMods, type ModUse } from '../sheet.ts';
-import type { CatId, CatSheet, HouseKind, Plan, QuirkId } from '../types.ts';
+import type { CatId, CatSheet, HouseKind, Plan, QuirkId, Result } from '../types.ts';
 import { isOpen, isSide, sum } from './base.ts';
 import { isAway, sillSpeed } from './kit.ts';
 import { tally } from './tally.ts';
@@ -115,6 +115,30 @@ export function restCats(g: Game): void {
   s.sill = sill;
 }
 
+/** The team of a running house has changed. The others stay where they are until the next Topple (D-030). */
+export const regroup = (house: House, gone: readonly CatId[] = []): Result => house.regroup(gone, restOf(house)?.most);
+
+/** Everybody in a side team works: who is new takes the place of somebody who left, else a shelf that nobody has in the plan. */
+function takeOver(plan: Plan, before: Plan, crew: readonly CatId[]): Plan {
+  const next = [...plan];
+  const left = before.filter((p) => !plan.some((q) => q.cat === p.cat));
+  for (const cat of crew) {
+    if (next.length >= Math.max(before.length, BALANCE.sidePosts)) break;
+    if (next.some((p) => p.cat === cat)) continue;
+    let pos = 0;
+    while (next.some((p) => p.pos === pos) || left.some((p) => p.pos === pos)) pos++;
+    next.push({ posture: 'shove', pos, ...left.shift(), cat });
+  }
+  return next;
+}
+
+/** `before` = the plans before the old team left. A whole new team has none for its next house: that one looks for the best. */
+export function setCrew(h: Household, crew: readonly CatId[], before: { saved?: Plan; running?: Plan | undefined } = {}): void {
+  h.crew = [...crew];
+  if (h.house) h.house.plan = takeOver(h.house.plan, before.running ?? h.house.plan, crew);
+  if (h.plan.length) h.plan = takeOver(h.plan, before.saved ?? h.plan, crew);
+}
+
 /** Takes cats out of plans, shelves and crews. */
 export function release(g: Game, cats: readonly CatId[], from: (hh: HouseholdId) => boolean): void {
   const stay = (p: { cat: CatId }) => !cats.includes(p.cat);
@@ -124,8 +148,8 @@ export function release(g: Game, cats: readonly CatId[], from: (hh: HouseholdId)
     h.plan = h.plan.filter(stay);
     if (h.parked) h.parked.plan = h.parked.plan.filter(stay);
     for (const house of [h.house, h.parked?.house]) {
-      if (!house?.plan.some((p) => !stay(p))) continue;
-      if (house === h.house) g.withHouse(h.id, (x) => x.setPlan(house.plan.filter(stay), true), false);
+      if (!house || [...house.plan, ...house.posts].every(stay)) continue; // on a shelf without a plan: she stands in for a tired one
+      if (house === h.house) g.withHouse(h.id, (x) => regroup(x, cats), false);
       else { house.plan = house.plan.filter(stay); house.posts = house.posts.filter(stay); }
     }
   }
@@ -136,7 +160,7 @@ export function fillCrew(g: Game, hh: HouseholdId): void {
   const h = g.s.households[hh]!;
   const busy = working(g);
   g.s.run.packed?.cats.forEach((id) => busy.add(id));
-  h.crew = [...h.crew, ...allCats(g).filter((id) => !busy.has(id))].slice(0, BALANCE.sidePosts);
+  setCrew(h, [...h.crew, ...allCats(g).filter((id) => !busy.has(id))].slice(0, BALANCE.sidePosts));
 }
 
 /**

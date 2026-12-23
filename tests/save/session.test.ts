@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Session } from '../../src/app/session.ts';
+import { Session, type SessionOptions } from '../../src/app/session.ts';
 import type { Store } from '../../src/save/storage.ts';
+import { AUTO } from '../helpers.ts';
 
 function setup() {
   const map = new Map<string, string>();
   const store: Store = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
   const clock = { ms: 1_000_000 };
-  const open = () => new Session({ slot: 'play', store, now: () => clock.ms, pause: async () => {} });
+  const open = (more: Partial<SessionOptions> = {}) => new Session({ slot: 'play', store, now: () => clock.ms, pause: async () => {}, ...more });
   return { store, map, clock, open };
 }
 
@@ -60,5 +61,39 @@ describe('session', () => {
     expect(s.problem).toBe('newer');
     s.save();
     expect(map.get('cat_idle_game:save')).toBe(raw);
+  });
+});
+
+describe('new cards whose times are still being counted', () => {
+  /** A session at the moment new cards have been dealt, whose times nobody has counted. */
+  async function dealt() {
+    const { map, clock, open } = setup();
+    const s = open({ counting: 0 });
+    const g = s.game;
+    g.dispatch({ type: 'policy', hh: 0, policy: AUTO });
+    g.dispatch({ type: 'place', hh: 0, cat: 'cat_pudding', pos: 0, posture: 'shove' });
+    for (let i = 0; i < 5000 && !s.waiting; i++) g.advance(60);
+    expect(s.waiting).toBe(true);
+    const wait = async (sec: number) => { for (let i = 0; i < sec; i++) { clock.ms += 1000; await s.tick(); } };
+    return { s, map, wait };
+  }
+  it('a save waits for them, grows impatient, and in the end does not wait', async () => {
+    const { s, map, wait } = await dealt();
+    await wait(5);
+    expect([s.waiting, s.late, map.size]).toEqual([true, false, 0]);
+    await wait(10);
+    expect([s.waiting, s.late, map.size]).toEqual([true, true, 0]);
+    await wait(40);
+    expect([s.waiting, s.late]).toEqual([true, false]); // saved: whatever was needed is counted by now, this session only has not looked
+    expect(map.size).toBeGreaterThan(0);
+  });
+  it('and comes as soon as they are there', async () => {
+    const { s, map, wait } = await dealt();
+    await wait(3);
+    expect(map.size).toBe(0);
+    expect(s.count(() => true)).toBe(true);
+    expect(s.waiting).toBe(false);
+    await wait(1);
+    expect(map.size).toBeGreaterThan(0);
   });
 });

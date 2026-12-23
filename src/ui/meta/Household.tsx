@@ -13,8 +13,9 @@ import { Sheet } from '../shell/Sheet.tsx';
 import { toast } from '../toasts.ts';
 import { hhName, send, wayFor } from './build.tsx';
 import { Do, Sure, Tag } from './parts.tsx';
-import { go, jobWord, orderName, useView, views, tooEarly } from './read.ts';
-import { houseTime } from '../times.ts';
+import { go, jobWord, orderName, standing, useView, views, tooEarly } from './read.ts';
+import { IdleAdvice } from './Idle.tsx';
+import { etaText, houseEta } from '../times.ts';
 
 export const household = signal<HouseholdId | null>(null);
 export const openHousehold = (hh: HouseholdId): void => { household.value = hh; };
@@ -35,7 +36,7 @@ function Now({ hh }: { hh: HouseholdId }) {
     const house = game().houses[hh];
     if (!h) return null;
     return {
-      name: orderName(h.order), busy: !!house, loop: house ? t('loopOf', { n: house.s.loop + 1, all: house.spec.loops.length }) : '', eta: houseTime(game(), hh),
+      name: standing(hh), busy: !!house, loop: house ? t('loopOf', { n: house.s.loop + 1, all: house.spec.loops.length }) : '', eta: houseEta(game(), hh),
       treat: h.treat, treats: game().s.treats, left: Math.ceil(h.treatLeft), towers: game().s.autos.includes('au_tower') && hh > 0, repeat: game().s.households[hh]!.repeatTower,
       calls: 'sy_calls' in game().s.seen, early: tooEarly(hh),
     };
@@ -44,7 +45,8 @@ function Now({ hh }: { hh: HouseholdId }) {
   const inside = () => { shown.value = hh; household.value = null; goTo('house'); };
   return (
     <section>
-      <p class="hh-now"><b class="story">{v.name}</b>{v.busy && <span class="num muted">{v.loop}{v.eta !== null && ` · ${t('eta', { time: fmtTime(v.eta) })}`}</span>}</p>
+      <p class="hh-now"><b class="story">{v.name}</b>{v.busy && <span class="num muted">{v.loop}{v.eta !== null && ` · ${t('eta', { time: etaText(v.eta) })}`}</span>}</p>
+      {!v.busy && <IdleAdvice hh={hh} onDone={() => { household.value = null; }} />}
       <div class="btn-row">
         {v.busy && <button class="btn" onClick={inside}><Icon id="house" size={18} />{t('lookInside')}</button>}
         {v.busy && v.calls && <Do a={{ type: 'treat', hh }} why={v.left > 0 ? 'taken' : v.treat} reason={v.left > 0 ? t('treatOn', { time: fmtTime(v.left) }) : v.treat === 'cost' ? t('noTreats') : undefined} testid="treat"><Icon id="paw" size={18} />{v.left > 0 ? t('treatOn', { time: fmtTime(v.left) }) : t('giveTreat', { n: v.treats })}</Do>}
@@ -61,7 +63,7 @@ function Work({ hh }: { hh: HouseholdId }) {
     const { run } = game().s;
     const jobs = run.kind === 'first' ? [] : run.jobs.map((j, job) => ({ job, major: j.major, open: j.state === 'open' })).filter((j) => j.open);
     const tower: HouseOrder = { kind: 'tower' };
-    return { kind: run.kind, jobs, towers: 'sy_towers' in game().s.seen, tower: wayFor(tower, hh).why, busy: !!game().s.households[hh]!.house, lots: run.kind === 'district' && views().offers(true).length > 0 };
+    return { kind: run.kind, jobs, towers: 'sy_towers' in game().s.seen, tower: wayFor(tower, hh), busy: !!game().s.households[hh]!.house, lots: run.kind === 'district' && views().offers(true).length > 0 };
   });
   const word = v.busy ? t('toQueue') : t('build');
   const give = (o: QueuedOrder) => () => { send(o, wayFor(o as HouseOrder, hh)); };
@@ -73,7 +75,7 @@ function Work({ hh }: { hh: HouseholdId }) {
         {v.jobs.map((j) => (
           <li key={j.job} class="job"><span class="job-what">{j.major ? <Tag id={j.major} /> : <b class="story">{jobWord(v.kind)} {j.job + 1}</b>}</span><Do a={give({ kind: 'commission', job: j.job })}>{word}</Do></li>
         ))}
-        {v.towers && <li class="job"><span class="job-what"><b class="story">{t('house.tower')}</b><small class="muted">{t('tower.note')}</small></span><Do a={give({ kind: 'tower' })} why={v.tower} testid="tower">{word}</Do></li>}
+        {v.towers && <li class="job"><span class="job-what"><b class="story">{t('house.tower')}</b><small class="muted">{t('tower.note')}</small></span><Do a={give({ kind: 'tower' })} why={v.tower.why} testid="tower">{v.tower.how === 'queue' ? t('toQueue') : word}</Do></li>}
         {v.lots && <li class="job"><span class="job-what"><b class="story">{t('hh.lots')}</b></span><button class="btn" onClick={() => { household.value = null; goTo('street'); }}>{t('look')}</button></li>}
       </ul>
     </section>

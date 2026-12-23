@@ -2,19 +2,22 @@
 import { useMemo } from 'preact/hooks';
 import type { Game, HouseholdId, PendingChoice } from '../../engine/index.ts';
 import { PHASES } from '../../content/index.ts';
-import { metaStats } from '../../engine/index.ts';
+import { isAway, metaStats } from '../../engine/index.ts';
 import { fmtTime } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
 import { game, shown } from '../bridge.ts';
 import { sheet } from '../house/model.ts';
 import { goTo } from '../registry.ts';
 import { Icon, type IconId } from '../shell/Icon.tsx';
-import { houseTime, loopTime } from '../times.ts';
+import { etaText, houseEta, loopTime, type HouseEta } from '../times.ts';
 import { hhName, wayFor } from './build.tsx';
 import { openHousehold } from './Household.tsx';
-import { mapPart } from './Map.tsx';
+import { streetPart } from './Automation.tsx';
+import { follow, idleAdvice } from './Idle.tsx';
+import { mapPart, showStar } from './Map.tsx';
+import { LADDER } from './Sky.tsx';
 import { keysPart } from './Keys.tsx';
-import { orderName, runTitle, useView, views } from './read.ts';
+import { orderName, runTitle, standing, useView, views } from './read.ts';
 import { openRun } from './RunStart.tsx';
 
 // ---------------------------------------------------------------- decisions
@@ -39,12 +42,20 @@ export function decisions(): Decision[] {
   }
   // nothing stops, but something lies on the table
   const keys = v.keys();
-  if (!keys.why && s.run.kind !== 'first' && keys.nodes.some((n) => !n.owned && !n.why)) out.push({ key: 'keys  ', icon: 'key', text: t('next.keys', { n: keys.left }), soft: true });
-  if (v.stars().nodes.some((n) => !n.owned && !n.why)) out.push({ key: 'stars  ', icon: 'sky', text: t('next.stars', { n: v.stars().light }), soft: true });
+  if (!keys.why && s.run.kind !== 'first' && keys.nodes.some((n) => !n.owned && !n.why && !isAway(s, n.id))) out.push({ key: 'keys  ', icon: 'key', text: t('next.keys', { n: keys.left }), soft: true });
+  const stars = v.stars().nodes.filter((n) => !n.owned && !n.why && !isAway(s, n.id));
+  const ladder = stars.find((n) => n.id === LADDER);
+  if (ladder) out.push({ key: `stars  ${LADDER}`, icon: 'sky', text: t('next.ladder', { star: name(LADDER) }), soft: true });
+  else if (stars.length) out.push({ key: 'stars  ', icon: 'sky', text: t('next.stars', { n: v.stars().light }), soft: true });
   const bag = v.souvenirs();
-  if (!bag.why && bag.list.some((x) => !x.worn && x.weight <= bag.capacity - bag.used)) out.push({ key: 'wear  ', icon: 'tour', text: t('next.wear'), soft: true });
+  if (!bag.why && bag.list.some((x) => !x.worn && !isAway(s, x.id) && x.weight <= bag.capacity - bag.used)) out.push({ key: 'wear  ', icon: 'tour', text: t('next.wear'), soft: true });
   const offer = v.offers(true)[0];
   if (offer && s.households[0]!.house && !s.households[0]!.queue.length && !(s.autos.includes('au_house') && s.auto.on.au_house !== false) && wayFor({ kind: 'lot', offer: offer.offer }).how === 'queue') out.push({ key: 'queue  ', icon: 'street', text: t('next.queue'), small: t('next.queue.why'), soft: true });
+  for (const { id: hh, queue } of s.households) {
+    if (queue.length || out.some((d) => d.key.startsWith(`house ${hh} `))) continue;
+    const a = idleAdvice(hh);
+    if (a) out.push({ key: `idle ${hh} `, icon: 'house', text: a.text, small: [s.households.length > 1 && hhName(hh), a.why].filter(Boolean).join('. '), soft: true });
+  }
   return out;
 }
 /** without the Habit: the House tab shows that one itself */
@@ -57,7 +68,9 @@ function answer(key: string): void {
     case 'draft': shown.value = Number(hh) as HouseholdId; goTo('house'); sheet.value = 'draft'; break;
     case 'quirk': goTo('cats'); break;
     case 'landmark': case 'raise': mapPart.value = 'town'; goTo('map'); break;
-    case 'relight': case 'stars': mapPart.value = 'sky'; goTo('map'); break;
+    case 'stars': showStar(id); break;
+    case 'idle': if (Number(hh) > 0) openHousehold(Number(hh) as HouseholdId); else { const a = idleAdvice(0); if (a?.order) { streetPart.value = 'extras'; goTo('street'); } else if (a?.to === 'treat') openHousehold(a.other!); else if (a) follow(a); } break;
+    case 'relight': mapPart.value = 'sky'; goTo('map'); break;
     case 'contract': mapPart.value = 'moon'; goTo('map'); break;
     case 'lighten': case 'wear': keysPart.value = 'souvenirs'; goTo('keys'); break;
     case 'keys': case 'repack': keysPart.value = 'tree'; goTo('keys'); break;
@@ -86,8 +99,8 @@ function Running() {
   const list = useView(() => {
     const g = game();
     return views().households().map((h) => ({
-      id: h.id, what: orderName(h.order), busy: h.building !== null, loop: g.houses[h.id] ? `${g.houses[h.id]!.s.loop + 1}/${g.houses[h.id]!.spec.loops.length}` : '',
-      eta: houseTime(g, h.id), queue: h.queue.length, treat: h.treatLeft > 0 ? Math.ceil(h.treatLeft) : 0, parked: h.parked ? orderName(h.parked) : '', first: g.s.run.kind === 'first',
+      id: h.id, what: standing(h.id), busy: h.building !== null, loop: g.houses[h.id] ? `${g.houses[h.id]!.s.loop + 1}/${g.houses[h.id]!.spec.loops.length}` : '',
+      eta: houseEta(g, h.id), queue: h.queue.length, treat: h.treatLeft > 0 ? Math.ceil(h.treatLeft) : 0, parked: h.parked ? orderName(h.parked) : '',
     }));
   });
   return (
@@ -95,8 +108,8 @@ function Running() {
       {list.map((h) => (
         <li key={h.id}><button class="next-run" onClick={() => { if (h.id === 1 || h.id === 2) openHousehold(h.id); else { shown.value = h.id; sheet.value = null; goTo('house'); } }} data-testid={`running-${h.id}`}>
           <span class="next-who">{hhName(h.id)}</span>
-          <b class={h.busy ? 'story' : 'story idle'}>{h.first ? t('house.first') : h.busy ? h.what : t('idle')}</b>
-          <span class="num next-eta">{h.busy ? (h.eta === null ? '' : fmtTime(h.eta)) : ''}</span>
+          <b class={h.busy ? 'story' : 'story idle'}>{h.busy ? h.what : t('idle')}</b>
+          <span class="num next-eta">{h.busy ? etaText(h.eta) : ''}</span>
           <small class="num">{[h.loop && t('loopShort', { n: h.loop }), h.queue > 0 && t('queueN', { n: h.queue }), h.treat > 0 && t('treatOn', { time: fmtTime(h.treat) }), h.parked && t('parked', { house: h.parked })].filter(Boolean).join(' · ')}</small>
         </button></li>
       ))}
@@ -105,7 +118,9 @@ function Running() {
 }
 
 // ---------------------------------------------------------------- goals: soon, today, overnight
-interface GoalLine { when: 'soon' | 'today' | 'night'; text: string; have?: number; need?: number; eta?: number | null }
+/** what takes less than this is not "overnight" */
+const NIGHT = 5 * 3600;
+interface GoalLine { when: 'soon' | 'today' | 'night'; text: string; have?: number; need?: number; eta?: HouseEta }
 
 function goalLines(g: Game): GoalLine[] {
   const v = views();
@@ -123,7 +138,7 @@ function goalLines(g: Game): GoalLine[] {
 
   // today: the house, or better the thing a few more houses bring
   const unlock = goals.find((x) => /^(sy|da|cat|lm|sh)_/.test(x.id));
-  const eta = houseTime(g, 0);
+  const eta = houseEta(g, 0);
   if (unlock) out.push({ when: 'today', text: t('goal.unlock', { what: name(unlock.id) }), have: unlock.have, need: unlock.need });
   else if (eta !== null && house && house.loops > house.loop + 1) out.push({ when: 'today', text: t('goal.house'), eta });
   const light = goals.find((x) => x.id === 'moonlight');
@@ -135,8 +150,11 @@ function goalLines(g: Game): GoalLine[] {
   if (run && next) out.push({ when: 'night', text: t('goal.run', { run: runTitle(g.s.run.kind, g.s.run.index) }), have: run.have, need: run.need });
   if (g.s.run.kind === 'moon') out.push({ when: 'night', text: t('goal.phases'), have: g.s.moon.phases.length, need: Object.keys(PHASES).length });
   const cat = v.cats().filter((c) => c.where === 'sill' && c.nextLevelHours).sort((a, b) => a.nextLevelHours! - a.hours - (b.nextLevelHours! - b.hours))[0];
-  if (cat) out.push({ when: 'night', text: t('goal.level', { cat: name(cat.id), n: cat.level + 1 }), eta: (cat.nextLevelHours! - cat.hours) * 3600 / metaStats(g).sillSpeed });
-  return out.map((x) => ({ ...x, eta: x.eta === undefined || x.eta === null || x.eta > 100 * 86400 ? null : Math.ceil(x.eta) }));
+  if (cat) {
+    const wait = (cat.nextLevelHours! - cat.hours) * 3600 / metaStats(g).sillSpeed;
+    out.push({ when: wait < NIGHT ? 'today' : 'night', text: t('goal.level', { cat: name(cat.id), n: cat.level + 1 }), eta: wait });
+  }
+  return out.map((x) => ({ ...x, eta: x.eta === 'wait' ? x.eta : x.eta === undefined || x.eta === null || x.eta > 100 * 86400 ? null : Math.ceil(x.eta) }));
 }
 
 function Goals() {
@@ -146,7 +164,7 @@ function Goals() {
     <dl class="goals">
       {groups.map(({ when, lines }) => (
         <div key={when}><dt>{t(`when.${when}`)}</dt>
-          {lines.map((l) => <dd key={l.text}><span>{l.text}</span><b class="num">{l.need !== undefined ? `${Math.floor(l.have!)}/${l.need}` : l.eta === null || l.eta === undefined ? '' : l.eta <= 0 ? t('ready') : fmtTime(l.eta)}</b></dd>)}
+          {lines.map((l) => <dd key={l.text}><span>{l.text}</span><b class="num">{l.need !== undefined ? `${Math.floor(l.have!)}/${l.need}` : typeof l.eta === 'number' && l.eta <= 0 ? t('ready') : etaText(l.eta ?? null)}</b></dd>)}
         </div>
       ))}
     </dl>

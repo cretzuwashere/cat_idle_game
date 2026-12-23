@@ -146,7 +146,7 @@ export class House {
       p.step = Math.min(this.st.kneadCap, p.step + 1);
       p.stepAt = p.step < this.st.kneadCap ? p.stepAt + this.kneadEvery(p) : NEVER;
     }
-    if (s.leanAt <= t) s.leanAt = ++s.lean < LEAN_MAX ? s.leanAt + this.st.leanEvery : NEVER; // 4 Lean
+    if (s.leanAt <= t) this.leanOn(); // 4 Lean
     for (const r of this.hooks.fire ?? []) { // 5 rules
       const st = this.ruleState(r);
       for (let n = 0; st.at !== undefined && st.at <= t; n++) {
@@ -216,6 +216,19 @@ export class House {
     for (const r of fresh) r.impl.onLoopStart?.(this, r.p, this.ruleState(r));
   }
 
+  /**
+   * One doubling more. The Lean pulls quickly at first and tires: after its n-th doubling the next one takes n / leanRamp of leanEvery,
+   * later all of it. From leanFalls on the tower falls, and a doubling comes every leanFast seconds.
+   */
+  private leanOn(): void {
+    const { s, st } = this;
+    const { leanRamp, leanFast } = BALANCE;
+    s.lean++;
+    const left = s.loopAt + st.leanFalls - s.leanAt; // seconds until it falls
+    const next = left > 0 ? Math.min(st.leanEvery * Math.min(1, s.lean / leanRamp), Math.max(leanFast, left)) : leanFast;
+    s.leanAt = s.lean < LEAN_MAX ? s.leanAt + next : NEVER;
+  }
+
   /** The Habits have changed in the middle of a loop: clocks that are running follow the new numbers at once. */
   private rebuild(): void {
     const { s } = this;
@@ -226,10 +239,10 @@ export class House {
     this.adopt();
     const { st } = this;
     if (s.vanAt > s.at) s.vanAt = Math.max(s.at, s.vanAt + this.vanWait() - wait);
-    if (st.leanAfter !== old.leanAfter || st.leanEvery !== old.leanEvery || st.leanMul > 1 !== old.leanMul > 1) {
-      const over = s.at - s.loopAt - st.leanAfter;
-      s.lean = st.leanMul > 1 && over >= 0 ? Math.min(LEAN_MAX, 1 + Math.floor(over / st.leanEvery)) : 0;
-      s.leanAt = st.leanMul > 1 && s.lean < LEAN_MAX ? s.loopAt + st.leanAfter + s.lean * st.leanEvery : NEVER;
+    if (st.leanAfter !== old.leanAfter || st.leanFalls !== old.leanFalls || st.leanEvery !== old.leanEvery || st.leanMul > 1 !== old.leanMul > 1) {
+      s.lean = 0;
+      s.leanAt = st.leanMul > 1 ? s.loopAt + st.leanAfter : NEVER;
+      while (s.leanAt <= s.at) this.leanOn();
     }
     for (const p of s.posts) {
       if (p.posture !== 'knead' || this.hooks.kneadLost) continue;
@@ -327,7 +340,7 @@ export class House {
       total *= value;
       if (out && value !== 1) out.push({ kind, id, value, ...extra });
     };
-    mul(spec.push, 'push', 'push');
+    mul(spec.push * (this.loopSpec.weight ?? 1), 'push', 'push');
     mul(spec.extra, 'extra', 'extra');
     mul(st.push, 'bonus', 'push');
     mul(this.loopSpec.boost, 'loop', 'topples');
@@ -524,20 +537,23 @@ export class House {
     return null;
   }
 
-  /** One cat. Where all cats must share a posture (One Trick), the others follow her. */
+  /**
+   * One cat by hand. Whoever has that shelf takes the seat she leaves and keeps her posture, or rests if there is none; the plan changes in the
+   * same way (`planAfter`). Where all cats must share a posture (One Trick), the others follow her, and she leads in the next loops too.
+   */
   place(q: Placement): Result {
     const { s } = this;
-    const others = s.posts.filter((p) => p.cat !== q.cat);
-    if (!s.done && others.some((p) => p.pos === q.pos)) return no('taken');
-    let target: Plan = [...others, q];
-    let wish: Plan = [...others.map((p) => s.plan.find((w) => w.cat === p.cat) ?? p), q]; // what the others came for stays
-    let why = this.whyPlan(target);
-    if (why === 'rule') {
-      const together = target.map((p) => ({ ...p, posture: q.posture }));
-      if (!this.whyPlan(together)) { target = wish = together; why = null; }
-    }
-    if (why) return no(why);
-    return this.sit(target, [...wish, ...s.plan.filter((w) => !wish.some((x) => x.cat === w.cat || x.pos === w.pos))]);
+    const from = s.posts.find((p) => p.cat === q.cat);
+    const there = s.posts.find((p) => p.pos === q.pos && p.cat !== q.cat);
+    const target: Plan = s.posts.filter((p) => p !== from && p !== there).map(placement);
+    if (there && from) target.push({ ...placement(there), pos: from.pos });
+    target.push(q);
+    const wish = planAfter(s.plan, q, s.posts);
+    const why = this.whyPlan(target);
+    if (!why) return this.sit(target, wish);
+    const together = target.map((p) => ({ ...p, posture: q.posture }));
+    if (why !== 'rule' || this.whyPlan(together)) return no(why);
+    return this.sit(together, [...wish.filter((w) => w.cat === q.cat), ...wish.filter((w) => w.cat !== q.cat)]);
   }
 
   unplace(cat: CatId): Result {
@@ -554,18 +570,43 @@ export class House {
     if (loose) {
       if (this.s.done) return no('finished');
       const known = plan.filter((q, i) => this.spec.cats[q.cat] && POSTURES[q.posture] && q.pos >= 0 && plan.findIndex((x) => x.cat === q.cat) === i);
-      const { posts, wish } = this.possible(known.map(placement));
-      return this.sit(posts, wish);
+      return this.sit(this.possible(known), known);
     }
     const why = this.whyPlan(plan);
     return why ? no(why) : this.sit(plan, plan);
   }
 
-  /** What of a wish works in this loop: GDD 17 "plan not allowed" and 3.9 "a cat on a shelf that no longer exists". */
-  private possible(plan: Plan): { posts: Plan; wish: Plan } {
+  /**
+   * The team has changed in the middle of a loop: `gone` works somewhere else now. Nobody gets up for that, everybody stays until the next Topple.
+   * A free post goes to whoever is in the plan and has no seat: her own shelf, or the nearest free one. `most` = at work at the same time.
+   */
+  regroup(gone: readonly CatId[] = [], most = Infinity): Result {
+    const { s } = this;
+    if (s.done) return no('finished');
+    const stays = (p: Placement): boolean => !gone.includes(p.cat);
+    const posts: Plan = s.posts.filter(stays).map(placement);
+    const wish = s.plan.filter(stays);
+    for (const q of wish) {
+      if (posts.length >= Math.min(most, this.loopSpec.posts)) break;
+      if (posts.some((p) => p.cat === q.cat)) continue;
+      const near = Array.from({ length: this.shelves }, (_, pos) => pos).filter((pos) => !posts.some((p) => p.pos === pos))
+        .sort((a, b) => Math.abs(a - q.pos) - Math.abs(b - q.pos) || b - a);
+      const found = near.map((pos) => this.allowed({ ...q, pos }, posts)).find((x) => x !== undefined);
+      if (found) posts.push(found);
+    }
+    return this.sit(posts, wish);
+  }
+
+  /** This cat beside those that sit already: as she is meant to sit, else in another posture. */
+  private allowed(q: Placement, posts: Plan): Placement | undefined {
+    return [q.posture, ...INSTEAD].map((posture) => ({ ...q, posture })).find((x) => !this.whyPlace(x, [...posts, x]));
+  }
+
+  /** Who sits where in this loop: GDD 17 "plan not allowed" and 3.9 "a cat on a shelf that no longer exists". The plan stays as it is. */
+  private possible(plan: Plan): Plan {
     const { s, spec } = this;
     const taken = new Set(plan.filter((q) => q.pos < this.shelves).map((q) => q.pos));
-    const wish = plan.map((q) => {
+    const seats = plan.map((q) => {
       if (q.pos < this.shelves) return q;
       let pos = this.shelves - 1;
       while (pos >= 0 && taken.has(pos)) pos--;
@@ -575,25 +616,23 @@ export class House {
     });
     const posts: Plan = [];
     const failed: Placement[] = [];
-    const allowed = (q: Placement): Placement | undefined =>
-      [q.posture, ...INSTEAD].map((posture) => ({ ...q, posture })).find((x) => !this.whyPlace(x, [...posts, x]));
-    for (const q of wish) {
+    for (const q of seats) {
       if (posts.length + failed.length >= this.loopSpec.posts) break;
       if (q.pos >= this.shelves || s.loop < (spec.gates[q.cat] ?? 0) || posts.some((p) => p.pos === q.pos)) continue;
-      const ok = allowed(q);
+      const ok = this.allowed(q, posts);
       if (ok) posts.push(ok);
       else failed.push(q);
     }
     for (const q of failed) {
       const resting = (Object.keys(spec.cats) as CatId[]).filter((cat) => ![...posts, ...failed].some((p) => p.cat === cat));
-      const best = resting.map((cat) => allowed({ ...q, cat })).filter((x) => x !== undefined)
+      const best = resting.map((cat) => this.allowed({ ...q, cat }, posts)).filter((x) => x !== undefined)
         .sort((a, b) => Number(b.posture === q.posture) - Number(a.posture === q.posture) || skill(this, b) - skill(this, a))[0];
       if (best) posts.push(best);
     }
-    return { posts, wish };
+    return posts;
   }
 
-  /** Puts the cats on their places. `wish` is what they come back to in the next loop. */
+  /** Puts the cats on their places. `wish` = what was asked for, also shelves that open later: every loop begins with it. */
   private sit(posts: Plan, wish: Plan): Result {
     const { s } = this;
     const pose = this.pose();
@@ -613,14 +652,10 @@ export class House {
     return OK;
   }
 
-  /** For rules (music): everybody goes somewhere else. Knead restarts; the wish moves along. */
+  /** For rules (music): everybody goes somewhere else. Knead restarts. The plan stays: the next loop begins with it (D-030). */
   moveCats(to: (p: PostState) => number): void {
     const { s } = this;
-    for (const p of s.posts) {
-      p.pos = to(p);
-      const wish = s.plan.find((q) => q.cat === p.cat);
-      if (wish) wish.pos = p.pos;
-    }
+    for (const p of s.posts) p.pos = to(p);
     for (const p of s.posts) this.restartKnead(p);
     this.recordPosts();
   }
@@ -939,9 +974,7 @@ export class House {
     s.earlyAt = s.at + st.earlySec;
     if (st.zoomStart) s.zoom = Math.max(s.zoom, Math.min(this.hooks.zoomCap ? this.zoomCap : st.zoomBank + 1, s.zoom + st.zoomStart));
     const pose = this.pose();
-    const { posts, wish } = this.possible(s.plan);
-    s.posts = posts.map((q) => ({ ...placement(q), step: 0, stepAt: NEVER }));
-    s.plan = wish.map(placement);
+    s.posts = this.possible(s.plan).map((q) => ({ ...placement(q), step: 0, stepAt: NEVER }));
     for (const r of this.hooks.onLoopStart ?? []) r.impl.onLoopStart!(this, r.p, this.ruleState(r));
     for (const p of s.posts) this.restartKnead(p);
     this.holdPose(pose);
@@ -1061,6 +1094,41 @@ export class House {
 }
 
 const placement = ({ cat, pos, posture }: Placement): Placement => ({ cat, pos, posture });
+
+/**
+ * The plan after the player puts one cat somewhere by hand. `posts` = who sat where before; the music, or shelves that open later, may have
+ * put them elsewhere than planned, so what counts is what she did: another posture, a swap, or a move.
+ */
+function planAfter(plan: Plan, q: Placement, posts: readonly Placement[]): Plan {
+  const from = posts.find((p) => p.cat === q.cat);
+  const there = posts.find((p) => p.pos === q.pos);
+  if (!there) return handOver(plan, q, posts.filter((p) => p.cat !== q.cat));
+  const mine = plan.find((w) => w.cat === q.cat);
+  const other = there === from ? undefined : plan.find((w) => w.cat === there.cat);
+  // the cats change places in the list too: where shelves are missing, the first in it sits highest
+  if (other && !from) return plan.filter((w) => w !== mine).map((w) => (w === other ? { ...q, pos: other.pos } : w));
+  if (other && mine) return plan.map((w) => (w === other ? { ...q, pos: other.pos } : w === mine ? { ...other, pos: mine.pos } : w));
+  return plan.map((w) => (w === mine ? { ...w, posture: q.posture } : w)); // her own shelf, or a stand-in: nobody's place changes
+}
+
+/**
+ * She moves to a free shelf. Whoever has it in the plan takes the one she sits on now, and so on down the line; only a cat that is not seated
+ * loses her place to it. Seated cats come first: they have the posts.
+ */
+function handOver(plan: Plan, q: Placement, others: readonly Placement[]): Plan {
+  const now = (cat: CatId): Placement | undefined => others.find((p) => p.cat === cat);
+  const rest = plan.filter((w) => w.cat !== q.cat);
+  const next = [...rest.filter((w) => now(w.cat)), q, ...rest.filter((w) => !now(w.cat))];
+  for (let { cat, pos } = q; ;) {
+    const i = next.findIndex((w) => w.cat !== cat && w.pos === pos);
+    if (i < 0) return next;
+    const seat = now(next[i]!.cat);
+    if (!seat) return next.filter((_, k) => k !== i);
+    next[i] = { ...next[i]!, pos: seat.pos };
+    ({ cat, pos } = seat);
+  }
+}
+
 const sameSeat = (a: Placement, b: Placement): boolean => a.cat === b.cat && a.pos === b.pos && a.posture === b.posture;
 
 /** Ditto: her own numbers (level, quirks) together with the temperament of the cat below. */

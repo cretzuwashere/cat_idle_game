@@ -8,6 +8,19 @@ export const BALANCE = {
   star2: { 60: 0.7, 100: 0.7, 150: 0.8, 180: 0.9 } as Record<number, number>, // share of the nominal time, by Van
   habitCorrection: 0.068, // decades per started loop above the second (E-1, TB)
   minStepDown: 0.23, // E(k+1) >= E(k) - this
+  /** ALLOW is what a kit is worth with so many shelves... */
+  allowShelves: 8,
+  /** ...and so many decades more or less with every shelf, times the root of the decades it is worth (E-6). 0 until the final tuning */
+  allowSlope: 0,
+  /**
+   * Decades more push for the first loops of a floor: a new house has no boxes yet, and the second loop upstairs gets those of a small one.
+   * First row: houses with one floor. Second row: the ground floor and the next one of all others. 0 until the final tuning
+   */
+  newFloor: [[[0, 0]], [[0, 0], [0, 0]]] as readonly [number[][], number[][]],
+  /** Decades more push for a house with so many big traits: together they leave less room than their rows say. 0 until the final tuning */
+  mixed: [0, 0, 0, 0, 0],
+  leanRamp: 40, // the Lean starts quickly: its n-th doubling is followed by the next after n / leanRamp of leanEvery, later after all of it
+  leanFast: 2, // seconds between two doublings after leanFalls: the tower falls
   autoMoves: 200, // automated actions at one moment; the rest waits for the next event
   vanMin: 0.6, // bonuses lower the Van to no less than this share
   zoomMaxRate: 1 / 20,

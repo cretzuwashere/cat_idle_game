@@ -1,8 +1,8 @@
 // Nobody here can listen, so the tests measure: loudness, length, clipping, silence at both ends, and how often anything sounds.
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/engine/index.ts';
-import { AUTO_GAP, BUDGET, createSound, VOICES } from '../../src/sound/player.ts';
-import { ambient, draw, SOUNDS, type Sound, type SoundName } from '../../src/sound/sounds.ts';
+import { AUTO_GAP, BUDGET, createSound, VOICES, type Drawer } from '../../src/sound/player.ts';
+import { ambient, draw, drawn, SOUNDS, TAKES, type Sound, type SoundName, type Take } from '../../src/sound/sounds.ts';
 import { RATE } from '../../src/sound/synth.ts';
 
 const names = Object.keys(SOUNDS) as SoundName[];
@@ -61,8 +61,29 @@ describe('every sound, every take', () => {
 // ---------------------------------------------------------------- the player on a stage of cardboard
 /** `gain` is live: a voice that was faded out counts as gone, its last 50 ms are not measured */
 interface Played { at: number; data: Float32Array; rate: number; readonly gain: number }
-function stage() {
+const known = new Map<Take, Float32Array<ArrayBuffer>>();
+const samplesOf = (take: Take) => { if (!known.has(take)) known.set(take, drawn(take)); return known.get(take)!; };
+/** `slow`: nothing is drawn before answer() is called; otherwise every take is there at once. */
+function stage(slow = false) {
   const clock = { ms: 0 };
+  const asked: Take[] = [];
+  const workers = { made: 0, alive: 0 };
+  let answer = () => {};
+  const drawer = (): Drawer => {
+    workers.made++;
+    workers.alive++;
+    let gone = false;
+    const w: Drawer = {
+      onmessage: null, onerror: null,
+      terminate() { if (!gone) workers.alive--; gone = true; },
+      postMessage(take) {
+        asked.push(take);
+        answer = () => { if (!gone) w.onmessage!({ data: samplesOf(take) }); };
+        if (!slow) answer();
+      },
+    };
+    return w;
+  };
   const played: Played[] = [];
   let contexts = 0;
   const context = () => {
@@ -85,11 +106,11 @@ function stage() {
       },
     } as unknown as AudioContext;
   };
-  const sound = createSound({ context, now: () => clock.ms });
+  const sound = createSound({ context, drawer, now: () => clock.ms });
   const page = Object.assign(new EventTarget(), { hidden: false }) as unknown as Document;
   sound.listen(page);
   const touch = () => page.dispatchEvent(new Event('pointerdown'));
-  return { clock, played, sound, touch, contexts: () => contexts };
+  return { clock, played, sound, touch, contexts: () => contexts, asked, workers, answer: () => answer() };
 }
 const T = { hh: 0 as const, t: 0 };
 const buy = (auto: boolean): GameEvent => ({ type: 'buy', goods: 1, count: 1, auto, ...T });
@@ -188,6 +209,95 @@ describe('player', () => {
     touch();
     for (let i = 0; i < 20; i++) sound.play({ type: 'seen', id: `x${i}`, t: 0 });
     expect(played).toHaveLength(1);
+  });
+
+  it('what is played is what was drawn, sample for sample, all takes in turn', () => {
+    const { sound, played, touch, clock } = stage();
+    touch();
+    for (const name of names) {
+      const before = played.length;
+      for (let i = 0; i < SOUNDS[name].takes; i++) { clock.ms += 20_000; sound.cue(name); }
+      const heard = played.slice(before).map((p) => p.data);
+      const takes = heard.map((x) => Array.from({ length: SOUNDS[name].takes }, (_, i) => i).find((i) => Buffer.from(draw(name, i).buffer).equals(Buffer.from(x.buffer))));
+      expect(takes.toSorted(), name).toEqual(heard.map((_, i) => i));
+    }
+  });
+
+  it('a sound that is not drawn yet is left out, never late, and comes next; a take that is missing is replaced by another', () => {
+    const { sound, played, touch, clock, asked, answer } = stage(true);
+    touch();
+    expect(asked).toEqual([TAKES[0]]); // one at a time
+    sound.cue('reward');
+    expect(played).toHaveLength(0);
+    answer();
+    expect(asked[1]).toBe('reward:0');
+    answer();
+    expect(played).toHaveLength(0);
+    sound.cue('reward');
+    expect(played).toHaveLength(1);
+    for (let i = 0; i < 3; i++) { clock.ms += 100; sound.cue('tap'); }
+    expect(played.slice(1).map((p) => p.data)).toEqual([samplesOf('tap:0'), samplesOf('tap:0'), samplesOf('tap:0')]);
+  });
+
+  it('a sound left out uses up no gap, no voice and not the slot of automatic sounds', () => {
+    const { sound, played, touch, answer } = stage(true);
+    touch();
+    sound.play(sweep('auto', 1));
+    answer();
+    answer();
+    sound.play(sweep('auto', 1));
+    expect(played).toHaveLength(1);
+  });
+
+  it('nothing is drawn before the first touch or while sound is off; switched off in the middle, the worker goes', () => {
+    const { sound, touch, asked, workers, answer } = stage(true);
+    expect(workers.made).toBe(0);
+    sound.set({ muted: true, ambient: true });
+    touch();
+    expect(workers.made).toBe(0);
+    sound.set({ muted: false, ambient: false });
+    touch();
+    answer();
+    expect(asked).toEqual(TAKES.slice(0, 2));
+    for (const off of [{ muted: true }, { volume: 0 }]) {
+      sound.set(off);
+      expect(workers.alive).toBe(0);
+      answer(); // too late
+      const n = asked.length;
+      sound.set({ muted: false, volume: 0.6 });
+      expect(asked.slice(n)).toEqual([TAKES[1]]); // from the one that was cut off
+      expect(workers.alive).toBe(1);
+    }
+  });
+
+  it('every take is drawn once, then the worker goes; the room only when it is wanted', () => {
+    const { sound, touch, asked, workers } = stage();
+    touch();
+    expect(asked.toSorted()).toEqual(names.flatMap((n) => Array.from({ length: SOUNDS[n].takes }, (_, i) => `${n}:${i}`)).toSorted());
+    expect(workers).toEqual({ made: 1, alive: 0 });
+    sound.set({ ambient: true });
+    sound.set({ ambient: false });
+    sound.set({ ambient: true });
+    expect(asked.filter((x) => x === 'ambient')).toHaveLength(1);
+    expect(workers).toEqual({ made: 2, alive: 0 });
+  });
+
+  it('no worker to be had, or it breaks: silence, and no second try', () => {
+    let tries = 0;
+    const made: Drawer[] = [];
+    const context = () => ({ state: 'running', currentTime: 0, createGain: () => ({ gain: { value: 0, setTargetAtTime() {} }, connect() {} }) }) as unknown as AudioContext;
+    const refuse = (): Drawer => { tries++; throw new Error('no'); };
+    const breaks = (): Drawer => { tries++; const w: Drawer = { onmessage: null, onerror: null, terminate() {}, postMessage() {} }; made.push(w); return w; };
+    for (const drawer of [refuse, breaks]) {
+      tries = 0;
+      const sound = createSound({ context, drawer });
+      const page = Object.assign(new EventTarget(), { hidden: false }) as unknown as Document;
+      sound.listen(page);
+      page.dispatchEvent(new Event('pointerdown'));
+      made[0]?.onerror!(new Event('error'));
+      expect(() => { sound.cue('tap'); sound.set({ ambient: true }); sound.set({ volume: 0.5 }); }).not.toThrow();
+      expect(tries).toBe(1);
+    }
   });
 
   it('a machine without sound does not disturb the game', () => {

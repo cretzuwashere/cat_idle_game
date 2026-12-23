@@ -21,6 +21,14 @@ describe('numbers on the screen', () => {
       expect(fmt(5, 400)).toMatch(/e/); // decades that the engine keeps apart
     }
   });
+  it('keeps its digits above 1e1000, so a price can be held against the money', () => {
+    expect(fmt(4.27, 1131)).toBe('4.27e1131');
+    expect(fmtRun(4.27, 1131)).toBe('4.27e1131');
+    expect(fmt(4.27 * 1.15, 1131)).toBe('4.91e1131');
+    expect(fmt(9.999, 999)).toBe('1.00e1000');
+    setNotation('engineering');
+    expect(fmt(4.27, 1132)).toBe('42.7e1131');
+  });
   it('has names up to 1e33, each three decades above the last', () => {
     expect([1.5e6, 1.5e9, 1.5e12, 1.5e15, 1.5e18, 1.5e21, 1.5e24, 1.5e27, 1.5e30].map((x) => fmt(x))).toEqual(['M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'Non'].map((u) => `1.5 ${u}`));
     expect(fmt(1e15)).toBe('1 Qa');

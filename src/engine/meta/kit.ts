@@ -5,7 +5,7 @@ import {
 } from '../../content/index.ts';
 import type { Branch } from '../../content/schema.ts';
 import type { Game } from '../game.ts';
-import type { Counter, GameState, HouseholdId, Kit, RunKind } from '../meta-types.ts';
+import type { Cond, Counter, GameState, HouseholdId, Kit, RunKind } from '../meta-types.ts';
 import { rng } from '../rng.ts';
 import { buildSheet, type ModUse } from '../sheet.ts';
 import type {
@@ -363,13 +363,18 @@ export function fitKit(g: Game, kit: Kit, f: KitFrame): Kit {
 }
 
 // ---------------------------------------------------------------- stars and dust
+/** 'E:3' = three Eclipses have ENDED. Any other counter = it has got that far: 'M:100' = Moonlight earned in all, spent or not. */
+function met(s: GameState, needs: Cond): boolean {
+  const [counter, amount] = needs.split(':') as [Counter, string];
+  return (counter === 'E' ? s.boons.length : s.counters[counter] ?? 0) >= Number(amount);
+}
 export function whyStar(g: Game, id: StarId): Reason | null {
   const { s } = g;
   const def = STARS[id];
   if (!def) return 'badTarget';
   if (!isOpen(g, 'sy_stars2')) return 'locked';
   if (s.moon.stars.includes(id)) return 'taken';
-  if (def.needs && s.boons.length < Number(def.needs.split(':')[1])) return 'notNow'; // Eclipses that have ended
+  if (def.needs && !met(s, def.needs)) return 'notNow';
   return def.cost > s.moon.light ? 'cost' : null;
 }
 export function whyDust(g: Game): Reason | null {

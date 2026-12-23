@@ -47,21 +47,28 @@ function shapes(cats: number, shelves: number): Seat[][] {
 
 /** At most `limit` legal plans for the present loop, the most promising first. */
 export function candidatePlans(h: House, limit = 36): Plan[] {
+  const search = searchPlans(h, limit);
+  let step = search.next();
+  while (!step.done) step = search.next();
+  return step.value;
+}
+
+/** Shapes looked at between two pauses: about a millisecond. */
+const PAUSE = 12;
+/** The same search with pauses, for whoever counts beside a running page. The house must stand still until it is over. */
+export function* searchPlans(h: House, limit = 36): Generator<void, Plan[]> {
   if (h.s.done) return [];
   const { fixedPlan } = h.spec;
   if (fixedPlan && h.rules.some((r) => r.name === 'fixedPlan')) return [fixedPlan];
   // where cats cost something (Wet Paint), fewer can be better
   const fewer = h.rules.some((r) => r.name === 'wetPaint');
   const scenes = [scene(h, 1000, 5), scene(h, 10, 12)];
-  const best = new Map<string, { plan: Plan; score: number }[]>();
+  const best: Best = new Map();
   for (let cats = h.seats; cats > 0 && (fewer || !best.size); cats--) { // or too many cats have to rest
-    for (const shape of shapes(cats, h.shelves)) {
-      const plan = cast(h, shape);
-      if (!plan) continue;
-      const mix = plan.map((q) => q.posture).sort().join();
-      const list = best.get(mix) ?? [];
-      list.push({ plan, score: scenes.reduce((sum, copy) => sum + score(copy, plan), 0) });
-      best.set(mix, list);
+    const all = shapes(cats, h.shelves);
+    for (let i = 0; i < all.length; i += PAUSE) {
+      yield;
+      judge(h, scenes, all, i, best);
     }
   }
   const mixes = [...best.values()];
@@ -70,6 +77,19 @@ export function candidatePlans(h: House, limit = 36): Plan[] {
   // the winners of all mixes first, then everybody else by score
   return [...mixes.map((list) => list[0]!), ...mixes.flatMap((list) => list.slice(1)).sort((a, b) => b.score - a.score)]
     .slice(0, limit).map((x) => x.plan);
+}
+
+type Best = Map<string, { plan: Plan; score: number }[]>;
+/** The next PAUSE shapes: cast, judged and sorted by their mix of postures. */
+function judge(h: House, scenes: House[], all: Seat[][], from: number, best: Best): void {
+  for (let i = from; i < all.length && i < from + PAUSE; i++) {
+    const plan = cast(h, all[i]!);
+    if (!plan) continue;
+    const mix = plan.map((q) => q.posture).sort().join();
+    const list = best.get(mix) ?? [];
+    list.push({ plan, score: scenes.reduce((sum, copy) => sum + score(copy, plan), 0) });
+    best.set(mix, list);
+  }
 }
 
 /** Gives every seat the free cat that is best at it. null = a rule forbids this shape to everybody. */

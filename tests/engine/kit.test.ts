@@ -4,7 +4,7 @@ import { HABITS, SHELVES } from '../../src/content/index.ts';
 import { BASE_CAT, NEVER } from '../../src/engine/sheet.ts';
 import { usefulHabits } from '../../src/engine/house/needs.ts';
 import { firstHouse } from '../../src/engine/meta/spec.ts';
-import type { CatId, CatSheet, HabitId, HouseSpec, HouseState, Mods, Stats } from '../../src/engine/types.ts';
+import type { CatId, CatSheet, HabitId, HouseSpec, HouseState, Mods, Placement, Plan, Stats } from '../../src/engine/types.ts';
 import { CONTENT_TEXT as TEXT } from '../../src/text/content.ts';
 import { AUTO, catSheets, House, houseView, kit, loopList, PLAN, played, rich, source, spec } from '../helpers.ts';
 
@@ -165,14 +165,15 @@ describe('a Habit in the middle of a loop', () => {
     expect(h.s.vanAt).toBe(50);
     h.takeHabit('hb_mx9');
     expect(h.s.vanAt).toBeCloseTo(35, 9);
-    at(h, 330);
+    const start = HABITS.hb_mx11!.mods!.min!.leanAfter!;
+    at(h, start + 50);
     expect(h.s.lean).toBe(0);
     expect(cat(h, 'cat_biscuit')).toMatchObject({ step: 20, stepAt: NEVER });
     h.takeHabit('hb_mx11');
-    expect(h.s.lean).toBe(2); // since 240 and 300
-    expect(h.s.leanAt).toBe(360);
+    expect(h.s.lean).toBe(8); // after 0, 1.5, 4.5, 9, 15, 22.5, 31.5 and 42 s
+    expect(h.s.leanAt).toBe(start + 54);
     h.takeHabit('hb_kn2');
-    at(h, 400);
+    at(h, start + 160);
     expect(cat(h, 'cat_biscuit').step).toBe(28);
   });
 
@@ -284,6 +285,256 @@ describe('Topples', () => {
     finish(h);
     expect(h.s.posts.map((p) => p.pos).sort()).toEqual([0, 1, 2, 3]);
     expect(h.s.posts.map((p) => p.cat).sort()).toEqual(PLAN.map((p) => p.cat).sort());
+  });
+});
+
+describe('the plan that was asked for stays as it is; only the seats follow the shelves that exist', () => {
+  // Pudding and the Professor want shelves that open later
+  const WISH: Plan = [
+    { cat: 'cat_pudding', pos: 6, posture: 'shove' }, { cat: 'cat_professor', pos: 4, posture: 'stare' },
+    { cat: 'cat_dumpling', pos: 0, posture: 'nap' }, { cat: 'cat_biscuit', pos: 1, posture: 'knead' },
+  ];
+  const where = (h: House) => Object.fromEntries(h.s.posts.map((p) => [p.cat.slice(4), p.pos]));
+  const asked = (over: Partial<HouseSpec> = {}): House => {
+    const h = rich({ loops: loopList([4, 7], 1, () => 4), ...over });
+    h.setPlan(WISH, true);
+    return h;
+  };
+  const SEATS = [
+    { pudding: 3, professor: 2, dumpling: 0, biscuit: 1 }, { pudding: 3, professor: 4, dumpling: 0, biscuit: 1 },
+    { pudding: 5, professor: 4, dumpling: 0, biscuit: 1 }, { pudding: 6, professor: 4, dumpling: 0, biscuit: 1 },
+  ];
+
+  it('a shelf that is not there yet: she sits below it, moves up with the shelves and gets there', () => {
+    const h = asked();
+    for (const seats of SEATS) {
+      expect(where(h)).toEqual(seats);
+      expect(h.s.plan).toEqual(WISH);
+      finish(h);
+    }
+  });
+
+  it('a shelf that is gone at the stairs: she comes back to it on the upper floor', () => {
+    const loops = [7, 4, 5, 6, 7].map((shelves, i) => ({ floor: i ? 1 : 0, shelves, need: 1, posts: 4, boost: 1 }));
+    const h = asked({ loops });
+    expect(where(h)).toEqual(SEATS[3]);
+    for (const seats of SEATS) { finish(h); expect(where(h)).toEqual(seats); }
+    expect(h.s.plan).toEqual(WISH);
+  });
+
+  it('saved and loaded in the middle, cut anywhere: the same house, and she still gets there', () => {
+    const start = () => { const h = House.start(spec({ loops: loopList([4, 7], 1, () => 4), push: 1e6 }), AUTO); h.setPlan(WISH, true); return h; };
+    const whole = start();
+    while (!whole.s.done) whole.step();
+    const end = whole.s.at;
+    let cut = start();
+    for (let t = 0; t < end; t += end / 97) {
+      cut.runTo(t);
+      expect(cut.s.plan).toEqual(WISH);
+      cut = new House(JSON.parse(JSON.stringify(cut.s)) as HouseState, true);
+    }
+    cut.runTo(end);
+    expect(cut.s).toEqual(whole.s);
+    expect(where(cut)).toEqual(SEATS[3]);
+  });
+
+  it('a save of an older version, where the wish had been bent already, loads and plays on', () => {
+    const old = asked();
+    old.s.plan = old.s.posts.map(({ cat: c, pos, posture }) => ({ cat: c, pos, posture }));
+    const h = new House(JSON.parse(JSON.stringify(old.s)) as HouseState, true);
+    finish(h);
+    expect(where(h)).toEqual(SEATS[0]);
+    h.setPlan(WISH, true); // asking once more is enough
+    finish(h);
+    expect(where(h)).toEqual(SEATS[2]);
+  });
+
+  it('Musical Shelves move the cats, never the plan: every loop begins with it (D-030)', () => {
+    const h = asked({ sources: [kit('tr_restless')] });
+    at(h, 100);
+    expect(where(h)).toEqual({ pudding: 1, professor: 0, dumpling: 2, biscuit: 3 });
+    expect(h.s.plan).toEqual(WISH);
+    for (const seats of SEATS.slice(1)) {
+      finish(h);
+      expect(where(h)).toEqual(seats);
+      at(h, h.s.at + 50); // the music moves them in every loop
+      expect(where(h)).not.toEqual(seats);
+    }
+  });
+
+  it('another cat moved by hand: everybody else keeps her wish', () => {
+    const h = asked();
+    h.unplace('cat_biscuit');
+    h.place({ cat: 'cat_biscuit', pos: 1, posture: 'shove' });
+    finish(h);
+    finish(h);
+    finish(h);
+    expect(where(h)).toEqual(SEATS[3]);
+  });
+
+  it('after the music a cat is put by hand on the shelf another one had asked for: nobody loses her place', () => {
+    const h = asked({ sources: [kit('tr_restless')], loops: loopList([5, 7], 1, () => 4) });
+    at(h, 50); // Dumpling 1, Biscuit 2, Pudding 4, the Professor 0; shelf 3 is free
+    h.unplace('cat_dumpling');
+    expect(h.place({ cat: 'cat_dumpling', pos: 1, posture: 'nap' }).ok).toBe(true); // Biscuit had asked for 1 and sits on 2 now
+    expect(new Set(h.s.plan.map((q) => q.pos)).size).toBe(4);
+    finish(h);
+    expect(where(h)).toEqual({ pudding: 5, professor: 4, dumpling: 1, biscuit: 2 });
+  });
+
+  const put = (h: House, who: string, pos: number, posture: Placement['posture']) => h.place({ cat: `cat_${who}` as CatId, pos, posture });
+  const FIVE = catSheets(['cat_pudding', 'cat_professor', 'cat_dumpling', 'cat_biscuit', 'cat_noodle']);
+  const posture = (h: House, who: string) => h.s.posts.find((p) => p.cat === `cat_${who}`)!.posture;
+
+  it('put on a shelf that is taken: the two change places, now and in the plan, and nobody else', () => {
+    const h = asked();
+    expect(put(h, 'dumpling', 1, 'stare')).toEqual({ ok: true });
+    expect(where(h)).toEqual({ ...SEATS[0], dumpling: 1, biscuit: 0 });
+    expect([posture(h, 'dumpling'), posture(h, 'biscuit')]).toEqual(['stare', 'knead']); // the other keeps hers
+    for (const seats of SEATS.slice(1)) { finish(h); expect(where(h)).toEqual({ ...seats, dumpling: 1, biscuit: 0 }); }
+  });
+
+  it('two that wait for shelves that open later swap: each gets what the other was waiting for', () => {
+    const h = asked();
+    expect(put(h, 'pudding', 2, 'shove')).toEqual({ ok: true });
+    const swapped = (seats: Record<string, number>) => ({ ...seats, pudding: seats.professor, professor: seats.pudding });
+    expect(where(h)).toEqual(swapped(SEATS[0]!));
+    const again = asked();
+    put(again, 'pudding', 2, 'shove');
+    for (const seats of SEATS.slice(1)) { finish(again); expect(where(again)).toEqual(swapped(seats)); }
+  });
+
+  it('after the music: a swap changes two wishes, and swapping back is as if nothing had happened', () => {
+    const h = asked({ sources: [kit('tr_restless')] });
+    at(h, 100);
+    expect(where(h)).toEqual({ pudding: 1, professor: 0, dumpling: 2, biscuit: 3 });
+    expect(put(h, 'dumpling', 3, 'nap')).toEqual({ ok: true });
+    expect(where(h)).toEqual({ pudding: 1, professor: 0, dumpling: 3, biscuit: 2 });
+    const wish = Object.fromEntries(h.s.plan.map((q) => [q.cat.slice(4), q.pos]));
+    expect(wish).toEqual({ pudding: 6, professor: 4, dumpling: 1, biscuit: 0 });
+    expect(put(h, 'dumpling', 2, 'nap')).toEqual({ ok: true });
+    expect(where(h)).toEqual({ pudding: 1, professor: 0, dumpling: 2, biscuit: 3 });
+    expect(h.s.plan).toEqual(WISH);
+  });
+
+  it('another posture on the shelf she has: her place in the plan stays, also when she is not there now', () => {
+    const early = asked();
+    expect(put(early, 'pudding', 3, 'knead')).toEqual({ ok: true });
+    expect(early.s.plan).toEqual(WISH.map((q) => (q.cat === 'cat_pudding' ? { ...q, posture: 'knead' } : q)));
+    const music = asked({ sources: [kit('tr_restless')] });
+    at(music, 100);
+    expect(put(music, 'biscuit', 3, 'shove')).toEqual({ ok: true });
+    expect(music.s.plan).toEqual(WISH.map((q) => (q.cat === 'cat_biscuit' ? { ...q, posture: 'shove' } : q)));
+  });
+
+  it('somebody who rests is put on a taken shelf: the other goes to rest and leaves the plan; undone the same way', () => {
+    const h = asked({ sources: [kit('tr_restless')], cats: FIVE });
+    at(h, 100);
+    expect(put(h, 'noodle', 3, 'shove')).toEqual({ ok: true });
+    expect(where(h)).toEqual({ pudding: 1, professor: 0, dumpling: 2, noodle: 3 });
+    expect(h.s.plan).toEqual(WISH.map((q) => (q.cat === 'cat_biscuit' ? { ...q, cat: 'cat_noodle', posture: 'shove' } : q)));
+    expect(put(h, 'biscuit', 3, 'knead')).toEqual({ ok: true });
+    expect(h.s.plan).toEqual(WISH);
+  });
+
+  it('a swap is refused for every reason a move is, and then nothing changes', () => {
+    const h = asked({ gates: { nap: 1, cat_noodle: 1 }, cats: FIVE });
+    const before = JSON.stringify(h.s);
+    expect(put(h, 'dumpling', 4, 'shove')).toEqual({ ok: false, why: 'badTarget' }); // no such shelf yet
+    expect(put(h, 'nobody', 1, 'shove')).toEqual({ ok: false, why: 'badTarget' });
+    expect(put(h, 'biscuit', 0, 'nap')).toEqual({ ok: false, why: 'locked' });
+    expect(put(h, 'noodle', 1, 'shove')).toEqual({ ok: false, why: 'locked' });
+    expect(JSON.stringify(h.s)).toBe(before);
+    // Merry-go-round: the Professor may go down to Dumpling's shelf, but Dumpling was on his in the last loop
+    const round = asked({ sources: [source({ rotation: { loops: 2 } })], loops: loopList([5, 7], 1, () => 4) });
+    finish(round);
+    const seat = round.s.posts.find((p) => p.cat === 'cat_dumpling')!;
+    const old = round.s.log[0]!;
+    expect(old).toBeDefined();
+    const other = round.s.posts.find((p) => p.cat === 'cat_biscuit')!;
+    round.s.rules[Object.keys(round.s.rules).find((k) => k.includes('rotation'))!] = { past: [`|cat_biscuit ${seat.pos} ${other.posture}|`] };
+    const kept = JSON.stringify(round.s.posts);
+    expect(put(round, 'dumpling', other.pos, 'shove')).toEqual({ ok: false, why: 'rule' }); // because of the other cat
+    expect(JSON.stringify(round.s.posts)).toBe(kept);
+  });
+
+  it('One Trick: whoever was placed last leads, in the next loops too, and the plan of the others keeps its postures', () => {
+    const h = rich({ loops: loopList([4, 7], 1, () => 4), sources: [source({ onePosture: {} })] });
+    h.setPlan(WISH.map((q) => ({ ...q, posture: 'shove' })), true);
+    expect(put(h, 'dumpling', 1, 'nap')).toEqual({ ok: true });
+    expect(where(h)).toEqual({ ...SEATS[0], dumpling: 1, biscuit: 0 });
+    finish(h);
+    expect(new Set(h.s.posts.map((p) => p.posture))).toEqual(new Set(['nap']));
+    expect(h.s.plan.filter((q) => q.posture === 'nap').map((q) => q.cat)).toEqual(['cat_dumpling']);
+  });
+
+  it('One Trick: the others take the posture, not another shelf', () => {
+    const h = rich({ loops: loopList([4, 7], 1, () => 4), sources: [source({ onePosture: {} })] });
+    h.setPlan(WISH.map((q) => ({ ...q, posture: 'shove' })), true);
+    expect(h.place({ cat: 'cat_dumpling', pos: 0, posture: 'nap' }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) finish(h);
+    expect(where(h)).toEqual(SEATS[3]);
+    expect(new Set(h.s.posts.map((p) => p.posture))).toEqual(new Set(['nap']));
+  });
+});
+
+describe('the Lean: quick at first, then it tires, and after twelve minutes the tower falls', () => {
+  /** The moments of the first doublings, counted from the start of the loop. */
+  const doublings = (h: House, until: number): number[] => {
+    const out: number[] = [];
+    while (h.next <= h.s.loopAt + until) { const { lean } = h.s; h.step(); if (h.s.lean > lean) out.push(h.s.at - h.s.loopAt); }
+    return out;
+  };
+  const leaning = (mods: Mods<Stats> = {}) => rich({ sources: [source({}, mods)] });
+
+  it('every wait is 1.5 s longer than the one before; the last one ends when the tower falls, then one every 2 s', () => {
+    const h = leaning();
+    const all = doublings(h, 730);
+    expect(all.slice(0, 6)).toEqual([420, 421.5, 424.5, 429, 435, 442.5]);
+    expect(all.slice(18)).toEqual([676.5, 705, 720, 722, 724, 726, 728, 730]);
+    expect(h.s.lean).toBe(all.length);
+  });
+
+  it('a wait is never shorter than when it falls, and never longer than a minute', () => {
+    expect(doublings(leaning({ min: { leanFalls: 706 } }), 712).slice(-4)).toEqual([705, 707, 709, 711]);
+    const late = doublings(leaning({ max: { leanFalls: 1e6 } }), 3000);
+    const waits = late.slice(1).map((t, i) => t - late[i]!);
+    expect(Math.max(...waits)).toBe(60);
+    expect(waits.slice(39).every((w) => w === 60)).toBe(true); // the 40th is the first full minute
+  });
+
+  it('a Lean that begins after the fall (Leaning Moon) falls at once', () => {
+    expect(doublings(leaning({ max: { leanAfter: 1800 } }), 1808)).toEqual([1800, 1802, 1804, 1806, 1808]);
+  });
+
+  it.each([425, 500, 719, 721, 800])('a Habit that changes the clock after %i s: the same Lean as if she had always had it', (t) => {
+    const h = rich({ sources: [] });
+    const all = rich({ sources: [], habits: ['hb_mx11'] });
+    for (const x of [h, all]) at(x, t);
+    expect(h.s.lean).not.toBe(all.s.lean);
+    h.takeHabit('hb_mx11');
+    expect([h.s.lean, h.s.leanAt]).toEqual([all.s.lean, all.s.leanAt]);
+  });
+
+  it('cut anywhere: the same moments', () => {
+    const whole = leaning();
+    at(whole, 760);
+    const cut = leaning();
+    for (let t = 0; t < 760; t += 7.3) cut.runTo(t);
+    at(cut, 760);
+    expect([cut.s.lean, cut.s.leanAt]).toEqual([whole.s.lean, whole.s.leanAt]);
+  });
+});
+
+describe('the weight of a loop', () => {
+  it('makes the push of this loop lighter or heavier, not that of the others; without one nothing changes', () => {
+    const heavy = (weight?: number) => rich({ loops: loopList([4, 6], 1, () => 4).map((l, i) => (i === 1 && weight ? { ...l, weight } : l)) });
+    const [plain, light] = [heavy(), heavy(0.1)];
+    expect(light.gross).toBe(plain.gross);
+    for (const h of [plain, light]) finish(h);
+    expect(light.gross / plain.gross).toBeCloseTo(0.1, 12);
+    for (const h of [plain, light]) finish(h);
+    expect(light.gross).toBe(plain.gross);
   });
 });
 

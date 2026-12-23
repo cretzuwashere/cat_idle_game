@@ -408,7 +408,9 @@ export interface OfferView {
   bestStars: number;
   par: number; // game seconds for the second star
   slowest: boolean; // pays one Key more
-  /** false = estimate, keys and slowest are still being counted and say nothing yet. Only with offers(true) */
+  /** false = its estimate is still being counted and says nothing yet. Only with offers(true) */
+  timed: boolean;
+  /** false = estimate, keys or slowest wait for a card of this lot that is still being counted. Only with offers(true) */
   ready: boolean;
   why: Reason | null;
 }
@@ -586,8 +588,8 @@ export interface MetaViews {
   offlineCredit(): number; // 0.5 to 0.8
   estimatePlan(hh: HouseholdId, plan: Plan): number | null;
   /** "Without your kit: 3 h 10. You: 1 h 50." game seconds. Of the running house, else of the last finished one */
-  /** Would the saved plan take far longer in this house than good seats? null = no. suggested null = no single plan helps, only new seats in every loop. With `more` it counts only as long as that says yes, undefined = ask again */
-  misfit(offer: Offer, more?: () => boolean): { sec: number; suggested: { plan: Plan; sec: number } | null } | null | undefined;
+  /** The time of this house with the saved plan. fits = not far from good seats in every loop. suggested = one other plan that is faster by a tenth or more. null = no plan is saved. With `more` it counts only as long as that says yes, undefined = ask again */
+  misfit(offer: Offer, more?: () => boolean): { sec: number; fits: boolean; suggested: { plan: Plan; sec: number } | null } | null | undefined;
   /** null = nothing to compare. Two whole houses, up to a second: with `more` it counts only as long as that says yes, and undefined = ask again */
   strength(hh: HouseholdId, more?: () => boolean): { without: number; you: number } | null | undefined;
   /** Ask the Professor: the three best of about 24 legal plans */

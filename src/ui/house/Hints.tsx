@@ -35,7 +35,7 @@ const HINTS: HintDef[] = [
 const active = signal<{ id: string; since: number; house: number } | null>(null);
 export const anchor = computed(() => HINTS.find((h) => h.id === active.value?.id)?.at ?? null);
 
-effect(() => { hinting.value = anchor.value === 'push' || anchor.value === 'amount'; }); // both stand right above the bar
+effect(() => { hinting.value = ['push', 'amount', 'income'].includes(anchor.value ?? ''); }); // they stand right above the bar
 
 export function read(id: string): void {
   if (!settings.peek().hints.includes(id)) change({ hints: [...settings.peek().hints, id] });

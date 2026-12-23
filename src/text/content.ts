@@ -27,8 +27,11 @@ const ORDER = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seve
 /** Counts of the content as words: a sentence changes when its table does. */
 export const inWords = (n: number): string => NUMBERS[n] ?? String(n);
 export const upper = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
-/** 'E:3' -> "third": this Eclipse has to end before the star is sold */
-const sold = (id: 'ml_fickle' | 'ml_sill' | 'ml_party' | 'ml_ladder'): string => ORDER[Number(CONTENT.STARS[id]!.needs!.split(':')[1])]!;
+/** What StarDef.needs asks for: Eclipses that have ended, or Moonlight earned in all */
+const sold = (id: 'ml_fickle' | 'ml_sill' | 'ml_party' | 'ml_ladder'): string => {
+  const [counter, n] = CONTENT.STARS[id]!.needs!.split(':');
+  return counter === 'M' ? 'after {needs} Moonlight in all' : `after the ${ORDER[Number(n)]} Eclipse`;
+};
 
 const RAW: Record<string, Entry> = {
   // ---------------------------------------------------------------- shelves
@@ -135,7 +138,7 @@ const RAW: Record<string, Entry> = {
     star: 'Never have more Naps than the rule needs.', text: 'Too hot. Shade first.',
   },
   tr_topheavy: {
-    name: 'Wobbly Tower', rule: 'Sweeps go in order: the highest shelf below the top first, then downwards, then again.',
+    name: 'Wobbly Tower', rule: 'Sweeps go in order: from the shelf below the top down to the lowest, then from above again.',
     hint: 'Let the low shelves grow while the high ones go first.',
     star: 'Sweep {starNeed} full rounds in one loop.', text: 'Someone stacked this like a dare.',
   },
@@ -184,7 +187,7 @@ const RAW: Record<string, Entry> = {
   },
 
   // ---------------------------------------------------------------- minors
-  mi_basket: { name: 'Small Basket', rule: 'Zoomies bank {mods.add.zoomBank}.', text: 'If it fits. It does not.' },
+  mi_basket: { name: 'Small Basket', rule: 'The Zoomies bank holds {mods.add.zoomBank|abs} less.', text: 'If it fits. It does not.' },
   mi_dusty: { name: 'Dusty', rule: 'Sweeps leave more rubble: on the first shelf, {mods.add.sAdd|first}.', text: 'Half of it was rubble already.' },
   mi_ceiling: { name: 'High Ceilings', rule: 'From the fifth shelf up items cost {mods.mul.highCost} times more.', text: 'The delivery man brought a longer face.' },
   mi_radiator: { name: 'Warm Radiators', rule: 'Naps charge ×{mods.mul.napRate} as fast.', text: 'Occupied. All of them.' },
@@ -240,7 +243,7 @@ const RAW: Record<string, Entry> = {
   sv_doors: { name: 'Doorstop', rule: 'Each standing item pushes {mods.add.perItem|pct} more.', text: 'No door shall ever close again.' },
 
   // ---------------------------------------------------------------- Instincts
-  in_copy: { name: 'Copycat', rule: 'A Sweep also leaves rubble on both neighbours: {mods.max.splashUp|share}. Zoomies bank {mods.add.zoomBank}.', text: 'Saw it once. Did it better.' },
+  in_copy: { name: 'Copycat', rule: 'A Sweep also leaves rubble on both neighbours: {mods.max.splashUp|share}. The Zoomies bank holds {mods.add.zoomBank|abs} less.', text: 'Saw it once. Did it better.' },
   in_heavy: { name: 'Gravity', rule: 'Every cat counts as {mods.add.catItems} more items.', text: 'Not a law. A friend.' },
   in_quartet: { name: 'Quartet', rule: 'With all four postures at work, push is ×{mods.mul.quartet}.', text: 'One of them only hums.' },
   in_avalanche: { name: 'Avalanche', rule: 'Rubble is stronger: {mods.mul.sMul|pow}. Zoomies charge time ×{mods.mul.zoomSec}.', text: 'Worth the wait. Stand back.' },
@@ -307,7 +310,7 @@ const RAW: Record<string, Entry> = {
   by_union: { name: 'Union Rules', rule: 'A cat that worked one loop rests the next.', text: 'Page one: naps. Page two: see page one.' },
   by_terrace: { name: 'Terraced Row', rule: '{lots} more lots; houses have {shelves|abs} fewer shelves.', text: 'Thin walls. Everyone hears the vase.' },
   by_duplex: { name: 'Duplex', rule: 'Every house has two majors; only one rules at a time, and they change at every Topple.', text: 'Upstairs has complained about upstairs.' },
-  by_guest: { name: 'Guest Room', rule: '{posts} more post; Zoomies bank {mods.add.zoomBank}.', text: 'The guest is a cat. It lives here.' },
+  by_guest: { name: 'Guest Room', rule: '{posts} more post; the Zoomies bank holds {mods.add.zoomBank|abs} less.', text: 'The guest is a cat. It lives here.' },
   by_flea: { name: 'Flea Market', rule: 'Every draft: take {drafts.picks} of {drafts.cards} Habits; keep at most {drafts.keepAtMost}.', text: 'The name was not our idea.' },
 
   // ---------------------------------------------------------------- landmarks
@@ -383,14 +386,14 @@ const RAW: Record<string, Entry> = {
   ml_tower: { name: 'Night Express', rule: 'Towers run at Pace {meta.min.towerPace} instead of {BALANCE.towerPace}.', text: 'Stops only where something can fall.' },
   ml_fickle: {
     name: 'Fickle Star', text: 'It was over there a minute ago.',
-    rule: `{meta.add.habitRerolls} more Habit rerolls per house, {meta.add.offerRerolls} more for the offers; for sale after the ${sold('ml_fickle')} Eclipse.`,
+    rule: `{meta.add.habitRerolls} more Habit rerolls per house, {meta.add.offerRerolls} more for the offers; for sale ${sold('ml_fickle')}.`,
   },
-  ml_sill: { name: 'Early Bird', rule: `Windowsill learning is {meta.mul.sillSpeed|more} faster; for sale after the ${sold('ml_sill')} Eclipse.`, text: 'A star with wings. We have been staring.' },
+  ml_sill: { name: 'Early Bird', rule: `Windowsill learning is {meta.mul.sillSpeed|more} faster; for sale ${sold('ml_sill')}.`, text: 'A star with wings. We have been staring.' },
   ml_party: {
     name: 'Fish Supper', text: 'The whole sky smells of it.',
-    rule: `Treats last {meta.mul.treatMinutes|more} longer, queues hold {meta.add.queue} more houses; for sale after the ${sold('ml_party')} Eclipse.`,
+    rule: `Treats last {meta.mul.treatMinutes|more} longer, queues hold {meta.add.queue} more houses; for sale ${sold('ml_party')}.`,
   },
-  ml_ladder: { name: 'The Ladder', rule: `Opens New Moon; for sale once the ${sold('ml_ladder')} Eclipse has ended.`, text: 'We could jump. This is for the human.' },
+  ml_ladder: { name: 'The Ladder', rule: `Opens New Moon; for sale ${sold('ml_ladder')}.`, text: 'We could jump. This is for the human.' },
 
   // ---------------------------------------------------------------- New Moon
   ph_1: { name: 'Thread Moon', rule: '{shelves} shelves, no trait.', text: 'Thin as a whisker. Start pulling.' },
@@ -439,7 +442,7 @@ const RAW: Record<string, Entry> = {
   sy_replays: { name: 'Rematch and Stroll', rule: 'Play finished houses again: weighed anew for stars, or with all your strength for fun.', text: 'They have put everything back. Sweet.' },
   sy_souvenirs: { name: 'Souvenirs', rule: 'Each mastered major leaves one; wear as many as you can carry.', text: 'Carried home in the mouth.' },
   sy_litter: { name: 'New Litter', rule: 'A new street and a new Instinct; Keys start again from the key ring.', text: 'The elders watch from the fence. Nodding.' },
-  sy_address: { name: 'Old Address', rule: 'Every new run opens with your last house; it falls in minutes and pays {HOUSE_MODES.oldAddress.pays.treat} Treat.', text: 'We still have the key.' },
+  sy_address: { name: 'Old Address', rule: 'Every new run opens with your last house for a warm-up; it pays {HOUSE_MODES.oldAddress.pays.treat} Treat.', text: 'We still have the key.' },
   sy_corner: { name: 'Corner Houses', rule: 'The last house of a street has two majors and is taller.', text: 'Two streets can hear it fall.' },
   sy_sill: { name: 'Windowsill', rule: 'Cats that are not working watch birds and gain levels.', text: 'Advanced birds. There is an exam.' },
   sy_calls: { name: 'Quick Calls', rule: 'Short jobs by hand; each pays a Treat, which doubles the speed of one household for a while.', text: 'Somebody has a vase. Urgent.' },
@@ -590,6 +593,9 @@ const LETTERS = [
   'Put it back? No.', 'The tide came in to watch.', 'The human is holding a ladder. Nobody asked.', 'One more rope. Then no more ropes.',
   'Boo pulled too. Officially, nobody did.', 'The knot is a cat.', 'Duchess supervises the rope.', 'Three ropes hum the same note.',
   'We are on the news. Asleep, but on.', 'The Moon left a ring on the sky. Coaster next time.', 'It smells of old fireworks up here.',
+  'Mittens tied a bow. It holds.', 'A comet went past. We let it. Busy.', 'Clouds are not load-bearing. Noted.',
+  'The far side is where the lost socks are.', 'We counted the ropes. Then we slept on the count.', 'An owl asked for a permit. We showed it the Moon.',
+  'Down there, every light is on for us. Or for breakfast.', 'It leaned back. Rude.',
   'The rope is shorter. The Moon is not smaller.', 'Paws only from here.',
 ];
 const FRAMES = [
@@ -623,7 +629,7 @@ const num = (v: number) => {
   const x = Number(v.toPrecision(6));
   return Math.abs(x) >= 1000 ? x.toLocaleString('en-US') : String(x);
 };
-const time = (sec: number) => (sec >= 600 ? `${num(Math.round(sec / 60))} min` : sec >= 120 ? `${num(Math.round(sec / 6) / 10)} min` : `${num(Math.round(sec))} s`);
+export const time = (sec: number) => (sec >= 600 ? `${num(Math.round(sec / 60))} min` : sec >= 120 ? `${num(Math.round(sec / 6) / 10)} min` : `${num(Math.round(sec))} s`);
 
 /** BASE_STATS.stare: how much one Stare adds to the exponent of a neighbour. Texts do not load the engine; a test compares them. */
 export const STARE = 0.5;
@@ -656,6 +662,7 @@ function fill(text: string, row: unknown, pace: number): string {
     let v: unknown = steps[0]! in CONTENT ? CONTENT : row;
     for (const step of steps) v = (v as Record<string, unknown> | undefined)?.[step];
     if (Array.isArray(v)) v = v.length;
+    if (typeof v === 'string' && /^[A-Z]+:\d+$/.test(v)) v = Number(v.split(':')[1]); // a Cond like 'M:76' shows its number
     const f = FORMATS[format];
     return typeof v === 'number' && f ? f(v, pace) : all;
   });

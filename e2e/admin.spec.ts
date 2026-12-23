@@ -115,6 +115,32 @@ test('a visit: every layer in seconds, skips, absence, and the real game untouch
   expect(is.t - was.t).toBeLessThan(120);
 });
 
+test('"Finish the run" answers from late checkpoints, can be stopped, and says what to do when there is nothing to finish', async ({ page }) => {
+  test.setTimeout(120_000);
+  await enter(page);
+  await part(page, 'Checkpoints');
+  await part(page, 'Go to a run');
+  const finish = page.getByRole('button', { name: 'Finish the run' });
+  const jumps = page.getByTestId('admin-checkpoints').locator('.adm-chips button');
+  await expect(jumps.first()).toBeVisible(); // the list is a chunk of its own
+  const names = await jumps.allInnerTexts();
+  const eclipse = names.filter((x) => /Eclipse/.test(x));
+  expect(eclipse.length).toBeGreaterThan(1);
+  for (const name of [eclipse[0]!, eclipse.at(-1)!]) {
+    await jumps.getByText(name, { exact: true }).click();
+    await expect(note(page)).toHaveText(`${name}: Loaded.`, { timeout: 30_000 });
+    await finish.click();
+    await expect(note(page)).toContainText(/is finished\. [\d.]+ s\./, { timeout: 60_000 });
+  }
+  await finish.click();
+  await expect(note(page)).toContainText('is finished already. "Go" starts a later run');
+  await jumps.getByText(eclipse.at(-1)!, { exact: true }).click();
+  await expect(note(page)).toContainText('Loaded.', { timeout: 30_000 });
+  await finish.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(note(page)).toContainText('Nothing changed.');
+});
+
 test('fits 360 px, scrolls nothing sideways and leaves the game in reach', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await enter(page);

@@ -16,7 +16,7 @@ export const DARES: Table<DareId, DareDef> = {
   da_tall: { from: 'L:6', reward: 'au_move', setup: { start: 3, end: 10, posts: 5 } },
   da_blind: { from: 'V:3', reward: 'au_tower', setup: { start: 4, end: 6, posts: 5 }, rules: { noPosture: { posture: 'stare' } } },
   da_swap: { from: 'V:6', reward: 'au_kits', setup: { start: 4, end: 6, posts: 5 }, rules: { rotation: { loops: 1 } } },
-  da_border: { from: 'G:3', reward: 'au_orders', setup: { start: 4, end: 6, posts: 6 }, rules: { itemLimit: { perShelf: 13 } } },
+  da_border: { from: 'H:125', reward: 'au_orders', setup: { start: 4, end: 6, posts: 6 }, rules: { itemLimit: { perShelf: 13 } } },
   da_law: { from: 'E:2', reward: 'au_runs', setup: { start: 4, end: 6, posts: 6 }, majors: 1, randomLaw: true },
   // everybody asleep: Zoomies in plenty, and no push but from items and rubble
   da_sunday: { from: 'E:3', treats: 3, setup: { start: 4, end: 7, posts: 6 }, rules: { heat: { napShare: 1, push: 0.01 } } },
@@ -51,7 +51,7 @@ export const CALLS: Table<CallId, CallDef> = {
   qc_noisy: { from: 'Q:11', shelves: 6, major: 'tr_vacuum' },
   qc_swap: { from: 'Q:15', shelves: 6, reversed: true },
   qc_short: { from: 'Q:20', shelves: 6, rules: { timeLimit: { sec: 300 } }, mods: { min: { leanMul: 1 } } },
-  qc_lucky: { from: 'Q:26', shelves: 7, major: 'random', habits: 3 },
-  qc_dawn: { from: 'Q:33', shelves: 7, ease: 'tr_night', rules: { night: { ...TRAITS.tr_night!.rules!.night!, startNight: true } } },
-  qc_mirror: { from: 'Q:42', shelves: 6, rules: { fixedPlan: {} } },
+  qc_lucky: { from: 'H:139', shelves: 7, major: 'random', habits: 3 },
+  qc_dawn: { from: 'H:146', shelves: 7, ease: 'tr_night', rules: { night: { ...TRAITS.tr_night!.rules!.night!, startNight: true } } },
+  qc_mirror: { from: 'H:153', shelves: 6, rules: { fixedPlan: {} } },
 };

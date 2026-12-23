@@ -14,10 +14,11 @@ import { Autoplay } from './autoplay.ts';
 import { openCheckpoint, type Checkpoint } from './checkpoints.ts';
 import { Driver, SPEEDS } from './driver.ts';
 import { MODE } from './gate.ts';
+import { counted, inSlices, type Deed, type SliceOptions } from './slices.ts';
 import { backdate, readState, trim } from './slot.ts';
 import * as stats from './stats.ts';
 import {
-  buildWish, clashes, dealDraft, finishHouseNow, finishLoop, finishRunNow, goTo, GROUPS, LENGTH, RESOURCES, ROAD, takeHabit, type HouseWish,
+  advice, buildWish, clashes, dealDraft, finishHouseNow, finishLoop, finishRun, goToSteps, GROUPS, LENGTH, RESOURCES, ROAD, RUN_NAMES, runName, takeHabit, type HouseWish,
 } from './tools.ts';
 import './admin.css';
 
@@ -57,24 +58,50 @@ function load(text: string): string {
 }
 const loadState = (s: GameState) => load(readState(encode(s, Date.now()), Date.now()));
 
-/** All changes work on a copy of the game: when one fails half way, the running game has not noticed. */
-async function change(run: (g: Game) => Result | void): Promise<void> {
-  if (driver.progress !== null) { say('A skip is running.'); return; }
+const working = signal(false);
+let stop = false;
+
+/** One thing at a time. The game stands still meanwhile, and its cards are counted first, or every save and copy would count them in one go. */
+async function alone(run: (o: SliceOptions, sec: () => string) => void | Promise<void>): Promise<void> {
+  if (driver.busy) { say('Something is still running. Stop it first.'); return; }
+  const from = performance.now();
+  const sec = () => ((performance.now() - from) / 1000).toFixed(1);
+  stop = false;
+  working.value = true;
+  driver.setHeld(true);
+  driver.error = '';
   say('Working...');
-  await new Promise((done) => setTimeout(done, 30)); // a jump over many runs takes seconds: let the word appear first
   try {
-    const g = Game.load(structuredClone(game().s));
-    const r = run(g) ?? { ok: true };
-    say(r.ok ? loadState(g.s) : why(r));
+    await new Promise((done) => setTimeout(done, 30)); // let the word appear first
+    const o: SliceOptions = {
+      stopped: () => stop,
+      show: (g, steps) => { if (performance.now() - from > 300) say(`Working... ${steps ? `${steps} steps, now ${runName(g!.s)}` : 'counting times'}, ${sec()} s`); },
+    };
+    if (await counted(game(), o)) await run(o, sec);
+    if (stop) say(`Stopped after ${sec()} s. Nothing changed.`);
   } catch (err) {
     say(`Failed, nothing changed: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    working.value = false;
+    driver.setHeld(false);
   }
 }
+
+/** All changes work on a copy of the game: when one fails or is stopped half way, the running game has not noticed. */
+const change = (run: Deed, what?: Parameters<typeof advice>[1]): Promise<void> => alone(async (o, sec) => {
+  const r = await inSlices(game(), run, o);
+  if (!r) return;
+  stop = false; // too late to stop
+  if (!r.result.ok) { say((what && advice(r.game, what, r.result.why)) ?? why(r.result)); return; }
+  const text = loadState(r.game.s);
+  say(what === 'run' || what === 'go' ? `${text} ${runName(r.game.s)} ${r.game.s.run.complete ? 'is finished' : 'begins'}. ${sec()} s.` : text);
+});
 
 async function skip(sec: number): Promise<void> {
   say('');
   const r = await driver.skip(sec);
   if (r) say(`${r.cancelled ? 'Stopped after' : 'Skipped'} ${fmtTime(r.sec)} in ${(r.ms / 1000).toFixed(1)} s: ${r.topples} Topples, ${r.houses} houses, ${r.runs} runs, ${r.seen} new things.`);
+  else say('Not now: something else is still running. Wait for it or stop it.');
   nextFrame();
 }
 /** Closes the test game for good on this page, so that nothing is saved over what `write` puts into its slot. */
@@ -83,8 +110,8 @@ function restart(write: () => void): void {
   write();
   location.reload();
 }
-const absence = (hours: number) => { const { s } = game(); restart(() => backdate(browserStore(), s, Date.now(), hours)); };
-const leave = () => restart(() => { trim(browserStore()); sessionStorage.removeItem(MODE); });
+const absence = (hours: number) => alone(() => { const { s } = game(); restart(() => backdate(browserStore(), s, Date.now(), hours)); });
+const leave = () => alone(() => restart(() => { trim(browserStore()); sessionStorage.removeItem(MODE); }));
 
 // ---------------------------------------------------------------- frame
 function Panel() {
@@ -102,11 +129,12 @@ function Panel() {
         <b data-testid="admin-banner">TEST GAME · {pace}</b>
         <button onClick={() => { driver.setSpeed(speed ? 0 : 1); beat.value++; }}>{speed ? 'Pause' : 'Go on'}</button>
         <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Tools'}</button>
-        <button onClick={leave}>Leave</button>
+        <button onClick={() => void leave()}>Leave</button>
       </div>
       {open && (
         <div class="adm-body" data-testid="admin-panel">
           <p class="adm-note" role="status" data-testid="admin-note">{driver.error ? `Engine error: ${driver.error}` : note.value || 'Your real game is safe: this one has its own save.'}</p>
+          {working.value && <Line><button onClick={() => { stop = true; }}>Cancel</button></Line>}
           <Part title="Time" start><Time /></Part>
           <Part title="Checkpoints"><Jump /></Part>
           <Part title="Go to a run"><Runs /></Part>
@@ -164,7 +192,7 @@ function Time() {
       {busy && <Line><div class="meter"><i style={{ transform: `scaleX(${driver.progress})` }} /></div><button onClick={() => driver.cancel()}>Stop</button></Line>}
       <Line>
         <span>Come back after</span>
-        {[1, 8, 24, 48].map((h) => <button key={h} disabled={busy} onClick={() => absence(h)}>{h} h</button>)}
+        {[1, 8, 24, 48].map((h) => <button key={h} disabled={busy} onClick={() => void absence(h)}>{h} h</button>)}
       </Line>
       <Line>
         <label><input type="checkbox" checked={auto} onChange={(e) => { const on = e.currentTarget.checked; setAuto(on); driver.setAutoplay(on ? new Autoplay() : null); }} />Autoplay: a simple player takes over, also in skips</label>
@@ -180,9 +208,9 @@ function Jump() {
   const [list, setList] = useState<Checkpoint[] | null>(null);
   useEffect(() => { recorded().then((m) => setList(m.CHECKPOINTS), (err: unknown) => { setList([]); say(String(err)); }); }, []);
   const groups = useMemo(() => [...new Set(list?.map((c) => c.group))], [list]);
-  const jump = async (c: Checkpoint) => {
+  const jump = (c: Checkpoint) => alone(async () => {
     try { say(`${c.name}: ${loadState(await openCheckpoint(c))}`); } catch (err) { say(`Cannot open ${c.name}: ${String(err)}`); }
-  };
+  });
   if (!list) return <p class="muted">Loading...</p>;
   return (
     <div data-testid="admin-checkpoints">
@@ -194,17 +222,14 @@ function Jump() {
         </div>
       ))}
       <Line>
-        <button onClick={() => say(loadState(Game.create(Math.floor(Math.random() * 1e9)).s))}>New game</button>
-        <button onClick={() => { const r = session().restore('before'); nextFrame(); say(r.ok ? 'The game before the last jump or change is back.' : 'There is nothing to go back to.'); }}>Undo the last change</button>
+        <button onClick={() => void alone(() => say(loadState(Game.create(Math.floor(Math.random() * 1e9)).s)))}>New game</button>
+        <button onClick={() => void alone(() => { const r = session().restore('before'); nextFrame(); say(r.ok ? 'The game before the last jump or change is back.' : 'There is nothing to go back to.'); })}>Undo the last change</button>
       </Line>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- runs
-const RUN_NAMES: Record<RunOrder['kind'], string> = {
-  litter: 'Street', district: 'District', country: 'Country', eclipse: 'Eclipse', moon: 'New Moon', finale: 'Finale', endless: 'Endless',
-};
 function Runs() {
   const [kind, setKind] = useState<RunOrder['kind']>('district');
   const [index, setIndex] = useState(1);
@@ -213,7 +238,7 @@ function Runs() {
   const [law, setLaw] = useState<LawId | ''>('');
   const go = async () => {
     const before = game();
-    await change((g) => goTo(g, kind, index, { bylaw: bylaw || null, custom: custom || null, law: law || null }));
+    await change((g) => goToSteps(g, kind, index, { bylaw: bylaw || null, custom: custom || null, law: law || null }), 'go');
     if (game() === before) return;
     const { run } = game().s;
     const other = [kind === 'district' && index > 1 && bylaw && run.bylaw !== bylaw && bylaw, kind === 'country' && custom && !run.customs.includes(custom) && custom, kind === 'eclipse' && law && run.law !== law && law].filter((x) => !!x) as string[];
@@ -222,9 +247,9 @@ function Runs() {
   return (
     <>
       <Line>
-        <button onClick={() => void change((g) => finishLoop(g))}>Topple now</button>
-        <button onClick={() => void change((g) => finishHouseNow(g))}>Finish the house</button>
-        <button onClick={() => void change((g) => finishRunNow(g))}>Finish the run</button>
+        <button onClick={() => void change((g) => finishLoop(g), 'loop')}>Topple now</button>
+        <button onClick={() => void change((g) => finishHouseNow(g), 'house')}>Finish the house</button>
+        <button onClick={() => void change(finishRun, 'run')}>Finish the run</button>
       </Line>
       <Line>
         <select aria-label="Run" value={kind} onChange={(e) => { setKind(e.currentTarget.value as RunOrder['kind']); setIndex(1); }}>{ROAD.map((x) => <option key={x} value={x}>{RUN_NAMES[x]}</option>)}</select>
@@ -322,7 +347,7 @@ function AnyHouse() {
     <>
       <Line>
         <span>Like in</span>
-        <select aria-label="Size of the house" value={w.kind} onChange={(e) => set({ kind: e.currentTarget.value as HouseWish['kind'], index: 1 })}>{KINDS.map((x) => <option key={x} value={x}>{RUN_NAMES[x as RunOrder['kind']]}</option>)}</select>
+        <select aria-label="Size of the house" value={w.kind} onChange={(e) => set({ kind: e.currentTarget.value as HouseWish['kind'], index: 1 })}>{KINDS.map((x) => <option key={x} value={x}>{RUN_NAMES[x]}</option>)}</select>
         <select aria-label="Number of the run" value={w.index} onChange={(e) => set({ index: Number(e.currentTarget.value) })}>{C.RUNS[w.kind]!.map((_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
         <label><input type="checkbox" checked={w.last} onChange={(e) => set({ last: e.currentTarget.checked })} />last lot</label>
         <label><input type="checkbox" checked={w.kit} onChange={(e) => set({ kit: e.currentTarget.checked })} />my kit</label>
@@ -374,15 +399,15 @@ function Statistics() {
 
 function State() {
   const [text, setText] = useState('');
-  const copy = async () => {
+  const copy = () => alone(async () => {
     const json = JSON.stringify(game().s);
     setText(json);
     try { await navigator.clipboard.writeText(json); say(`Copied, ${Math.round(json.length / 1000)} k characters.`); } catch { say('No access to the clipboard: copy it from the box.'); }
-  };
-  const paste = () => { try { say(load(readState(text, Date.now()))); } catch (err) { say(`Refused: ${err instanceof Error ? err.message : String(err)}`); } };
+  });
+  const paste = () => alone(() => { try { say(load(readState(text, Date.now()))); } catch (err) { say(`Refused: ${err instanceof Error ? err.message : String(err)}`); } });
   return (
     <>
-      <Line><button onClick={() => void copy()}>Copy state</button><button disabled={!text.trim()} onClick={paste}>Load what is in the box</button></Line>
+      <Line><button onClick={() => void copy()}>Copy state</button><button disabled={!text.trim()} onClick={() => void paste()}>Load what is in the box</button></Line>
       <textarea aria-label="State" spellcheck={false} placeholder="State JSON, or an exported save" value={text} onInput={(e) => setText(e.currentTarget.value)} />
     </>
   );

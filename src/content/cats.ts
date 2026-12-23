@@ -15,7 +15,7 @@ export const CATS: Table<CatId, CatDef> = {
   cat_olive: { from: 'V:1', temper: { mul: { kneadStep: 1.25 } } },
   cat_captain: { from: 'V:3', temper: { add: { shoveShelf: 1.5 } } },
   cat_mittens: { from: 'V:6', temper: { mul: { sweepCost: 0.7 } } },
-  cat_boo: { from: 'G:2', temper: { max: { ignoreMajor: 1 } } },
+  cat_boo: { from: 'H:119', temper: { max: { ignoreMajor: 1 } } },
   cat_ditto: { from: 'E:1', temper: { max: { copyBelow: 1 } } },
 };
 

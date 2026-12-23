@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  BOONS, CAPITALS, CATS, CUSTOMS, DARES, HABITS, INSTINCTS, KEYS, LAWS, MINORS, QUIRKS, SOURCES, SOUVENIRS, STAMPS, STARS, TRAITS,
+  BALANCE, BOONS, CAPITALS, CATS, CUSTOMS, DARES, HABITS, INSTINCTS, KEYS, LAWS, MINORS, QUIRKS, SOURCES, SOUVENIRS, STAMPS, STARS, TRAITS,
 } from '../../src/content/index.ts';
 import { goalEta } from '../../src/engine/house/automation.ts';
 import { RULES } from '../../src/engine/house/rules.ts';
@@ -169,10 +169,10 @@ function lateHouse(n: number, [rule, change]: [string, string] | [] = []): Late 
 
 /** ECONOMY E-14.6: how long the goal takes with empty shelves, idle cats and the Lean alone. */
 function leanBound(h: House): number {
-  let push = h.spec.push * h.loopSpec.boost;
+  let push = h.spec.push * (h.loopSpec.weight ?? 1) * h.loopSpec.boost;
   for (const r of h.rules) if (r.name === 'heat') push *= (r.p as { push: number }).push;
   const doublings = Math.max(0, Math.ceil(Math.log2(h.goalCost() / (push * 60))));
-  return h.st.leanAfter + h.st.leanEvery * doublings + 60 + h.st.vanSec;
+  return Math.max(h.st.leanAfter, h.st.leanFalls) + BALANCE.leanFast * doublings + 60 + h.st.vanSec; // the doublings before the fall come on top
 }
 
 /** Plays a house to its end and says what goes on for longer than it may. */

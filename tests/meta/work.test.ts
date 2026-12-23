@@ -1,6 +1,6 @@
 // Who builds what without being asked, who rests, and what happens to a call that is lost.
 import { describe, expect, it } from 'vitest';
-import { AUTOS, BYLAWS, JOBS, STARS, TOOLS } from '../../src/content/index.ts';
+import { AUTOS, BYLAWS, JOBS, RUNS, STARS, TOOLS } from '../../src/content/index.ts';
 import {
   type CallId, type CatId, defaultRun, finishHouseNow, finishRunNow, forceRun, Game, type GameEvent, type GameState, type HouseholdId, type HouseOrder, metaStats, metaViews, type Plan, type StarId, type ToolId,
 } from '../../src/engine/index.ts';
@@ -87,13 +87,16 @@ describe('nobody stands around', () => {
     build(g, { kind: 'phase' });
     finishHouseNow(g);
     sign();
-    expect(g.s.run.jobs).toHaveLength(3);
+    const ropes = RUNS.moon![0]!.commissions;
+    expect(g.s.run.jobs).toHaveLength(ropes);
     for (const hh of [0, 1, 2] as const) expect(v.whyBuild(hh, { kind: 'commission', job: hh })).toBeNull();
     everything(g);
     g.advance(1);
     expect(g.s.households.map((h) => h.order?.kind)).toEqual(['commission', 'commission', 'commission']);
     for (const hh of [0, 1, 2] as const) finishHouseNow(g, hh);
-    expect(g.s.moon.ropes).toBe(3);
+    g.advance(1);
+    for (const hh of [0, 1, 2] as const) if (g.s.households[hh]!.order?.kind === 'commission') finishHouseNow(g, hh); // whoever is free takes the rest
+    expect(g.s.moon.ropes).toBe(ropes);
     expect(v.whyBuild(0, { kind: 'phase' })).toBeNull();
   });
 

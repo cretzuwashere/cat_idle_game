@@ -21,16 +21,19 @@ export function Automation() {
   const v = useView(() => ({ autos: game().s.autos, dares: Object.entries(DARES).filter(([id]) => id in game().s.seen).map(([id]) => id), helper: 'sy_houses' in game().s.seen }));
   useLook(v.autos);
   const outer = (['au_house', 'au_move', 'au_tower', 'au_kits', 'au_orders', 'au_runs'] as AutoId[]).filter((id) => v.autos.includes(id));
-  const locked = Object.entries(DARES).flatMap(([id, { reward }]) => (reward && !v.autos.includes(reward) ? [[id, reward] as const] : []));
+  const all = Object.entries(DARES).flatMap(([id, { reward }]) => (reward && !v.autos.includes(reward) ? [[id, reward] as const] : []));
+  const locked = all.filter(([id]) => v.dares.includes(id));
+  const unknown = all.length - locked.length;
   return (
     <>
       <Section title={t('auto.house')} note={t('auto.houseNote')} testid="auto-house">
         <HelpersPanel setup={{ au_habits: Taste, au_traitplans: TraitPlans }} />
       </Section>
       {outer.length > 0 && <Section title={t('auto.between')} note={t('auto.betweenNote')} testid="auto-between">{outer.map((id) => <Outer key={id} id={id} />)}</Section>}
-      {locked.length > 0 && (
+      {all.length > 0 && (
         <Section title={t('auto.locked')} note={t('auto.lockedNote')}>
-          <ul class="plain">{locked.map(([id, reward]) => <li key={id} class="row"><div><b class="story">{v.dares.includes(id) ? name(reward) : t('auto.unknown')}</b><p>{v.dares.includes(id) ? rule(reward) : t('auto.later')}</p></div>{v.dares.includes(id) && <button class="btn" onClick={() => { streetPart.value = 'extras'; }}>{name(id)}</button>}</li>)}</ul>
+          <ul class="plain">{locked.map(([id, reward]) => <li key={id} class="row"><div><b class="story">{name(reward)}</b><p>{rule(reward)}</p></div><button class="btn" onClick={() => { streetPart.value = 'extras'; }}>{name(id)}</button></li>)}</ul>
+          {unknown > 0 && <p class="note" data-testid="helpers-unknown">{t(unknown === 1 ? 'auto.unknown1' : 'auto.unknown', { n: unknown })}</p>}
         </Section>
       )}
     </>

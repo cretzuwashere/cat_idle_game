@@ -7,18 +7,21 @@ import { fmtTime } from '../../format.ts';
 import { entry, name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
 import { CatFace } from '../house/art.tsx';
+import { goTo } from '../registry.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { Sheet } from '../shell/Sheet.tsx';
 import { hhName } from './build.tsx';
 import { openHousehold } from './Household.tsx';
 import { Moon } from './Moon.tsx';
 import { Beads, Do, Emblem, New, Parts, Section, Sure, useLook } from './parts.tsx';
-import { go, orderName, runTitle, useView, views } from './read.ts';
-import { houseTime } from '../times.ts';
-import { Sky } from './Sky.tsx';
+import { go, runTitle, standing, useView, views } from './read.ts';
+import { etaText, houseEta } from '../times.ts';
+import { Sky, starAt } from './Sky.tsx';
 import { neighbours, TownGrid } from './TownGrid.tsx';
 
 export const mapPart = signal('');
+/** Opens the Sky at the stars; with an id, at that one. */
+export function showStar(id = ''): void { starAt.value = { id }; mapPart.value = 'sky'; goTo('map'); }
 const LAST: Record<string, string> = { district: 'town', country: 'tour', eclipse: 'sky', moon: 'moon', finale: 'moon' };
 
 export function MapTab() {
@@ -53,7 +56,7 @@ function Town() {
   const v = useView(() => {
     const { s } = game();
     const town = views().town();
-    return { waiting: town.findIndex((p) => p.choices.length), now: town.findIndex((p) => p.current), raises: s.town.raises, done: town.filter((p) => p.done).length, towers: s.town.towers, levels: 'sy_levels' in s.seen, record: s.records.tower };
+    return { waiting: town.findIndex((p) => p.choices.length), now: town.findIndex((p) => p.current), trip: s.run.kind === 'country' && !s.run.complete, raises: s.town.raises, done: town.filter((p) => p.done).length, towers: s.town.towers, levels: 'sy_levels' in s.seen, record: s.records.tower };
   });
   useLook(['sy_town', 'sy_upstairs', 'sy_towers', 'sy_levels', 'sy_house3', 'sy_table']);
   const plot = picked.value >= 0 ? picked.value : v.waiting >= 0 ? v.waiting : Math.max(0, v.now);
@@ -66,6 +69,7 @@ function Town() {
         </Section>
       </div>
       <div class="meta-side">
+        {v.trip && v.done > 0 && <p class="panel meta-panel note" data-testid="landmarks-home">{t('tour.landmarks')}</p>}
         {v.raises > 0 && <p class="panel meta-panel call-line"><Icon id="up" /> {t('raise.wait', { n: v.raises })}</p>}
         <PlotCard key={plot} plot={plot} />
         <Homes />
@@ -106,13 +110,13 @@ function PlotCard({ plot }: { plot: number }) {
 
 /** The households at work, and what waits behind them. */
 function Homes() {
-  const v = useView(() => views().households().filter((h) => h.id !== 3).map((h) => ({ id: h.id, what: orderName(h.order), busy: h.building !== null, eta: houseTime(game(), h.id), queue: h.queue.length, size: h.queueSize, crew: game().s.households[h.id]!.crew })));
+  const v = useView(() => views().households().filter((h) => h.id !== 3).map((h) => ({ id: h.id, what: standing(h.id), busy: h.building !== null, eta: houseEta(game(), h.id), queue: h.queue.length, size: h.queueSize, crew: game().s.households[h.id]!.crew })));
   if (v.length < 2) return null;
   return (
     <Section title={t('households')} note={t('households.note')} testid="homes">
       <ul class="next-list">{v.map((h) => (
         <li key={h.id}><button class="next-run" onClick={() => openHousehold(h.id as HouseholdId)}>
-          <span class="next-who">{hhName(h.id)}</span><b class={h.busy ? 'story' : 'story idle'}>{h.busy ? h.what : t('idle')}</b><span class="num next-eta">{h.eta === null ? '' : fmtTime(h.eta)}</span>
+          <span class="next-who">{hhName(h.id)}</span><b class={h.busy ? 'story' : 'story idle'}>{h.busy ? h.what : t('idle')}</b><span class="num next-eta">{etaText(h.eta)}</span>
           <small class="num">{t('queueOf', { n: h.queue, all: h.size })}{h.crew.length > 0 && <span class="team-faces">{h.crew.map((c) => <CatFace key={c} cat={c} size={22} />)}</span>}</small>
         </button></li>
       ))}</ul>
@@ -138,6 +142,7 @@ function Tour() {
         <Section title={v.title} note={t('tour.packed')} testid="trip">
           <p class="team-faces">{v.packed.cats.map((c) => <CatFace key={c} cat={c} size={36} />)}</p>
           <p class="note">{t('tour.bag', { keys: v.packed.tree.length, list: [...v.packed.souvenirs, ...v.packed.instincts].map(name).join(', ') || t('nothing') })}</p>
+          <p class="note">{t('tour.landmarks')}</p>
           <p class="note">{t(v.repacks > 0 ? 'tour.repackNow' : v.stops < BALANCE.repackAtStop - 1 ? 'tour.repackLater' : 'tour.repackNone')}</p>
           <Sure ask={t('goHome.ask')} yes={t('goHome.yes')} why={v.busy ? 'notNow' : null} onYes={() => go({ type: 'goHome' })}>{t('goHome')}</Sure>
           {v.busy && <p class="note">{t('goHome.busy')}</p>}

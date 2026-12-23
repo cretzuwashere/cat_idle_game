@@ -228,8 +228,8 @@ export const ACHIEVEMENTS: Table<AchievementId, AchievementDef> = {
 };
 
 /** Favours fv_1.., postcards pc_1.., letters lt_1..: how many exist. Found in this order; the lines are in src/text. */
-export const ALBUM = { fv: 40, pc: 32, lt: 24 };
-/** Extra frames fr_1..: one per BALANCE.towersPerFrame Towers once every landmark is at the top. They are not part of the 96. */
+export const ALBUM = { fv: 40, pc: 32, lt: 32 };
+/** Extra frames fr_1..: one per BALANCE.towersPerFrame Towers once every landmark is at the top. They are not part of ALBUM. */
 export const FRAMES = 12;
 /** Word lists A, B, C of house names have these lengths; the words are in src/text (HOUSE_WORDS). */
 export const NAME_WORDS: [number, number, number] = [12, 12, 8];

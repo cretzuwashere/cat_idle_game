@@ -5,7 +5,7 @@ import { useMemo } from 'preact/hooks';
 import { metaViews, type Action, type Game, type HouseholdId, type HouseOrder, type LotResult, type MetaViews, type Result, type RunKind, type RunOrder } from '../../engine/index.ts';
 import { CALLS, KEYS, RUNS } from '../../content/index.ts';
 import { houseName } from '../../text/content.ts';
-import { name, t } from '../../text/index.ts';
+import { name, t, WORDS } from '../../text/index.ts';
 import { act, frame, game } from '../bridge.ts';
 
 // ---------------------------------------------------------------- reading
@@ -80,15 +80,13 @@ export function runPace(): number {
 export const runRule = (r: { bylaw: string | null; customs: string[]; law: string | null; uniform?: string | null }): string[] =>
   [r.bylaw, ...r.customs, r.law].filter((x): x is string => !!x);
 
+/** The one name of a house: in the head, in every list, in the queue. */
 export function orderName(o: HouseOrder | null, kind: RunKind = game().s.run.kind): string {
   if (!o) return t('idle');
   switch (o.kind) {
     case 'lot': return houseName(o.offer.name);
-    case 'commission': case 'designed': {
-      if (o.kind === 'designed' && o.use !== 'commission') return t(`designed.${o.use}`);
-      const major = o.job === undefined ? null : game().s.run.jobs[o.job]?.major;
-      return major ? `${jobWord(kind)}: ${name(major)}` : jobWord(kind);
-    }
+    case 'commission': case 'designed':
+      return o.kind === 'designed' && o.use !== 'commission' ? t(`designed.${o.use}`) : jobName(o.job ?? null, kind);
     case 'tower': return t('house.tower');
     case 'dare': return `${t('house.dare')}: ${name(o.id)}`;
     case 'call': return `${t('house.call')}: ${name(o.id)}`;
@@ -98,9 +96,19 @@ export function orderName(o: HouseOrder | null, kind: RunKind = game().s.run.kin
     case 'free': return o.week ? t('free.week') : t('free.seed', { n: o.seed });
   }
 }
+/** The house that stands in this household, or "no house". The first one of all has no order. */
+export function standing(hh: HouseholdId): string {
+  const { s, houses } = game();
+  return houses[hh]?.spec.kind === 'first' ? t('house.first') : orderName(s.households[hh]?.order ?? null);
+}
+/** "Postcard: Butterfingers"; where nobody asked for a trait, "Rope 2". */
+export function jobName(job: number | null, kind: RunKind = game().s.run.kind): string {
+  const major = job === null ? null : game().s.run.jobs[job]?.major;
+  return major ? `${jobWord(kind)}: ${name(major)}` : job === null || job < 0 ? jobWord(kind) : `${jobWord(kind)} ${job + 1}`;
+}
 /** A Commission is a postcard on tour, a lamp in an Eclipse, a rope under the New Moon. */
 export const jobWord = (kind: RunKind): string => t(kind === 'country' ? 'job.postcard' : kind === 'eclipse' ? 'job.lamp' : kind === 'moon' ? 'job.rope' : 'job.commission');
-export const lotName = (lot: LotResult): string => (lot.name ? houseName(lot.name) : t(`house.${lot.kind === 'first' ? 'first' : lot.kind}`, { n: lot.address }));
+export const lotName = (lot: LotResult): string => (lot.name ? houseName(lot.name) : `designed.${lot.kind}` in WORDS ? t(`designed.${lot.kind}`) : t(`house.${lot.kind}`, { n: lot.address }));
 export const callRules = (id: string): string[] => [CALLS[id as keyof typeof CALLS]?.major].filter((x): x is Exclude<typeof x, undefined> => !!x && x !== 'random');
 export const branchOf = (id: string): string => KEYS[id as keyof typeof KEYS]!.branch;
 

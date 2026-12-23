@@ -2,7 +2,9 @@
 // from a silent copy of it, so nothing here can drift from what a tap really does. No state is written.
 import { computed, signal } from '@preact/signals';
 import { BALANCE, HABITS } from '../../content/index.ts';
-import { MANUAL, previewSweep, type CatId, type House, type HouseView, type HabitId, type Placement, type Plan, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
+import { MANUAL, previewSweep, type CatId, type House, type HouseView, type HabitId, type LoopSpec, type Placement, type PostureId, type Reason, type SweepPreview } from '../../engine/index.ts';
+import { fmt, fmtMul } from '../../format.ts';
+import { t } from '../../text/index.ts';
 import { beat, frame, game, house, live, seen, shown, thrifty } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
 import { clockChange, loopTime } from '../times.ts';
@@ -258,40 +260,69 @@ export const unlocked = (v: HouseView, id: PostureId | 'sweep' | CatId): boolean
 /** Cats that may work in this house now, in the order they joined. */
 export const crew = (v: HouseView): CatId[] => (Object.keys(v.spec.cats) as CatId[]).filter((c) => unlocked(v, c));
 
-/** The arrangement after putting this cat here. Whoever sat there takes her old place, or rests. */
-export function planWith(v: HouseView, q: Placement): Plan {
-  const plan: Plan = v.cats.map(({ cat, pos, posture }) => ({ cat, pos, posture }));
-  const me = plan.find((p) => p.cat === q.cat);
-  const there = plan.find((p) => p.pos === q.pos && p.cat !== q.cat);
-  const next = plan.filter((p) => p !== me && p !== there);
-  if (there && me) next.push({ ...there, pos: me.pos });
-  return [...next, q];
-}
-
-export interface PlanPreview {
+export interface SeatPreview {
   why: Reason | null;
   income: number; // factor on the income, right now
   grown: number; // the same when Knead has all its steps
   charge: number; // factor on the Zoomies rate
+  all: boolean; // other cats change their posture with her (One Trick)
 }
 
-/** What an arrangement would do, tried on a copy. About 0.05 ms; still only for what is on screen. */
-export function previewPlan(plan: Plan): PlanPreview {
+/** What a tap would do that puts this cat here: the same `place`, on a copy. About 0.05 ms; still only for what is on screen. */
+export function previewSeat(q: Placement): SeatPreview {
   const h = running();
-  if (!h) return { why: 'noHouse', income: 1, grown: 1, charge: 1 };
+  const none = { income: 1, grown: 1, charge: 1, all: false };
+  if (!h) return { why: 'noHouse', ...none };
   const copy = h.fork();
   copy.settle(now());
   const before = copy.gross;
   const charge = copy.charge;
-  const done = copy.setPlan(plan);
-  if (!done.ok) return { why: done.why, income: 1, grown: 1, charge: 1 };
+  const done = copy.place(q);
+  if (!done.ok) return { why: done.why, ...none };
+  const all = h.s.posts.some((p) => p.cat !== q.cat && copy.s.posts.some((x) => x.cat === p.cat && x.posture !== p.posture));
   const income = copy.gross / before;
+  // only the growth of the Knead: `product` knows nothing of rules that hold the whole push back, like the Heatwave, `gross` does
+  const young = copy.product(null);
   for (const p of copy.s.posts) if (p.posture === 'knead') p.step = copy.st.kneadCap;
-  return { why: null, income, grown: copy.product(null) / before, charge: charge > 0 ? copy.charge / charge : 1 };
+  return { why: null, income, grown: income * (copy.product(null) / young), charge: charge > 0 ? copy.charge / charge : 1, all };
 }
+
+/** One Trick: all cats share a posture. */
+export const onePosture = live(() => !!running()?.rules.some((r) => r.name === 'onePosture'));
+
+/** Heatwave, Sunday: almost no push until enough cats Nap. One more Nap often changes nothing, so the count has to be said. */
+export const napGate = live(() => {
+  const h = running();
+  const rule = h?.rules.find((r) => r.name === 'heat');
+  if (!h || !rule) return '';
+  const { napShare, push } = rule.p as { napShare: number; push: number };
+  const all = h.s.posts.length;
+  return t('napGate', { x: fmtMul(push), need: Math.ceil(napShare * all), all, now: h.countPosture('nap') });
+});
+
+/** The Lean of the loop on screen, times in the player's seconds; null = none in this house. Habits can move it, so the house is asked. */
+export function leanTimes(): { start: number; fall: number; fast: number; mul: number } | null {
+  const h = running();
+  if (!h || h.st.leanMul <= 1) return null;
+  const { pace } = h.spec;
+  return { start: h.st.leanAfter * pace, fall: h.st.leanFalls * pace, fast: BALANCE.leanFast * pace, mul: h.st.leanMul };
+}
+export const FALLS = 5;
+/** 0 = straight, 1 to 3 = leans, more with time, FALLS = the tower falls. Few steps: each one styles the wall anew. */
+export const leaning = live(() => {
+  const v = house.value;
+  const at = v?.lean ? leanTimes() : null;
+  if (!v || !at) return 0;
+  return v.loopTime >= at.fall ? FALLS : 1 + Math.min(2, Math.floor(3 * (v.loopTime - at.start) / (at.fall - at.start)));
+});
 
 /** Posts that can be used now: a cat needs a shelf. */
 export const seatsNow = (v: HouseView): number => Math.min(v.posts, v.shelves.length);
+
+/** What her place is worth, as a factor on the income of now: 1, or more for a Knead that still grows. */
+export function worthNow({ cat, pos, posture }: Placement): number {
+  return posture === 'knead' ? Math.max(1, previewSeat({ cat, pos, posture }).grown) : 1;
+}
 
 /** A cat who would at least double the income by sitting differently on her own shelf. Said once per loop, at the Cats button. */
 let hintKey = '';
@@ -307,8 +338,8 @@ export const betterSeat = live(() => {
     hintKey = key;
     hintOn = v.income > 0 && v.cats.some((c) => c.works && POSTURES.some((posture) => {
       if (posture === c.posture || !unlocked(v, posture)) return false;
-      const p = previewPlan(planWith(v, { cat: c.cat, pos: c.pos, posture }));
-      return !p.why && p.income >= 2;
+      const p = previewSeat({ cat: c.cat, pos: c.pos, posture });
+      return !p.why && p.income >= 2 && p.income >= 2 * worthNow(c);
     }));
   }
   return hintOn;
@@ -326,12 +357,22 @@ export interface Reward {
   end: boolean; // the house is finished
   goods: number | null; // new furniture
   push: number; // factor on push
+  heavier: number; // the house of the next loop against this one: 2 = twice as heavy, 0.5 = half; exactly 1 when it is not worth a word
   posts: number; // more posts
   cats: CatId[];
   postures: PostureId[];
   sweep: boolean;
   habit: boolean;
 }
+
+/** Shelves bring weight, and weight is taken from the push. Below 5% nobody needs to know. */
+export function heavier(here: LoopSpec, next: LoopSpec | undefined): number {
+  const x = next ? (here.weight ?? 1) / (next.weight ?? 1) : 1;
+  return Math.max(x, 1 / x) > 1.05 ? x : 1;
+}
+/** "taller house: 2× heavier", a plain fact and no warning; '' = no change worth a word. It never breaks inside. */
+export const heavierText = (x: number): string =>
+  (x === 1 ? '' : t(x > 1 ? 'reward.heavier' : 'reward.lighter', { x: fmt(x > 1 ? x : 1 / x) }).replaceAll(' ', '\u00a0'));
 
 /** What the next Topple brings, read from the spec of the house. */
 export function reward(v: HouseView): Reward {
@@ -342,7 +383,7 @@ export function reward(v: HouseView): Reward {
   const upstairs = !!next && next.floor !== here.floor;
   return {
     upstairs, end: !next, goods: next && next.shelves > here.shelves ? next.shelves - 1 : null,
-    push: next && !upstairs ? next.boost / here.boost : 1, posts: next ? next.posts - here.posts : 0,
+    push: next && !upstairs ? next.boost / here.boost : 1, heavier: heavier(here, next), posts: next ? next.posts - here.posts : 0,
     cats: (Object.keys(spec.cats) as CatId[]).filter(opens), postures: POSTURES.filter(opens), sweep: opens('sweep'),
     habit: !!next && spec.drafts.perTopple > 0 && spec.drafts.pool.length > 0,
   };
