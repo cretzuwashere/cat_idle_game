@@ -1,0 +1,772 @@
+// One running house: exact, event driven, no clock of its own. See ARCHITECTURE 4 and 5.
+//
+// `s` is the saved state. Everything else on the class is derived from it by refresh() and never saved, so a house
+// rebuilt from its state behaves identically. Amounts are read with cashAt / zoomAt; only settle() writes them.
+import { BALANCE, HABITS, SHELVES, SOURCES } from '../../content/index.ts';
+import { rng } from '../rng.ts';
+import { BASE_CAT, BASE_STATS, NEVER, buildSheet, type ModUse } from '../sheet.ts';
+import type {
+  CatSheet, Draft, Factor, HabitId, HouseEvent, HouseSpec, HouseState, HouseTime, LoopRecord, LoopSpec, Placement, Plan, Policy,
+  PostState, PostureId, Reason, Result, Rule, RuleName, RuleState, RuleUse, Stats, SweepHow,
+} from '../types.ts';
+import { nextMove, type Move } from './automation.ts';
+import { POSTURES } from './postures.ts';
+import { RULES } from './rules.ts';
+
+const OK: Result = { ok: true };
+const no = (why: Reason): Result => ({ ok: false, why });
+
+export class EngineError extends Error {}
+
+/** Nothing plays by itself. */
+export const MANUAL: Policy = {
+  stock: false, stockEvery: 0, saveForTop: 0, top: false, topple: false, sweep: false, sweepGain: 1.4, keepZoom: 0,
+  onlyWhenFull: false, onlyFree: false, dash: false,
+};
+
+type HookName = keyof Rule;
+
+export class House {
+  readonly s: HouseState;
+  /** Set by the owner of the house; forks have none, so lookahead is silent. */
+  emit: ((e: HouseEvent) => void) | null = null;
+
+  // ---- derived, see refresh()
+  st!: Stats;
+  uses: ModUse<Stats>[] = [];
+  rules: RuleUse[] = [];
+  shelves = 0;
+  top = 0; // goods on the goal shelf
+  goodsAt: number[] = [];
+  placeOf: number[] = [];
+  /** per house second, 0 while pushing is stopped */
+  income = 0;
+  /** the same without stops, for decisions */
+  gross = 0;
+  charge = 0;
+  cashCap = Infinity;
+  /** house time of the next event; anything between now and then is a straight line */
+  next: HouseTime = 0;
+  move: Move | null = null;
+  private zoomGoal = 0;
+  private zoomGoalAt: HouseTime = NEVER;
+  private hooks: { [K in HookName]?: RuleUse[] } = {};
+
+  constructor(state: HouseState) {
+    this.s = state;
+    this.compile();
+    this.refresh();
+  }
+
+  static start(spec: HouseSpec, policy: Policy = MANUAL): House {
+    const zeros = () => SHELVES.map(() => 0);
+    const s: HouseState = {
+      spec, at: 0, cash: 0, zoom: 0, loop: 0, loopAt: 0,
+      items: zeros(), rubble: SHELVES.map(() => 1), highest: zeros(), swept: zeros(), closed: SHELVES.map(() => false),
+      packed: SHELVES.map(() => false), posts: [], habits: [...spec.habits], drafts: [], draftOpen: false, draftNo: 0,
+      rerolls: spec.drafts.rerolls, lean: 0, leanAt: 0, vanAt: 0, dawnAt: 0, earlyAt: 0, stopAt: 0, chainAt: 0, roundAt: -NEVER,
+      autoAt: -1, autoCount: 0, touched: false, policy, rules: {}, rec: emptyRecord(spec.loops[0]!), log: [], sweptTimes: zeros(), done: false,
+    };
+    const h = new House(s);
+    s.zoom = spec.startZoom === 'full' ? h.st.zoomBank : spec.startZoom;
+    for (let i = 0; i < spec.drafts.atStart; i++) h.addDraft(0, i === 0 ? spec.drafts.firstCards : 0);
+    h.startLoop();
+    h.refresh();
+    return h;
+  }
+
+  /** An independent copy for lookahead. The frozen spec is shared. */
+  fork(): House {
+    return new House(cloneHouseState(this.s));
+  }
+
+  get spec(): HouseSpec { return this.s.spec; }
+  get loopSpec(): LoopSpec { return this.s.spec.loops[Math.min(this.s.loop, this.s.spec.loops.length - 1)]!; }
+  get need(): number { return this.loopSpec.need; }
+  get lastLoop(): boolean { return this.s.loop === this.s.spec.loops.length - 1; }
+  /** The first top item is here: Sweeps now also pack a box for the next loop. */
+  get packing(): boolean { return !this.s.done && !this.lastLoop && this.st.pack > 0 && this.s.items[this.top]! > 0; }
+
+  // ---------------------------------------------------------------- time
+  cashAt(t: HouseTime): number {
+    const { cash, at } = this.s;
+    return cash >= this.cashCap ? this.cashCap : Math.min(this.cashCap, cash + this.income * (t - at));
+  }
+
+  zoomAt(t: HouseTime): number {
+    const { zoom, at } = this.s;
+    return zoom >= this.st.zoomBank ? zoom : Math.min(this.st.zoomBank, zoom + this.charge * (t - at));
+  }
+
+  /** Play all events up to and including t. Returns false if maxEvents ran out first. */
+  runTo(t: HouseTime, maxEvents = Infinity): boolean {
+    while (this.next <= t) {
+      if (maxEvents-- <= 0) return false;
+      this.step();
+    }
+    return true;
+  }
+
+  /** Play exactly the next event. Order of operations: GDD 3.4. */
+  step(): void {
+    const { s } = this;
+    const t = this.next;
+    if (t === NEVER) return;
+    this.settle(t); // 1 income and Zoomies; 2 deadlines that end now simply compare false from here on
+    if (t >= this.zoomGoalAt) s.zoom = Math.max(s.zoom, this.zoomGoal); // rounding must not leave 0.9999
+    for (const p of s.posts) { // 3 Knead
+      if (p.posture !== 'knead' || p.stepAt > t) continue;
+      p.step++;
+      p.stepAt = p.step < this.st.kneadCap ? p.stepAt + this.kneadEvery(p) : NEVER;
+    }
+    if (s.leanAt <= t) { s.lean++; s.leanAt += this.st.leanEvery; } // 4 Lean
+    for (const r of this.hooks.fire ?? []) { // 5 rules
+      const st = this.ruleState(r);
+      for (let n = 0; st.at !== undefined && st.at <= t; n++) {
+        if (n > 1000) throw new EngineError(`timer of ${r.key} does not move on`);
+        r.impl.fire!(this, r.p, st);
+      }
+    }
+    this.refresh();
+    while (this.move && this.move.at <= t) { // 6 automation, 7 recompute after each move
+      this.perform(this.move);
+      this.refresh();
+    }
+  }
+
+  /** Move the anchor to t. t must not lie beyond the next event. */
+  settle(t: HouseTime): void {
+    const { s } = this;
+    if (t === s.at) return;
+    s.cash = this.cashAt(t);
+    s.zoom = this.zoomAt(t);
+    s.at = t;
+    if (s.cash > s.rec.peak) s.rec.peak = s.cash;
+  }
+
+  // ---------------------------------------------------------------- derived values
+  /**
+   * Sheet and rules from spec + Habits. Only when the set of sources changes: start, new Habit, and Topples when
+   * something takes turns. A rule that is new here gets onLoopStart, so that hook must be safe to call twice.
+   */
+  compile(): void {
+    const { spec, habits } = this.s;
+    this.uses = [];
+    this.rules = [];
+    this.hooks = {};
+    const add = (id: string, power: number) => {
+      const def = SOURCES[id];
+      if (!def) throw new EngineError(`unknown source ${id}`);
+      if (def.mods) this.uses.push({ id, mods: def.mods, power });
+      for (const [name, p] of Object.entries(def.rules ?? {})) this.addRule(id, name as RuleName, p);
+    };
+    for (const src of spec.sources) if (!src.turn || this.s.loop % src.turn.of === src.turn.is) add(src.id, src.power);
+    for (const id of habits) add(id, 1);
+    const fresh = this.rules.filter((r) => !this.s.rules[r.key]);
+    for (const r of fresh) this.s.rules[r.key] = {};
+    const base = { ...BASE_STATS, ...spec.base };
+    this.st = buildSheet(base, this.uses);
+    this.st.vanSec = Math.max(this.st.vanSec, base.vanSec * BALANCE.vanMin);
+    this.st.zoomBank = Math.max(this.st.zoomBank, this.st.sweepCost);
+    this.st.keepRubble = Math.min(this.st.keepRubble, this.st.keepMax);
+    for (const p of this.s.posts) if (p.posture === 'knead' && p.stepAt === NEVER && p.step < this.st.kneadCap) p.stepAt = this.s.at + this.kneadEvery(p);
+    this.arrange();
+    for (const r of fresh) r.impl.onLoopStart?.(this, r.p, this.ruleState(r));
+  }
+
+  private addRule(source: string, name: RuleName, p: unknown): void {
+    const impl = RULES[name] as Rule | undefined;
+    if (!impl) throw new EngineError(`rule "${name}" of ${source} is not implemented`);
+    const use: RuleUse = { key: `${source}:${name}`, source, name, p, major: source.startsWith('tr_'), impl };
+    this.rules.push(use);
+    for (const hook of Object.keys(impl) as HookName[]) (this.hooks[hook] ??= []).push(use);
+  }
+
+  ruleState(r: RuleUse): RuleState { return this.s.rules[r.key]!; }
+
+  /** Which goods stand where. After a Topple or a new sheet. */
+  arrange(): void {
+    const k = this.loopSpec.shelves;
+    this.shelves = k;
+    this.top = k - 1;
+    this.goodsAt = [];
+    this.placeOf = [];
+    for (let pos = 0; pos < k; pos++) {
+      const g = this.spec.reversed ? k - 1 - pos : pos;
+      this.goodsAt[pos] = g;
+      this.placeOf[g] = pos;
+    }
+  }
+
+  /** Recompute everything that follows from the state at `s.at`, then find the next event. */
+  refresh(): void {
+    const { s, st } = this;
+    this.gross = this.product(null);
+    if (!(this.gross < 1e250)) throw new EngineError(`income out of range: ${this.gross}`);
+    let stopped = s.done || s.at < s.stopAt;
+    for (const r of this.hooks.push ?? []) {
+      const f = r.impl.push!(this, r.p, this.ruleState(r));
+      if (f === 0) stopped = true;
+      else this.gross *= f;
+    }
+    this.income = stopped ? 0 : this.gross;
+    this.charge = this.chargeRate();
+    this.cashCap = Infinity;
+    for (const r of this.hooks.cashCap ?? []) this.cashCap = Math.min(this.cashCap, r.impl.cashCap!(this, r.p, this.ruleState(r), this.gross));
+
+    if (s.done) { this.next = NEVER; this.move = null; return; }
+    let t = s.leanAt;
+    const deadline = (at: HouseTime) => { if (at > s.at && at < t) t = at; };
+    deadline(s.stopAt);
+    deadline(s.vanAt);
+    deadline(s.dawnAt);
+    deadline(s.earlyAt);
+    deadline(s.chainAt);
+    for (const p of s.posts) if (p.posture === 'knead' && p.stepAt < t) t = p.stepAt;
+    for (const r of this.hooks.fire ?? []) t = Math.min(t, this.ruleState(r).at ?? NEVER);
+    this.zoomGoalAt = NEVER;
+    if (st.napPush && this.charge > 0 && s.zoom < st.zoomBank) { // only Dream Pushing cares about whole Zoomies
+      this.zoomGoal = Math.min(st.zoomBank, Math.floor(s.zoom) + 1);
+      this.zoomGoalAt = s.at + (this.zoomGoal - s.zoom) / this.charge;
+      t = Math.min(t, this.zoomGoalAt);
+    }
+    // a long chain of automated actions pauses here and goes on at the next event, at most one second later
+    const resting = s.autoAt === s.at && s.autoCount >= BALANCE.autoMoves;
+    if (resting) deadline(s.at + 1);
+    this.next = t;
+    this.move = resting ? null : nextMove(this);
+    if (this.move && this.move.at < t) this.next = this.move.at;
+  }
+
+  /** ECONOMY E-1. With `out` it also lists every factor, so the explanation can never drift from the number. */
+  product(out: Factor[] | null): number {
+    const { s, st, spec } = this;
+    let total = 1;
+    const mul = (value: number, kind: Factor['kind'], id: string, extra?: Partial<Factor>) => {
+      total *= value;
+      if (out && value !== 1) out.push({ kind, id, value, ...extra });
+    };
+    mul(spec.push, 'push', 'push');
+    mul(spec.extra, 'extra', 'extra');
+    mul(st.push, 'bonus', 'push');
+    mul(this.loopSpec.boost, 'loop', 'topples');
+    for (let g = 0; g < this.shelves; g++) {
+      if (!this.shelfCounts(g)) continue;
+      if (s.items[g]) mul(SHELVES[g]!.v ** (s.items[g]! * st.vExp), 'shelf', `sh_${g + 1}`, { goods: g });
+      if (s.rubble[g] !== 1) mul(s.rubble[g]!, 'rubble', `sh_${g + 1}`, { goods: g });
+    }
+    for (const p of s.posts) mul(this.effect(p), 'cat', p.cat, { cat: p.cat });
+    if (st.perItem) mul(1 + st.perItem * this.standing(), 'bonus', 'perItem');
+    if (st.perSweep) mul(1 + st.perSweep * s.rec.sweeps, 'bonus', 'perSweep');
+    if (st.quartet !== 1 && new Set(s.posts.map((p) => p.posture)).size === 4) mul(st.quartet, 'bonus', 'quartet');
+    if (st.oneMind) mul(this.oneMind(), 'bonus', 'oneMind');
+    if (st.dawn !== 1 && s.at < s.dawnAt) mul(st.dawn, 'bonus', 'dawn');
+    if (st.lastLoop !== 1 && this.lastLoop) mul(st.lastLoop, 'bonus', 'lastLoop');
+    if (s.lean) mul(st.leanMul ** s.lean, 'lean', 'lean');
+    return total;
+  }
+
+  private standing(): number {
+    let n = 0;
+    for (let g = 0; g < this.shelves; g++) n += this.s.items[g]! + this.st.perItemSwept * this.s.swept[g]!;
+    return n;
+  }
+
+  private oneMind(): number {
+    const awake = this.s.posts.filter((p) => p.posture !== 'nap');
+    const one = awake.length > 0 && awake[0]!.posture !== 'stare' && awake.every((p) => p.posture === awake[0]!.posture);
+    return one ? 1 + this.st.oneMind * awake.length : 1;
+  }
+
+  /** Factor of the rules on Zoomies; 0 = they never charge, whatever the source. */
+  private chargeFactor(): number {
+    let f = 1;
+    for (const r of this.hooks.charge ?? []) f *= r.impl.charge!(this, r.p, this.ruleState(r));
+    return f;
+  }
+
+  private gainZoom(amount: number): void {
+    const { s, st } = this;
+    if (amount > 0) s.zoom = Math.max(s.zoom, Math.min(st.zoomBank, s.zoom + amount * this.chargeFactor()));
+  }
+
+  private chargeRate(): number {
+    const { s, st } = this;
+    if (s.done || s.loop < (this.spec.gates.sweep ?? 0)) return 0;
+    let naps = 0;
+    for (const p of s.posts) if (this.works(p)) naps += POSTURES[p.posture].charge?.(this, p, this.cat(p)) ?? 0;
+    return Math.min(1 / st.zoomMin, (1 + naps) / st.zoomSec) * this.chargeFactor();
+  }
+
+  shelfCounts(g: number): boolean {
+    for (const r of this.hooks.shelfCounts ?? []) if (!r.impl.shelfCounts!(this, r.p, this.ruleState(r), g)) return false;
+    return true;
+  }
+
+  // ---------------------------------------------------------------- cats
+  cat(p: PostState): CatSheet { return this.spec.cats[p.cat] ?? BASE_CAT; }
+  countPosture(m: PostureId): number { return this.s.posts.filter((p) => p.posture === m).length; }
+  neighbours(p: PostState): PostState[] { return this.s.posts.filter((q) => q !== p && Math.abs(q.pos - p.pos) === 1); }
+  catOnGoods(g: number): PostState | undefined { return this.s.posts.find((p) => p.pos === this.placeOf[g]); }
+
+  works(p: PostState): boolean {
+    for (const r of this.hooks.catWorks ?? []) {
+      if (r.major && this.cat(p).ignoreMajor) continue;
+      if (!r.impl.catWorks!(this, r.p, this.ruleState(r), p)) return false;
+    }
+    return true;
+  }
+
+  /** The exponent that staring neighbours put on this cat. */
+  look(p: PostState): number {
+    const { st } = this;
+    let x = 1;
+    for (const q of this.s.posts) {
+      const d = Math.abs(q.pos - p.pos);
+      if (q === p || d > 2 || !this.works(q)) continue;
+      const near = d === 1 ? 1 : 0;
+      if (q.posture === 'nap') x += near * st.napStare;
+      if (q.posture !== 'stare') continue;
+      const cat = this.cat(q);
+      const base = p.posture === 'stare' ? st.stareStare : st.stare + (p.posture === 'shove' ? st.stareShove : 0);
+      x += base * cat.stare * (near || Math.max(st.stareFar, cat.reach2));
+    }
+    const { friends } = this.cat(p);
+    if (friends && this.neighbours(p).some((q) => q.posture === p.posture)) x += friends;
+    return x;
+  }
+
+  effect(p: PostState): number {
+    if (!this.works(p)) return 1;
+    const { s, st } = this;
+    const cat = this.cat(p);
+    let e = POSTURES[p.posture].effect(this, p, cat);
+    for (const r of this.hooks.effect ?? []) e *= r.impl.effect!(this, r.p, this.ruleState(r), p);
+    if (e === 1) return 1;
+    let bonus = cat.bonus;
+    if (st.alone * cat.alone !== 1 && !this.neighbours(p).length) bonus *= st.alone * cat.alone;
+    if (p.pos >= this.shelves - 2) bonus *= cat.topTwo;
+    if (p.pos * 2 >= this.shelves) bonus *= cat.upperHalf;
+    if (cat.early !== 1 && s.at < s.earlyAt) bonus *= cat.early;
+    e = 1 + (e - 1) * bonus;
+    return p.posture === 'stare' && !st.stareStare ? e : e ** this.look(p);
+  }
+
+  private kneadEvery(p: PostState): number { return this.st.kneadEvery * this.cat(p).kneadEvery; }
+
+  restartKnead(p: PostState, keep = 0): void {
+    p.step = Math.max(Math.floor(p.step * keep), Math.min(this.st.kneadCap, this.st.kneadStart + this.cat(p).kneadStart));
+    p.stepAt = p.posture === 'knead' && p.step < this.st.kneadCap ? this.s.at + this.kneadEvery(p) : NEVER;
+  }
+
+  whyPlace(q: Placement): Reason | null {
+    const { s } = this;
+    if (s.done) return 'finished';
+    if (!(q.pos >= 0 && q.pos < this.shelves) || !this.spec.cats[q.cat]) return 'badTarget';
+    if (s.loop < Math.max(this.spec.gates[q.posture] ?? 0, this.spec.gates[q.cat] ?? 0)) return 'locked';
+    for (const r of this.hooks.blockPlace ?? []) { const why = r.impl.blockPlace!(this, r.p, this.ruleState(r), q); if (why) return why; }
+    return null;
+  }
+
+  place(q: Placement): Result {
+    const { posts } = this.s;
+    const why = this.whyPlace(q);
+    if (why) return no(why);
+    if (posts.some((p) => p.pos === q.pos && p.cat !== q.cat)) return no('taken');
+    if (!posts.some((p) => p.cat === q.cat) && posts.length >= this.loopSpec.posts) return no('noPost');
+    return this.setPlan([...posts.filter((p) => p.cat !== q.cat), q]);
+  }
+
+  /** The whole arrangement at once. Cats that keep shelf and posture keep their Knead. */
+  setPlan(plan: Plan): Result {
+    const { s } = this;
+    if (plan.length > this.loopSpec.posts) return no('noPost');
+    if (new Set(plan.map((q) => q.pos)).size < plan.length || new Set(plan.map((q) => q.cat)).size < plan.length) return no('taken');
+    for (const q of plan) { const why = this.whyPlace(q); if (why) return no(why); }
+    s.posts = plan.map((q) => {
+      const old = s.posts.find((p) => p.cat === q.cat);
+      if (old && old.pos === q.pos && old.posture === q.posture) return old;
+      const p: PostState = { cat: q.cat, pos: q.pos, posture: q.posture, step: 0, stepAt: NEVER };
+      this.restartKnead(p);
+      this.emit?.({ type: 'place', post: q });
+      return p;
+    });
+    for (const r of this.hooks.onPlace ?? []) r.impl.onPlace!(this, r.p, this.ruleState(r));
+    this.recordPosts();
+    this.refresh();
+    return OK;
+  }
+
+  // ---------------------------------------------------------------- items
+  price(g: number): number {
+    const { s, st } = this;
+    const d = SHELVES[g]!;
+    const pos = this.placeOf[g]!;
+    let cut = st.allCut * (g === this.top ? st.topCut : 1);
+    if (st.stareCut !== 1 && s.posts.some((p) => p.posture === 'stare' && Math.abs(p.pos - pos) === 1)) cut *= st.stareCut;
+    const cat = this.catOnGoods(g);
+    if (cat) cut *= this.cat(cat).priceCut;
+    for (const r of this.hooks.priceCut ?? []) cut *= r.impl.priceCut!(this, r.p, this.ruleState(r), g);
+    return ((d.p * d.r ** s.items[g]!) / cut) * (g >= 4 ? st.highCost : 1);
+  }
+
+  /** What is left to pay for the top order. */
+  goalCost(): number {
+    const missing = this.need - this.s.items[this.top]!;
+    if (missing <= 0) return 0;
+    const r = SHELVES[this.top]!.r;
+    return (this.price(this.top) * (r ** missing - 1)) / (r - 1);
+  }
+
+  /** Van time that is still to come if the rest of the order is bought as early as possible. */
+  vanLeft(): number {
+    const missing = this.need - this.s.items[this.top]!;
+    return missing <= 0 ? 0 : Math.max(0, this.s.vanAt - this.s.at) + (missing - 1) * this.vanWait();
+  }
+
+  private vanWait(): number { return this.need > 1 ? this.st.vanSec / (this.need - 1) : 0; }
+
+  /** Everything except the price. */
+  whyStock(g: number): Reason | null {
+    const { s } = this;
+    if (s.done) return 'finished';
+    if (!(g >= 0 && g < this.shelves)) return 'badTarget';
+    if (s.closed[g]) return 'closed';
+    if (g === this.top && s.items[g]! >= this.need) return 'full';
+    if (g === this.top && s.at < s.vanAt) return 'van';
+    for (const r of this.hooks.itemCap ?? []) if (s.items[g]! >= r.impl.itemCap!(this, r.p, this.ruleState(r), g)) return 'full';
+    for (const r of this.hooks.blockBuy ?? []) { const why = r.impl.blockBuy!(this, r.p, this.ruleState(r), g); if (why) return why; }
+    return null;
+  }
+
+  stock(g: number, count: number | 'max', auto = false): Result {
+    const { s, st } = this;
+    const why = this.whyStock(g);
+    if (why) return no(why);
+    let n = 0;
+    const most = count === 'max' ? 10_000 : count;
+    for (let price = this.price(g); n < most && s.cash >= price && !this.whyStock(g); price = this.price(g)) {
+      s.cash -= price;
+      s.items[g]!++;
+      n++;
+      if (g === this.top) s.vanAt = s.at + this.vanWait();
+    }
+    if (!n) return no('cash');
+    // rebuying what was swept charges nothing, so a Sweep can never pay for itself
+    this.gainZoom(st.zoomPerBuy * Math.max(0, s.items[g]! - s.highest[g]!));
+    s.highest[g] = Math.max(s.highest[g]!, s.items[g]!);
+    if (g === this.top && s.items[g] === n) this.topArrived();
+    s.rec.buys++;
+    s.rec.items += n;
+    s.rec.maxItems = Math.max(s.rec.maxItems, s.items[g]!);
+    if (g >= 2 && g !== this.top) s.rec.maxItemsHigh = Math.max(s.rec.maxItemsHigh, s.items[g]!);
+    this.emit?.({ type: 'buy', goods: g, count: n, auto });
+    for (const r of this.hooks.onBuy ?? []) r.impl.onBuy!(this, r.p, this.ruleState(r), g, n);
+    this.refresh();
+    return OK;
+  }
+
+  /** The first top item: the wait for the Van begins, and the next draft can already be chosen. */
+  private topArrived(): void {
+    const { s } = this;
+    s.rec.firstTop = s.at - s.loopAt;
+    if (!this.lastLoop) this.openDrafts();
+  }
+
+  // ---------------------------------------------------------------- Sweep
+  rubbleExp(g: number): number {
+    const { st } = this;
+    const pos = this.placeOf[g]!;
+    let x = SHELVES[g]!.s * st.sMul + st.sAdd;
+    if (g === 0) x += st.sFirst;
+    if (g >= 4) x += st.sHigh;
+    if (g === this.top - 1) x += st.sUnderTop;
+    if (st.sStare && this.s.posts.some((p) => p.posture === 'stare' && Math.abs(p.pos - pos) === 1)) x += st.sStare;
+    x = Math.max(0, Math.min(st.sMax, x));
+    for (const r of this.hooks.rubbleExp ?? []) x = r.impl.rubbleExp!(this, r.p, this.ruleState(r), g, x);
+    return x;
+  }
+
+  /** Rubble factor this shelf would have after a Sweep now. */
+  rubbleAfter(g: number, share = 1): number {
+    const old = this.s.rubble[g]!;
+    const fresh = SHELVES[g]!.v ** (this.s.items[g]! * this.st.vExp * this.rubbleExp(g) * share);
+    return this.st.stacks && share === 1 ? old * fresh : Math.max(old, fresh);
+  }
+
+  sweepIsFree(): boolean {
+    return (this.hooks.sweepIsFree ?? []).some((r) => r.impl.sweepIsFree!(this, r.p, this.ruleState(r)));
+  }
+
+  sweepCost(g: number): number {
+    if (this.sweepIsFree()) return 0;
+    const cat = this.catOnGoods(g);
+    const chain = this.st.chainCost && this.s.at < this.s.chainAt ? this.st.chainCost : 1;
+    return this.st.sweepCost * chain * (cat ? this.cat(cat).sweepCost : 1);
+  }
+
+  /** Everything except the Zoomies. */
+  whySweep(g: number): Reason | null {
+    const { s } = this;
+    if (s.done) return 'finished';
+    if (!(g >= 0 && g < this.shelves)) return 'badTarget';
+    if (s.loop < (this.spec.gates.sweep ?? 0)) return 'locked';
+    if (g === this.top) return 'topShelf';
+    if (s.closed[g]) return 'closed';
+    if (!s.items[g]) return 'empty';
+    for (const r of this.hooks.blockSweep ?? []) { const why = r.impl.blockSweep!(this, r.p, this.ruleState(r), g); if (why) return why; }
+    return null;
+  }
+
+  sweep(g: number, how: 'player' | 'auto' = 'player'): Result {
+    const { s, st } = this;
+    const why = this.whySweep(g);
+    if (why) return no(why);
+    const cost = this.sweepCost(g);
+    if (s.zoom < cost) return no('zoom');
+    s.zoom -= cost;
+    s.chainAt = st.chainCost && s.at >= s.chainAt ? s.at + st.chainSec : 0;
+    const cat = this.catOnGoods(g);
+    if (cat) this.gainZoom(this.cat(cat).sweepRefund);
+    this.doSweep(g, how);
+    this.refresh();
+    return OK;
+  }
+
+  /** For rules (Echo): sweeps a shelf without price, turn or permission. Nothing happens on an empty or closed shelf. */
+  chainSweep(g: number): void {
+    if (!this.s.done && g !== this.top && this.s.items[g] && !this.s.closed[g]) this.doSweep(g, 'chain');
+  }
+
+  private doSweep(g: number, how: SweepHow): void {
+    const { s, st } = this;
+    const pos = this.placeOf[g]!;
+    const items = s.items[g]!;
+    const after = this.rubbleAfter(g);
+    const gain = after / s.rubble[g]!;
+    s.rubble[g] = after;
+    if (this.packing) s.packed[g] = true;
+    if (st.splashUp && pos + 1 < this.shelves) this.leaveRubble(this.goodsAt[pos + 1]!, st.splashUp);
+    if (st.splashDown && pos > 0) this.leaveRubble(this.goodsAt[pos - 1]!, st.splashDown);
+    if (!st.phantom) {
+      this.clearShelf(g);
+      const below = pos > 0 ? this.goodsAt[pos - 1]! : -1;
+      if (st.domino && below >= 0 && below !== this.top && !s.closed[below]) {
+        this.leaveRubble(below, 1);
+        if (this.packing) s.packed[below] = true;
+        this.clearShelf(below);
+      }
+    }
+    if (gain > 1) { // a Sweep that brings nothing counts for nothing
+      s.rec.sweeps++;
+      s.sweptTimes[g]!++;
+      s.rec.maxSameSweeps = Math.max(s.rec.maxSameSweeps, s.sweptTimes[g]!);
+    }
+    s.rec.maxRubble = Math.max(s.rec.maxRubble, s.rubble[g]!);
+    this.emit?.({ type: 'sweep', goods: g, items, gain, how });
+    for (const r of this.hooks.onSweep ?? []) r.impl.onSweep!(this, r.p, this.ruleState(r), g, items, how);
+  }
+
+  private leaveRubble(g: number, share: number): void { this.s.rubble[g] = this.rubbleAfter(g, share); }
+
+  private clearShelf(g: number): void {
+    const { s, st } = this;
+    s.swept[g]! += s.items[g]!;
+    s.items[g] = 0;
+    const p = this.catOnGoods(g);
+    if (p?.posture === 'knead') this.restartKnead(p, Math.max(st.kneadKeep, this.cat(p).kneadKeep));
+  }
+
+  /** The Push button. */
+  push(): Result {
+    if (this.s.done) return no('finished');
+    this.s.cash += this.spec.push * this.st.push;
+    this.refresh();
+    return OK;
+  }
+
+  // ---------------------------------------------------------------- loops
+  whyTopple(): Reason | null {
+    if (this.s.done) return 'finished';
+    if (this.s.items[this.top]! < this.need) return 'needMore';
+    for (const r of this.hooks.blockTopple ?? []) { const why = r.impl.blockTopple!(this, r.p, this.ruleState(r)); if (why) return why; }
+    return null;
+  }
+
+  topple(): Result {
+    const { s, st } = this;
+    const why = this.whyTopple();
+    if (why) return no(why);
+    for (const r of this.hooks.onTopple ?? []) r.impl.onTopple!(this, r.p, this.ruleState(r));
+    s.rec.sec = s.at - s.loopAt;
+    s.rec.closed = s.closed.filter(Boolean).length;
+    if (s.posts.length < this.loopSpec.posts) s.rec.emptyPost = true;
+    s.log.push(s.rec);
+    const upstairs = !this.lastLoop && this.spec.loops[s.loop + 1]!.floor !== this.loopSpec.floor;
+    this.emit?.({ type: 'topple', loop: s.loop, record: s.rec, upstairs });
+    if (!this.lastLoop && !s.draftOpen) this.openDrafts();
+    s.loop++;
+    if (s.loop >= this.spec.loops.length) {
+      s.done = true;
+      this.refresh();
+      this.emit?.({ type: 'houseDone' });
+      return OK;
+    }
+    s.cash = 0;
+    s.items = s.items.map((n) => Math.floor(n * st.keepItems));
+    s.rubble = s.rubble.map((x, g) => x ** Math.max(st.keepRubble, s.packed[g] ? st.pack : 0));
+    s.packed.fill(false);
+    s.draftOpen = false;
+    s.highest = [...s.items];
+    s.swept.fill(0);
+    s.sweptTimes.fill(0);
+    s.closed.fill(false);
+    if (st.zoomRefill) s.zoom = st.zoomBank + st.zoomRefill;
+    if (this.spec.sources.some((x) => x.turn)) this.compile();
+    this.arrange();
+    this.moveIn();
+    this.startLoop();
+    this.refresh();
+    return OK;
+  }
+
+  /** Fewer shelves than before (going upstairs): cats from above take the highest free ones. */
+  private moveIn(): void {
+    const { posts } = this.s;
+    for (const p of posts) {
+      for (let pos = this.shelves - 1; p.pos >= this.shelves && pos >= 0; pos--) if (!posts.some((q) => q.pos === pos)) p.pos = pos;
+    }
+    this.s.posts = posts.filter((p) => p.pos < this.shelves).slice(0, this.loopSpec.posts);
+  }
+
+  private startLoop(): void {
+    const { s, st } = this;
+    s.loopAt = s.at;
+    s.rec = emptyRecord(this.loopSpec);
+    s.lean = 0;
+    s.leanAt = st.leanMul > 1 ? s.at + st.leanAfter : NEVER;
+    s.vanAt = s.at;
+    s.stopAt = s.at;
+    s.chainAt = s.at;
+    s.dawnAt = s.at + st.dawnSec;
+    s.earlyAt = s.at + st.earlySec;
+    if (st.zoomStart) s.zoom = Math.max(s.zoom, Math.min(st.zoomBank + 1, s.zoom + st.zoomStart));
+    for (const p of s.posts) this.restartKnead(p);
+    for (const r of this.hooks.onLoopStart ?? []) r.impl.onLoopStart!(this, r.p, this.ruleState(r));
+    this.recordPosts();
+  }
+
+  private recordPosts(): void {
+    const { postures } = this.s.rec;
+    for (const m of ['shove', 'knead', 'stare', 'nap'] as const) {
+      const n = this.countPosture(m);
+      if (n > (postures[m] ?? 0)) postures[m] = n;
+    }
+    if (this.countPosture('nap') > Math.ceil(this.loopSpec.posts / 2)) this.s.rec.manyNaps = true;
+  }
+
+  // ---------------------------------------------------------------- Habits
+  private drawCards(no: number, reroll: number, cards: number, loop: number): HabitId[] {
+    const { s, spec } = this;
+    const pool = spec.drafts.pool.filter((id) => {
+      const posture = HABITS[id]?.posture;
+      return !s.habits.includes(id) && !s.drafts.some((d) => d.no !== no && d.cards.includes(id)) && (!posture || loop >= (spec.gates[posture] ?? 0));
+    });
+    return rng(spec.seed, 'draft', no, reroll).sample(pool, cards);
+  }
+
+  /** The drafts of the next Topple. */
+  private openDrafts(): void {
+    this.s.draftOpen = true;
+    for (let i = 0; i < this.spec.drafts.perTopple; i++) this.addDraft(this.s.loop + 1, 0);
+  }
+
+  private addDraft(loop: number, extraCards: number): void {
+    const { s, spec } = this;
+    const draft: Draft = { cards: [], picks: spec.drafts.picks, no: s.draftNo++, reroll: 0, loop };
+    draft.cards = this.drawCards(draft.no, 0, spec.drafts.cards + extraCards, loop);
+    if (!draft.cards.length) return;
+    s.drafts.push(draft);
+    this.emit?.({ type: 'draft', draft });
+  }
+
+  /** The house is full of Habits: a new one needs a place. */
+  get dropNeeded(): boolean { return this.s.habits.length >= this.spec.drafts.keepAtMost; }
+
+  /** Works at once, also when the draft opened before the Topple. */
+  pickHabit(card: number, drop: HabitId | null = null): Result {
+    const { s } = this;
+    const draft = s.drafts[0];
+    const id = draft?.cards[card];
+    if (!draft || !id) return no('cardGone');
+    if (this.dropNeeded && (drop === null || !s.habits.includes(drop))) return no('full');
+    const dropped = this.dropNeeded ? drop : null;
+    draft.cards.splice(card, 1);
+    if (--draft.picks <= 0 || !draft.cards.length) s.drafts.shift();
+    s.habits = [...s.habits.filter((h) => h !== dropped), id];
+    this.compile();
+    this.refresh();
+    this.emit?.({ type: 'habit', habit: id, dropped });
+    return OK;
+  }
+
+  skipDraft(): Result {
+    return this.s.drafts.shift() ? OK : no('cardGone');
+  }
+
+  rerollDraft(): Result {
+    const { s } = this;
+    const draft = s.drafts[0];
+    if (!draft) return no('cardGone');
+    if (!s.rerolls) return no('limit');
+    s.rerolls--;
+    draft.cards = this.drawCards(draft.no, ++draft.reroll, draft.cards.length, draft.loop);
+    return OK;
+  }
+
+  // ---------------------------------------------------------------- automation
+  setPolicy(policy: Policy): void {
+    this.s.policy = policy;
+    this.refresh();
+  }
+
+  private perform(m: Move): void {
+    const { s } = this;
+    if (s.autoAt !== s.at) { s.autoAt = s.at; s.autoCount = 0; }
+    s.autoCount++;
+    let done: Result;
+    if (m.kind === 'stock') {
+      s.cash = Math.max(s.cash, m.cost); // the time was solved from this price; do not lose it to rounding
+      s.roundAt = s.at;
+      done = this.stock(m.goods, s.policy.stockEvery > 0 && m.goods !== this.top ? 'max' : 1, true);
+    } else if (m.kind === 'sweep') {
+      s.zoom = Math.max(s.zoom, m.cost);
+      done = this.sweep(m.goods, 'auto');
+    } else {
+      done = this.topple();
+    }
+    if (!done.ok) throw new EngineError(`automation chose an illegal ${m.kind}: ${done.why}`);
+  }
+}
+
+function emptyRecord({ shelves, floor }: LoopSpec): LoopRecord {
+  return {
+    shelves, floor, sec: 0, firstTop: 0, peak: 0, sweeps: 0, buys: 0, items: 0, maxItems: 0, maxItemsHigh: 0, maxRubble: 1, closed: 0, maxSameSweeps: 0,
+    dawns3: 0, rounds: 0, vacuums: 0, postures: {}, manyNaps: false, emptyPost: false,
+  };
+}
+
+/** Deep copy except the frozen spec, the finished log entries and the policy (replaced, never edited). */
+export function cloneHouseState(s: HouseState): HouseState {
+  return {
+    ...s,
+    items: [...s.items], rubble: [...s.rubble], highest: [...s.highest], swept: [...s.swept], closed: [...s.closed], packed: [...s.packed],
+    sweptTimes: [...s.sweptTimes], posts: s.posts.map((p) => ({ ...p })), habits: [...s.habits],
+    drafts: s.drafts.map((d) => ({ ...d, cards: [...d.cards] })),
+    rules: Object.fromEntries(Object.entries(s.rules).map(([k, v]) => [k, structuredCloneFlat(v)])),
+    rec: { ...s.rec, postures: { ...s.rec.postures } }, log: [...s.log],
+  };
+}
+
+const structuredCloneFlat = (st: RuleState): RuleState =>
+  Object.fromEntries(Object.entries(st).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]));

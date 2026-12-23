@@ -1,0 +1,14 @@
+:root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; background: #17151f; color: #eee6d8; }
+body { margin: 0 auto; max-width: 40rem; padding: 0.75rem; }
+h1 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+header { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1rem 1rem; font-variant-numeric: tabular-nums; }
+.cash { font-size: 1.6rem; }
+.shelves { list-style: none; margin: 0.75rem 0; padding: 0; }
+.shelves li { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; padding: 0.5rem 0; border-bottom: 4px solid #6b4a33; }
+button, select { min-height: 44px; font: inherit; color: inherit; background: #2c2838; border: 1px solid #554d6b; border-radius: 8px; }
+button:disabled, button[aria-disabled='true'] { opacity: 0.5; }
+button:focus-visible, select:focus-visible { outline: 3px solid #ffd479; }
+footer { display: flex; gap: 0.5rem; align-items: center; }
+.seat { display: flex; gap: 0.4rem; align-items: center; }
+.seat select { min-width: 0; flex: 1; }
+.draft button { display: block; width: 100%; margin: 0.35rem 0; text-align: left; padding: 0.5rem; }
