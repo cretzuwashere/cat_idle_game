@@ -1,0 +1,41 @@
+// The house is on the floor. The card of what happened, then whatever the outer screens offer next.
+import { signal } from '@preact/signals';
+import type { GameEvent } from '../../engine/index.ts';
+import { fmtTime } from '../../format.ts';
+import { game } from '../bridge.ts';
+import { name, t } from '../../text/index.ts';
+import { filled, Slot } from '../shell/Slot.tsx';
+import { CatPic, MoonPic } from './art.tsx';
+
+export type EndEvent = Extract<GameEvent, { type: 'houseEnd' }>;
+/** the last finished front house, until the next one starts */
+export const lastEnd = signal<EndEvent | null>(null);
+
+export function HouseDone() {
+  const e = lastEnd.value;
+  const known = e ?? game().s.history.at(-1); // after a reload only the record is left
+  const best = e?.log.reduce((a, b) => (b.maxRubble > a.maxRubble ? b : a));
+  return (
+    <main class="house-done" data-testid="house-done">
+      <section class="done-card panel">
+        <div class="done-art"><MoonPic /><CatPic cat="cat_pudding" posture="stare" size={130} /></div>
+        <h2>{t('houseDone')}</h2>
+        <p class="story flavour">{t('houseDoneText')}</p>
+        {known && (
+          <dl class="facts">
+            <div><dt>{t('done.time')}</dt><dd class="num">{fmtTime(known.sec)}</dd></div>
+            {e && <><div><dt>{t('done.topples')}</dt><dd class="num">{e.log.length}</dd></div>
+            <div><dt>{t('done.items')}</dt><dd class="num">{e.log.reduce((n, l) => n + l.items, 0)}</dd></div>
+            <div><dt>{t('done.sweeps')}</dt><dd class="num">{e.log.reduce((n, l) => n + l.sweeps, 0)}</dd></div></>}
+            {known.stars > 0 && <div><dt>{t('done.stars')}</dt><dd aria-label={t('done.starsOf', { n: known.stars })}>{'★'.repeat(known.stars)}{'☆'.repeat(Math.max(0, 3 - known.stars))}</dd></div>}
+            {e && e.keys > 0 && <div><dt>{t('done.keys')}</dt><dd class="num">+{e.keys}</dd></div>}
+          </dl>
+        )}
+        {best && best.maxRubble > 1 && <p class="note">{t('done.best', { shelves: best.shelves })}</p>}
+        <Slot name="houseEnd" />
+        {!filled('houseDone') && <p class="muted">{t('nextHouse', { cat: name('cat_biscuit') })}</p>}
+      </section>
+      <Slot name="houseDone" />
+    </main>
+  );
+}

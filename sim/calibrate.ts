@@ -1,65 +1,53 @@
-// npm run calibrate -- [--write] [--posts 4,5] [--worlds none,cu_ferry] [--majors none,tr_restless]
-// Finds E(k): log10 of the push with which the reference player finishes a loop with k open shelves in 300 s (ECONOMY E-5).
-// Slice: one loop, no Habits, best of the candidate plans. The simulator package owns the final reference player.
-import { writeFileSync } from 'node:fs';
+// npm run calibrate -- [--groups base,laws] [--only tr_glass] [--write]
+// Finds the Topple bonus of every kind of house (ECONOMY E-5, E-5.1) and writes src/content/calibration.gen.ts.
+// Results of earlier runs are kept in node_modules/.cache, so groups can be calibrated one after another.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { BALANCE, EASE, SOURCES, type EaseTable } from '../src/content/index.ts';
-import { candidatePlans, catSheets, estimateLoop, House, type HouseSpec } from '../src/engine/index.ts';
+import { calibrateRow, combine, type Cell, type RowJob } from './ease.ts';
+import { isMain, parallel } from './pool.ts';
+import { allRows, bylawRows, lawPairRows, pairRows, phaseRows, twoLaws, type Row } from './rows.ts';
+import { writeTable } from './table.ts';
 
-const { values } = parseArgs({
-  options: {
-    write: { type: 'boolean', default: false }, posts: { type: 'string', default: '4' }, shelves: { type: 'string', default: '3,4,5,6,7,8' },
-    worlds: { type: 'string', default: 'none' }, majors: { type: 'string', default: 'none' },
-  },
-});
+const run = parallel('calibrate', import.meta.url, (job: RowJob): Cell[] => calibrateRow(job));
 
-function house(world: string, major: string, posts: number, k: number, log10push: number): House {
-  const sources = [world, major].filter((id) => id !== 'none').map((id) => {
-    if (!SOURCES[id]) throw new Error(`unknown ${id}`);
-    return { id, power: 1, kit: false };
+/** key = world major posts */
+export type Raw = Record<string, { group: string; world: string; major: string; posts: number; rows: Cell[][] }>;
+const CACHE = new URL('../node_modules/.cache/push-the-moon/', import.meta.url);
+const FILE = new URL('calibration.json', CACHE);
+export const loadRaw = (): Raw => (existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) as Raw : {});
+
+if (isMain(import.meta.url)) {
+  const { values } = parseArgs({
+    options: { groups: { type: 'string', default: 'base,laws,customs,capitals,dares,calls,phases,bylaws,twolaws,pairs,lawpairs' }, only: { type: 'string' }, write: { type: 'boolean', default: false } },
   });
-  const loop = { floor: 0, shelves: k, need: BALANCE.need[k - 1]!, posts, boost: 10 ** log10push * BALANCE.tau ** (k - 2) };
-  const spec: HouseSpec = {
-    kind: 'free', seed: 1, address: 1, decades: 0, pace: 1, push: 1, extra: 1, loops: [loop, loop], majors: [], minors: [], laws: [], customs: [],
-    bylaw: null, reversed: false, sources, base: {}, cats: catSheets(['cat_pudding', 'cat_professor', 'cat_dumpling', 'cat_biscuit']), gates: {},
-    drafts: { pool: [], atStart: 0, perTopple: 0, cards: 0, firstCards: 0, picks: 0, keepAtMost: 8, rerolls: 0 }, habits: [], startZoom: 'full',
-  };
-  return House.start(spec);
-}
-
-function loopTime(world: string, major: string, posts: number, k: number, x: number): number {
-  const h = house(world, major, posts, k, x);
-  return Math.min(...candidatePlans(h).map((plan) => estimateLoop(h, plan, 0).sec));
-}
-
-const table: EaseTable = structuredClone(EASE);
-for (const world of values.worlds.split(',')) {
-  for (const major of values.majors.split(',')) {
-    for (const posts of values.posts.split(',').map(Number)) {
-      const row: Record<number, number> = {};
-      for (const k of values.shelves.split(',').map(Number)) {
-        let low = -3;
-        let high = 12;
-        while (high - low > 0.01) {
-          const mid = (low + high) / 2;
-          if (loopTime(world, major, posts, k, mid) > BALANCE.loopSec) low = mid;
-          else high = mid;
-        }
-        row[k] = Math.round(high * 100) / 100;
-      }
-      ((table[world] ??= {})[major] ??= {})[posts] = row;
-      console.log(`${world} / ${major} / ${posts} posts:`, JSON.stringify(row), 'in file:', JSON.stringify(EASE[world]?.[major]?.[posts] ?? null));
-    }
+  const groups = values.groups.split(',').filter(Boolean);
+  const rows: Row[] = [...allRows(), ...phaseRows(), ...bylawRows(), ...twoLaws(), ...pairRows(), ...lawPairRows()]
+    .filter((r) => groups.includes(r.group) && (!values.only || `${r.world} ${r.major} ${r.posts}`.includes(values.only)));
+  const jobs = rows.flatMap((r) => r.cases.map((c) => ({ row: r, job: { c, ...(r.target ? { target: r.target } : {}) } as RowJob })));
+  // the long ones first, so that no thread works alone at the end
+  jobs.sort((a, b) => b.job.c.posts * (b.job.c.shelves[1] ** 2) - a.job.c.posts * (a.job.c.shelves[1] ** 2));
+  console.log(`${rows.length} rows, ${jobs.length} floors`);
+  const start = performance.now();
+  let last = start;
+  const out = await run(jobs.map((x) => x.job), {
+    onDone: (_cell, _i, left) => {
+      if (performance.now() - last < 30_000) return;
+      last = performance.now();
+      console.log(`${((last - start) / 1000).toFixed(0)} s, ${left} floors left`);
+    },
+  });
+  const raw = loadRaw();
+  for (const r of rows) {
+    raw[`${r.world} ${r.major} ${r.posts}`] = {
+      group: r.group, world: r.world, major: r.major, posts: r.posts, rows: jobs.flatMap((x, i) => (x.row === r ? [out[i]!] : [])),
+    };
   }
-}
-if (values.write) {
-  const path = new URL('../src/content/calibration.gen.ts', import.meta.url);
-  writeFileSync(path, `// GENERATED by \`npm run calibrate -- --write\`. Do not edit by hand.
-// EASE[world][major][posts][k] = log10 of the push the reference player needs for a loop with k open shelves (ECONOMY E-5).
-// world = 'none' or the id of a law, custom or bylaw with a rule; major = 'none' or a trait id.
-export type EaseTable = Record<string, Record<string, Record<number, Record<number, number>>>>;
-
-export const EASE: EaseTable = ${JSON.stringify(table, null, 2)};
-`);
-  console.log('written');
+  mkdirSync(CACHE, { recursive: true });
+  writeFileSync(FILE, JSON.stringify(raw));
+  for (const r of rows) {
+    const e = combine(raw[`${r.world} ${r.major} ${r.posts}`]!.rows);
+    console.log(`${r.world.padEnd(12)} ${r.major.padEnd(24)} ${r.posts} | ${Object.entries(e).map(([k, x]) => `${k}:${x.toFixed(2)}`).join(' ')}`);
+  }
+  if (values.write) await writeTable(raw);
+  console.log(`${((performance.now() - start) / 1000).toFixed(0)} s`);
 }

@@ -9,10 +9,14 @@ test('push, stock, seat a cat, reload: nothing is lost and nothing complains', a
   const shelf = page.getByTestId('shelf-0');
   await shelf.getByRole('button', { name: /^Stock/ }).click();
   await expect(shelf.getByTestId('items')).toHaveText('1');
-  await shelf.getByRole('combobox').selectOption('cat_pudding:shove');
+  const seat = page.getByTestId('cat_pudding-shove').first();
+  await shelf.locator('.shelf-art').click(); // who sits here?
+  await seat.click();
+  await expect(seat).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await expect(shelf.getByTestId('items')).toHaveText('1');
-  await expect(shelf.getByRole('combobox')).toHaveValue('cat_pudding:shove');
+  await shelf.locator('.shelf-art').click();
+  await expect(seat).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

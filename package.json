@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,7 +17,10 @@
     "calibrate": "node sim/calibrate.ts",
     "bench": "node sim/bench.ts",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "audit": "node sim/audit.ts",
+    "houses": "node sim/houses.ts",
+    "kits": "node sim/kits.ts"
   },
   "dependencies": {
     "@preact/signals": "2.12.0",

@@ -1,0 +1,80 @@
+/* Design tokens. Documented in ai-memory/design/visual.md. Every screen uses these names, never raw colours. */
+:root {
+  color-scheme: dark;
+
+  /* night: the blue outside the window, and everything that is not lit */
+  --night-950: #0b1022;
+  --night-900: #10172e;
+  --night-800: #182141;
+  --night-700: #222d55;
+  --night-600: #33406f;
+  --night-400: #7f8dc0;
+
+  /* room: plaster, wood and cloth in lamplight */
+  --wall: #372a3a;
+  --wall-lit: #5a3f3e;
+  --cloth: #251f38; /* panels, sheets */
+  --cloth-2: #312945; /* raised parts on a panel */
+  --stitch: #6a5a80; /* dashed seams, borders */
+  --wood: #a56d44;
+  --wood-dark: #6a4029;
+  --wood-light: #c98f5e;
+
+  /* light */
+  --lamp: #ffc873; /* Smithereens, main actions */
+  --lamp-2: #ffdca3;
+  --lamp-deep: #d98e3c;
+  --moon: #fff2cf;
+  --paper: #f8e9cb; /* price tags, notes on the wall */
+  --paper-2: #e4cfa6;
+  --paper-off: #b9a78a; /* a tag you cannot pay yet */
+  --ink: #2c1c17;
+  --ink-2: #634636;
+
+  /* meaning. Each one always comes with an icon or a word too. */
+  --zoom: #7fe3c4; /* Zoomies, Sweep, rubble */
+  --zoom-ink: #0c2f28;
+  --habit: #cdb8ff;
+  --cat: #ffb59a; /* cats and postures */
+  --good: #a8e08c;
+  --alert: #ff9b80;
+
+  /* text on night, wall and cloth */
+  --text: #f8eedd;
+  --text-2: #c9bfd2;
+  --focus: #ffe9b0;
+
+  /* type: a storybook serif for names, a round sans for numbers and buttons. Only fonts that are already on the device. */
+  --font-story: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Serif', Georgia, serif;
+  --font-ui: ui-rounded, 'SF Pro Rounded', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --t-xs: 0.75rem;
+  --t-sm: 0.8125rem;
+  --t-md: 0.9375rem;
+  --t-lg: 1.125rem;
+  --t-xl: 1.375rem;
+  --t-hero: 2.125rem;
+
+  /* space: steps of 4 px */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --touch: 44px;
+
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --shadow-1: 0 2px 6px rgb(8 6 20 / 0.35);
+  --shadow-2: 0 10px 34px rgb(8 6 20 / 0.55);
+
+  /* motion: transform and opacity only */
+  --fast: 130ms;
+  --mid: 240ms;
+  --slow: 520ms;
+  --soft: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --hop: cubic-bezier(0.34, 1.5, 0.6, 1);
+
+  --bar: 64px; /* height of the action bar and of the tab bar */
+}

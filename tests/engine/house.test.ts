@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, SHELVES } from '../../src/content/index.ts';
-import { explainIncome, House, houseView, loopList, previewSweep, type HouseSpec } from '../../src/engine/index.ts';
-import { kit, played, rich, spec } from '../helpers.ts';
+import type { HouseSpec } from '../../src/engine/types.ts';
+import { explainIncome, House, houseView, kit, loopList, played, previewSweep, rich, spec } from '../helpers.ts';
 
 describe('house 1', () => {
   it('two shelves: stock, wait for the Van, Topple', () => {
@@ -210,10 +210,10 @@ describe('customs with new rules', () => {
   it('Tide: the upper half first, the goal stays dry', () => {
     const h = rich({ sources: [kit('cu_ferry')] }); // 5 shelves
     const wet = () => houseView(h, h.s.at).shelves.map((x) => x.marks.includes('flooded'));
-    expect(wet()).toEqual([false, false, false, true, false]);
+    expect(wet()).toEqual([false, false, true, true, false]);
     expect(h.stock(3, 1)).toEqual({ ok: false, why: 'flooded' });
     h.runTo(60);
-    expect(wet()).toEqual([true, true, true, false, false]);
+    expect(wet()).toEqual([true, true, false, false, false]);
     expect(h.works(h.s.posts.find((p) => p.pos === 1)!)).toBe(false);
   });
 

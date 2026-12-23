@@ -20,6 +20,8 @@ export interface HabitDef extends EffectDef {
   from: Cond;
   /** only offered when this posture is unlocked in the house */
   posture?: PostureId;
+  /** only offered in houses with at least this many posts */
+  minPosts?: number;
 }
 
 export interface TraitDef extends EffectDef {
@@ -27,6 +29,8 @@ export interface TraitDef extends EffectDef {
   pips: number;
   excludes?: string[]; // majors, minors, laws; checked both ways
   star3: (log: LoopRecord[]) => boolean;
+  /** the number inside star3, for its sentence */
+  starNeed: number;
   souvenir: SouvenirId;
   /** Studio Flat: at most this many shelves, later loops need more top items instead */
   maxShelves?: number;
@@ -44,13 +48,22 @@ export interface CatDef {
 }
 export interface QuirkDef {
   temper: Mods<CatSheet>;
-  onlyIn?: HouseKind[]; // Night Owl, Homebody
+  onlyIn?: HouseKind[]; // Night Owl
+  /** only in side households (Homebody) */
+  side?: true;
+  /** Morning Person, for her sentence: equals BASE_STATS.earlySec (tested) */
+  earlySec?: number;
 }
 
 export type Branch = 'trunk' | 'hoarder' | 'hooligan' | 'homebody' | 'wanderer';
 export interface KeyDef extends EffectDef {
   branch: Branch;
   cost: number;
+  /** once bought it survives every reset and costs nothing in later runs; no tool takes it away */
+  permanent?: true;
+  /** key of AutoSettings.on that this node opens; the helper stocks this many shelves from the bottom */
+  helper?: 'helper' | 'reflex';
+  helperShelves?: number;
 }
 export interface SouvenirDef extends EffectDef {
   weight: number;
@@ -74,6 +87,7 @@ export interface DareDef extends EffectDef {
 }
 export interface AutoDef {
   from: Cond | null; // null = by its Dare
+  slots?: number; // Plan Book plans, Standing Orders rules
 }
 export interface CallDef extends EffectDef {
   from: Cond;
@@ -81,6 +95,8 @@ export interface CallDef extends EffectDef {
   posts?: number; // default 4
   startZoom?: number;
   habits?: number; // random fixed Habits
+  /** a major whose row of ECONOMY E-5 fits, when the call brings that major's rule in a variant of its own (Up Already) */
+  ease?: TraitId;
   major?: TraitId | 'random';
   reversed?: boolean;
 }
@@ -94,7 +110,8 @@ export interface BylawDef extends EffectDef {
   /** two majors that take turns, loop by loop */
   duplex?: boolean;
   uniform?: boolean;
-  drafts?: { atStart: number; perTopple: number; cards?: number; picks?: number; keepAtMost?: number; keepForRun?: boolean };
+  /** atStart missing = the door drafts of GDD 3.7 */
+  drafts?: { atStart?: number; perTopple: number; cards?: number; picks?: number; keepAtMost?: number; keepForRun?: boolean };
 }
 export interface LandmarkDef extends EffectDef {
   favourite: LandmarkId;
@@ -104,7 +121,7 @@ export interface CustomDef extends EffectDef {
   stamp: StampId;
   habit: string; // local Habit
   capital: string;
-  excludes?: CustomId[];
+  excludes?: string[]; // customs, majors, laws; checked both ways
   majors?: number;
   shelves?: number; // houses have exactly this many; later loops need more top items
 }
@@ -112,6 +129,7 @@ export interface CapitalDef extends EffectDef {
   shelves: number;
   majors: number;
   minors?: number;
+  /** the last loop number of a floor when the shelves stop before it; each loop above `shelves` needs one more top item */
   loops?: number;
   noHabits?: boolean;
 }
@@ -123,11 +141,14 @@ export interface LawDef extends EffectDef {
 export interface StarDef extends EffectDef {
   cost: number;
   opens?: string;
-  needs?: Cond; // The Ladder: E:4 ended
+  needs?: Cond; // the Eclipse of this number must have ENDED (The Ladder)
+  masteredAbove?: number; // Sixth Sense: counts mastered majors above this
 }
 export interface PhaseDef extends EffectDef {
   shelves: number;
-  loops?: number;
+  loops?: number; // as in CapitalDef
+  posts?: number;
+  majors?: TraitId[]; // fixed, besides the cards
   cards: number;
   laws?: string[]; // 'choice' = the player picks one
   customs?: CustomId[];
@@ -140,8 +161,18 @@ export interface SystemDef {
 }
 export interface AchievementDef {
   /** tally or counter name and the amount to reach; special ones are granted by code */
-  need: [string, number] | 'special';
+  need: [Tally, number];
+  /** the second number of the condition */
+  limit?: number;
+  /** shows "?" until half done */
+  hidden?: true;
 }
+
+/**
+ * Keys of GameState.tally that achievements read. sum = counts up, best = highest value so far.
+ * An achievement is won when the tally reaches its number.
+ */
+export type Tally = keyof typeof import('./story.ts').TALLIES;
 
 /** One row of the run catalogue: how long, how hard, how heavy. Everything ECONOMY E-3, E-4 and E-6 say about a run. */
 export interface RunDef {
@@ -167,6 +198,17 @@ export interface HouseModeDef {
   pays: { treat: number; stars: boolean; mastery: boolean }; // Keys, Moonlight and lots: never
 }
 export type HouseModeTable = Record<ReplayMode, HouseModeDef>;
+
+export type JobKind = 'commission' | 'rope' | 'exam' | 'tower' | 'dare' | 'call' | 'free';
+export interface JobDef {
+  hard: number;
+  floors: number;
+  shelves?: [start: number, end: number];
+  pace?: number;
+  posts?: number;
+  van?: number;
+}
+export type JobTable = Record<JobKind, JobDef>;
 
 export type RunTable = Partial<Record<RunKind, RunDef[]>>;
 

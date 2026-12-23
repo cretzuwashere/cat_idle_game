@@ -1,0 +1,15 @@
+body { margin: 0; padding: 12px; background: #17151f; color: #eee6d8; font: 13px/1.4 system-ui, sans-serif; }
+h2 { margin: 12px 0 4px; font-size: 14px; color: #ffd58a; }
+.cats { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; }
+.cats > div, .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cats b { width: 68px; }
+.light { background: #cfc6bd; padding: 8px; }
+.strips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px 14px; }
+.phone { width: 360px; }
+.seat { position: relative; }
+.seat > .art + .art { position: absolute; left: 4px; bottom: 25px; }
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.scenes > div { aspect-ratio: 5 / 3; }
+.map { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; width: 360px; }
+.stage { position: relative; width: 500px; height: 300px; border: 1px solid #554d6b; }
+.load { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }

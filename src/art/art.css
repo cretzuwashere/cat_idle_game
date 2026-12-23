@@ -1,0 +1,60 @@
+/* Shared colours and motion of all drawings. Light comes from a lamp, upper left; shade falls to the lower right.
+   The UI theme may override any --art-* variable. */
+:root {
+  --art-night: #14162a; --art-dusk: #232850; --art-dusk-2: #37407a; --art-haze: #6a6bab;
+  --art-lamp: #ffd58a; --art-lamp-2: #ffb35c; --art-glow: #fff0c4; --art-moon: #ffeebc; --art-moon-2: #e6c98c;
+  --art-ink: #2a2036; --art-cream: #f6ead6; --art-rose: #c9566a; --art-rose-2: #963c57; --art-leaf: #6f9a6a; --art-leaf-2: #47705a;
+  --art-sea: #4f8fae; --art-sea-2: #2f5f86; --art-wood: #a56a43; --art-wood-2: #7a4a35; --art-wood-3: #4f3030; --art-brick: #9c5148;
+  --art-stone: #8b8ba6; --art-stone-2: #5f6084;
+}
+.art { display: block; overflow: visible; }
+.art-fill { width: 100%; height: auto; }
+.art-scene { width: 100%; height: 100%; overflow: hidden; }
+.art-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Idle motion: transform and opacity only, and in steps like a hand-drawn film. Smooth easing repaints every frame and
+   costs three times as much (18 cats, 144 Hz: 29 % of the main thread, stepped 9 %). */
+.ca-breathe, .ca-tail, .ca-push, .ca-lean, .ca-pawl, .ca-pawr, .ca-look, .ca-ear { transform-box: view-box; }
+.ca-breathe { transform-origin: 50px 94px; animation: ca-breathe 4.2s steps(8) infinite; }
+.ca-nap .ca-breathe { animation-duration: 5.5s; }
+.ca-tail { animation: ca-tail 3.4s steps(8) infinite; }
+.ca-stare .ca-tail { animation-duration: 1.7s; }
+.ca-nap .ca-tail { animation: none; }
+.ca-push { animation: ca-push 2.6s steps(8) infinite; }
+.ca-lean { transform-origin: 30px 94px; animation: ca-lean 2.6s steps(8) infinite; }
+.ca-pawl { animation: ca-paw 1.5s steps(8) infinite; }
+.ca-pawr { animation: ca-paw 1.5s steps(8) -.75s infinite; }
+.ca-look { animation: ca-look 7s steps(8) infinite; }
+@keyframes ca-breathe { 50% { transform: scale(1.012, .975); } }
+@keyframes ca-tail { 0%, 8%, 92%, 100% { transform: rotate(-5deg); } 42%, 58% { transform: rotate(7deg); } }
+@keyframes ca-push { 0%, 45%, 100% { transform: translateX(-3px); } 60% { transform: translateX(3px); } 70% { transform: translateX(1px); } 80% { transform: translateX(3px); } }
+@keyframes ca-lean { 0%, 45%, 100% { transform: none; } 65%, 80% { transform: rotate(1.6deg); } }
+@keyframes ca-paw { 0%, 100% { transform: translateY(-3.5px); } 50% { transform: translateY(1.5px); } }
+@keyframes ca-look { 0%, 40%, 100% { transform: none; } 46%, 62% { transform: translateX(1.5px); } 68%, 84% { transform: translateX(-1.5px); } }
+.art-twinkle { animation: art-twinkle 4s steps(8) infinite; }
+.art-drift { animation: art-drift 16s steps(8) infinite alternate; }
+.art-smoke { animation: art-smoke 6s steps(8) infinite alternate; }
+@keyframes art-twinkle { 50% { opacity: .25; } }
+@keyframes art-drift { to { transform: translateX(14px); } }
+@keyframes art-smoke { to { transform: translate(4px, -5px); opacity: .5; } }
+.ca-still, .ca-still * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .art, .art * { animation: none !important; transition: none !important; } }
+/* a landmark nobody has relit: same drawing, cold and without windows */
+.lm-dark { filter: saturate(.25) brightness(.55); }
+.lm-dark .lm-lit { fill: var(--art-night); opacity: .8; }
+/* finale */
+.mf-moon { transition: transform .5s cubic-bezier(.3, 1.6, .6, 1); }
+.mf-fall .mf-moon, .mf-fall .mf-cam { transition: transform 2.5s cubic-bezier(.6, 0, .85, .75); }
+.mf-back .mf-moon, .mf-hand { transition: transform 1.4s cubic-bezier(.5, 0, .3, 1); }
+.mf-home { opacity: 0; transition: opacity .6s 1.3s; }
+.mf-back .mf-home { opacity: 1; }
+.mf-in { animation: mf-in .45s ease-out; }
+.mf-paw { animation: mf-paw .8s cubic-bezier(.3, 0, .3, 1) both; }
+.mf-squash { transform-origin: 0 58px; }
+.mf-land .mf-squash { animation: mf-squash .7s ease-out; }
+.mf-land .mf-hop { animation: mf-hop .6s ease-out; }
+.mf-land .mf-table { animation: mf-hop .3s ease-out reverse; }
+@keyframes mf-in { from { transform: translateX(-120px); } }
+@keyframes mf-paw { from { transform: translateX(-220px); } }
+@keyframes mf-squash { 0% { transform: scale(1.12, .84); } 35% { transform: scale(.95, 1.06) translateY(-10px); } 65% { transform: scale(1.04, .95); } }
+@keyframes mf-hop { 30% { transform: translateY(-16px); } }

@@ -31,7 +31,7 @@ export const POSTURES: Record<PostureId, PostureDef> = {
       const n = (st.kneadKeep >= 1 ? s.highest[g]! : s.items[g]!) + st.catItems + cat.items;
       return 1 + st.kneadStep * cat.kneadStep * (st.kneadFree ? p.step : Math.min(p.step, n));
     },
-    charge: (h, p) => (h.st.kneadPurr && p.step >= 10 ? h.st.kneadPurr : 0),
+    charge: (h, p) => (h.st.kneadPurr && p.step >= 10 ? h.st.kneadPurr * h.st.napRate : 0),
   },
   stare: {
     usesItems: false,

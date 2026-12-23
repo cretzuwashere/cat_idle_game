@@ -1,98 +1,479 @@
 // The only place that knows wall clock time. Owns the running game of one slot: ticking, absence, saving.
+// API for the screens: ai-memory/reports/W9.md. The browser side (storage, locks, page events) is in browser.ts.
 import { BALANCE } from '../content/index.ts';
-import { Game } from '../engine/index.ts';
-import { encode } from '../save/envelope.ts';
-import { SaveError } from '../save/error.ts';
-import { read, write, type Slot, type Store } from '../save/storage.ts';
+import { Game, type Action, type AwayReport, type GameEvent, type GameState, type Result, type RunKind } from '../engine/index.ts';
+import { decode, encode, fromText, toText, type Loaded, type Owed } from '../save/envelope.ts';
+import { SaveError, type SaveProblem } from '../save/error.ts';
+import { erase, keyOf, put, read, stored, storageError, tryPut, write, type CopyId, type Slot, type Store } from '../save/storage.ts';
+import { tipFor } from './tip.ts';
+import { tabLock, type Channel, type Locks, type TabLock } from './lock.ts';
 
 const SAVE_EVERY = 10_000; // ms
+const DAY = 20 * 3_600_000; // ms, age at which the `day` copy is replaced
+const MAX_IMPORT = 8_000_000; // characters
 
 export interface SessionOptions {
   slot: Slot;
   store: Store;
   now?: () => number; // ms; tests pass their own
+  /** ms that only ever grow, whatever happens to the clock. Tests that pass `now` get the same clock for both. */
+  mono?: () => number;
   /** hand control back to the browser between two pieces of a long catch-up */
   pause?: () => Promise<void>;
+  /** ms of one such piece */
+  piece?: () => number;
+  /** with this the session waits for its turn: one tab plays */
+  locks?: Locks | null;
+  channel?: Channel | null;
+  /** share of an absence that counts, before the general maximum */
+  credit?: (g: Game) => number;
 }
 
 export interface Absence {
   real: number; // s
   credited: number; // game seconds
 }
+export type State = 'starting' | 'running' | 'elsewhere' | 'stopped';
+export type Problem = SaveProblem | 'crashed';
+export type Notice = { kind: 'restored'; at: number } | { kind: 'lost' } | { kind: 'repaired'; count: number };
+export type Done = { ok: true } | { ok: false; why: Problem | 'stale' };
+export interface Summary {
+  at: number; // wall clock, ms
+  t: number;
+  tOnline: number;
+  houses: number;
+  address: number;
+  runKind: RunKind;
+  runIndex: number;
+  finished: number;
+}
+/** A change that waits for a yes. */
+export interface Offer {
+  summary: Summary;
+  confirm(how?: { withoutCopy?: boolean }): Done;
+}
+export type ImportOffer = (Offer & { ok: true; repairs: number }) | { ok: false; why: 'damaged' | 'newer' | 'unloadable' | 'tooLong' };
+export interface ExportFile {
+  name: string;
+  text: string;
+}
+type Listener = (e: GameEvent, away: boolean) => void;
 
 export class Session {
-  game: Game;
+  /** Can be replaced (import, reset, take over): do not keep it. `epoch` counts that. */
+  game!: Game;
+  epoch = 0;
   /** speed of game time; the admin panel changes it */
   speed = 1;
+  state: State = 'running';
   /** null = saving works */
-  problem: string | null = null;
+  problem: Problem | null = null;
+  /** for a bug report */
+  detail = '';
+  notice: Notice | null = null;
   /** 0..1 while an absence is being played, else null */
   progress: number | null = null;
+  report: AwayReport | null = null;
+  savedAt: number | null = null;
   onAbsence: ((a: Absence) => void) | null = null;
-  private latest: number; // latest wall clock value ever seen, ms. Never goes back.
-  private savedAt = 0;
+
+  private latest = 0; // latest wall clock value ever seen, ms. Never goes back.
+  private mono: number;
+  private owed: Owed | null = null;
+  private triedAt = 0; // last attempt to save
+  private saveSoon = false;
+  private busy = false;
+  /** what we read or wrote last in the main slot; undefined = we could not even look, so nothing may be written */
+  private mine: string | null | undefined;
+  private dayAt: number | null = null; // age of the `day` copy, null = not looked yet
+  private listeners = new Set<Listener>();
+  private readonly name = Math.random().toString(36).slice(2, 8);
+  private readonly lock: TabLock | null = null;
   private readonly o: Required<SessionOptions>;
 
   constructor(options: SessionOptions) {
-    this.o = { now: Date.now, pause: () => new Promise((done) => setTimeout(done)), ...options };
-    this.latest = this.o.now();
+    this.o = {
+      now: () => Date.now(), mono: options.now ?? (() => performance.now()), pause: () => new Promise((done) => setTimeout(done)), piece: () => 8,
+      locks: null, channel: null, credit: () => BALANCE.offline.credit, ...options,
+    };
+    this.mono = this.o.mono();
+    if (!this.o.locks && !this.o.channel) { this.load(); return; }
+    // Something to look at until we know whose turn it is. It is not saved and does not run.
+    this.setGame(Game.create(1));
+    this.state = 'starting';
+    this.lock = tabLock({
+      name: `cat_idle_game:${this.o.slot}`, locks: this.o.locks, channel: this.o.channel,
+      onMine: (handover) => this.load(handover),
+      onElsewhere: () => { this.state = 'elsewhere'; },
+      letGo: () => {
+        if (this.state !== 'running') return null;
+        this.save();
+        try { return this.text(); } catch { return null; }
+      },
+    });
+  }
+
+  get slot(): Slot { return this.o.slot; }
+  /** How far the latest clock value ever seen lies in the future, ms. Until then absences earn nothing. */
+  get clockAhead(): number { return Math.max(0, this.latest - this.o.now()); }
+
+  // ---------------------------------------------------------------- opening
+  private load(handover: string | null = null): void {
+    const { store, slot } = this.o;
+    const now = this.o.now();
+    this.problem = null;
+    this.detail = '';
+    this.state = 'running';
+    this.notice = null;
+    this.dayAt = null;
+    this.mine = undefined;
+    this.mono = this.o.mono();
     try {
-      const saved = read(this.o.store, this.o.slot);
-      this.game = saved ? Game.load(saved.state) : Game.create(newSeed(this.latest));
-      if (saved) this.latest = saved.at;
+      const starts = (l: Loaded) => { startGame(structuredClone(l.state)); };
+      let found = read(store, slot, starts, () => { this.notice = { kind: 'lost' }; });
+      if (handover && handover !== found?.raw) { // the storage of the other tab was full, or its text has not arrived here yet
+        try {
+          const loaded = decode(handover);
+          starts(loaded);
+          found = { ...loaded, raw: handover, copy: 'save' };
+        } catch { /* then the stored one */ }
+      }
+      this.mine = found?.copy === 'save' && found.raw !== handover ? found.raw : store.getItem(keyOf(slot));
+      if (!found) { this.fresh(now); return; }
+      if (found.copy !== 'save') this.notice = { kind: 'restored', at: found.at };
+      else if (found.repairs.length) this.notice = { kind: 'repaired', count: found.repairs.length };
+      if (found.repairs.length) this.detail = found.repairs.slice(0, 20).join('\n');
+      this.begin(startGame(found.state), found.at, found.owed);
+      this.savedAt = found.at;
     } catch (err) {
-      this.game = Game.create(newSeed(this.latest)); // not saved: the slot belongs to a newer version or storage is blocked
-      this.problem = err instanceof SaveError ? err.problem : 'blocked';
+      const e = storageError(err);
+      this.problem = e.problem;
+      this.detail = e.message;
+      this.fresh(now);
+      // a save is there that this build must not touch; with 'blocked' and 'full' the player can at least play and export
+      if (e.problem !== 'blocked' && e.problem !== 'full') this.state = 'stopped';
     }
   }
 
+  private fresh(now: number): void { this.begin(Game.create(newSeed(now)), now, null); }
+
+  private begin(game: Game, latest: number, owed: Owed | null): void {
+    // an absence is owed only as long as the state says "away"
+    if (owed && (!game.s.away || owed.until <= game.s.t)) owed = null;
+    if (owed) owed.until = Math.min(owed.until, game.s.t + 7 * 86_400);
+    if (!owed && game.s.away) game.dispatch({ type: 'presence', away: false });
+    this.latest = latest;
+    this.owed = owed;
+    this.report = null;
+    this.setGame(game);
+  }
+
+  private setGame(game: Game): void {
+    if (this.game) this.game.onEvent = null;
+    this.game = game;
+    this.epoch++;
+    game.onEvent = (e) => this.hear(e);
+  }
+
+  // ---------------------------------------------------------------- time
   /** Call about ten times a second, and once at the start. Returns after everything up to now has been played. */
   async tick(): Promise<void> {
-    if (this.progress !== null) return;
-    const now = this.o.now();
-    const gap = Math.max(0, now - this.latest) / 1000; // the clock was turned back: nothing until it passes its latest value
-    if (gap <= BALANCE.offline.openGapSec) this.game.advance(gap * this.speed);
-    else await this.catchUp(gap);
-    this.latest = Math.max(this.latest, now);
-    if (now - this.savedAt >= SAVE_EVERY) this.save();
-  }
-
-  /** Plays an absence in pieces of a few milliseconds. Nothing is saved until it is complete, so closing the page loses nothing. */
-  private async catchUp(gap: number): Promise<void> {
-    const { credit, capHours } = BALANCE.offline; // later: MetaStats.offlineCredit
-    const { game } = this;
-    const from = game.s.t;
-    const credited = Math.min(gap, capHours * 3600) * credit;
-    game.dispatch({ type: 'presence', away: true });
-    this.progress = 0;
+    if (this.busy || this.state !== 'running') return;
+    this.busy = true;
     try {
-      for (;;) {
-        const pieceEnd = performance.now() + 8;
-        let done = false;
-        while (!done && performance.now() < pieceEnd) done = game.advanceTo(from + credited, 100);
-        if (done) break;
-        this.progress = (game.s.t - from) / credited;
-        await this.o.pause();
-      }
-    } finally {
-      this.progress = null;
-      game.dispatch({ type: 'presence', away: false });
-    }
-    this.onAbsence?.({ real: gap, credited });
-  }
-
-  /** Autosave, and on hiding the page. Never overwrites a save that could not be read because it is newer. */
-  save(): void {
-    if (this.progress !== null || this.problem === 'newer') return;
-    this.savedAt = this.o.now();
-    try {
-      write(this.o.store, this.o.slot, encode(this.game.s, this.latest));
-      this.problem = null;
+      await this.play();
     } catch (err) {
-      this.problem = err instanceof SaveError ? err.problem : 'full';
+      this.crash(err);
+    } finally {
+      this.busy = false;
+      this.progress = null;
+    }
+  }
+
+  private async play(): Promise<void> {
+    const now = this.o.now();
+    const mono = this.o.mono();
+    const wall = (now - this.latest) / 1000;
+    const passed = Math.max(0, mono - this.mono) / 1000;
+    this.mono = mono;
+    const silent = Math.max(wall, passed) > BALANCE.offline.openGapSec;
+    if (silent) this.addAbsence(wall, now);
+    const { game } = this;
+    if (this.owed) await this.catchUp();
+    if (this.state !== 'running' || this.game !== game) return; // another tab took over, or an import came in between
+    if (!silent) {
+      // With the clock turned back the open page goes on by its own stopwatch. Absences wait until the clock passes `latest`.
+      game.advance((wall > 0 ? wall : passed) * this.speed);
+      this.latest = Math.max(this.latest, now);
+    }
+    if (this.saveSoon || this.o.now() - this.triedAt >= SAVE_EVERY || this.o.now() < this.triedAt) this.save();
+  }
+
+  /** E-9: only time later than the latest clock value ever seen, at most 36 h, times the credit. */
+  private addAbsence(gap: number, now: number): void {
+    if (gap <= 0) return;
+    const { capHours, creditMax } = BALANCE.offline;
+    const credited = Math.min(gap, capHours * 3600) * Math.min(creditMax, Math.max(0, this.o.credit(this.game)));
+    const { t, away } = this.game.s;
+    this.owed ??= { until: t, from: t, real: 0, credited: 0, houses: 0, gains: {} };
+    this.owed.until += credited;
+    this.owed.real += gap;
+    this.owed.credited += credited;
+    this.latest = now;
+    if (!away) this.game.dispatch({ type: 'presence', away: true });
+  }
+
+  /**
+   * Plays what is owed in pieces of a few milliseconds. State and rest belong together in every save, so the page may close at any time:
+   * the next start goes on from the last save with the same result.
+   */
+  private async catchUp(): Promise<void> {
+    const owed = this.owed!;
+    const { game } = this;
+    this.progress = this.share(owed);
+    for (;;) {
+      const pieceEnd = performance.now() + this.o.piece();
+      let done = false;
+      while (!done && performance.now() < pieceEnd) done = game.advanceTo(owed.until, 100);
+      if (done) break;
+      this.progress = this.share(owed);
+      if (this.o.now() - this.triedAt >= SAVE_EVERY) this.save();
+      await this.o.pause();
+      if (this.state !== 'running' || this.game !== game) return;
+    }
+    this.progress = null;
+    this.report = reportOf(game, owed, this.report);
+    this.owed = null;
+    game.dispatch({ type: 'presence', away: false });
+    this.saveSoon = true;
+    this.onAbsence?.({ real: owed.real, credited: owed.credited });
+  }
+
+  private share({ from, until }: Owed): number { return until > from ? (this.game.s.t - from) / (until - from) : 1; }
+
+  // ---------------------------------------------------------------- playing
+  /** The only way for screens to change the game. */
+  act(a: Action): Result {
+    if (this.state !== 'running' || this.owed) return { ok: false, why: 'notNow' };
+    try {
+      return this.game.dispatch(a);
+    } catch (err) {
+      this.crash(err);
+      return { ok: false, why: 'notNow' };
+    }
+  }
+
+  /** Events of whatever game is running. `away` = part of an absence: no toasts, no sound. Must not change the game. */
+  listen(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  }
+
+  private hear(e: GameEvent): void {
+    const { owed } = this;
+    if (e.type === 'houseEnd' || e.type === 'runEnd' || e.type === 'moonFalls') this.saveSoon = true;
+    if (owed) {
+      const gain = (what: string, n: number) => { owed.gains[what] = (owed.gains[what] ?? 0) + n; };
+      if (e.type === 'houseEnd' && !e.left) owed.houses++;
+      if (e.type === 'gain') gain(e.what, e.n);
+      if (e.type === 'level') gain('level', 1);
+      if (e.type === 'achievement') gain('achievement', 1);
+    }
+    for (const fn of this.listeners) {
+      try { fn(e, owed !== null); } catch (err) { console.error(err); } // a broken toast must not stop the game
+    }
+  }
+
+  /** The engine broke a promise. Nothing is saved any more, so the last good save stays. */
+  private crash(err: unknown): void {
+    this.state = 'stopped';
+    this.problem = err instanceof SaveError ? err.problem : 'crashed';
+    this.detail = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+  }
+
+  // ---------------------------------------------------------------- saving
+  private text(): string { return encode(this.game.s, this.latest, this.owed, this.name); }
+
+  /** Autosave, and on hiding the page. Right at any moment, also in the middle of an absence. */
+  save(): boolean {
+    if (this.state !== 'running') return false;
+    const { store, slot } = this.o;
+    this.triedAt = this.o.now();
+    this.saveSoon = false;
+    try {
+      if (this.mine === undefined) { // storage could not be read at the start
+        if (store.getItem(keyOf(slot)) ?? store.getItem(keyOf(slot, 'bak'))) throw new SaveError(this.problem === 'full' ? 'full' : 'blocked', 'an unread save is there');
+        this.mine = null;
+      }
+      const raw = this.text();
+      write(store, slot, raw, this.mine);
+      this.mine = raw;
+      this.savedAt = this.triedAt;
+      this.problem = null;
+      this.keepDay(raw);
+      return true;
+    } catch (err) {
+      const e = storageError(err);
+      if (e.problem === 'otherTab') this.state = 'elsewhere';
+      else if (e.problem === 'invalid' || e.problem === 'newer') this.crash(e);
+      else { this.problem = e.problem; this.detail = e.message; }
+      return false;
+    }
+  }
+
+  /** One copy about a day old, for damage that is noticed late. */
+  private keepDay(raw: string): void {
+    const { store, slot } = this.o;
+    if (this.dayAt === null) {
+      const day = stored(store, slot).find((c) => c.copy === 'day');
+      try { this.dayAt = day ? decode(day.raw).at : 0; } catch { this.dayAt = 0; }
+    }
+    if (Math.abs(this.latest - this.dayAt) < DAY) return;
+    this.dayAt = this.latest;
+    tryPut(store, slot, 'day', raw);
+  }
+
+  /** "Play here": the other tab saves and stops, this one goes on from its last second. */
+  async takeOver(): Promise<void> {
+    if (this.state !== 'elsewhere') return;
+    await this.lock?.take();
+    if ((this.state as State) === 'elsewhere') this.load(); // no locks, or somebody wrote the slot without asking for one
+    if ((this.state as State) === 'running') this.save(); // from now on the other tab sees that the slot is not its own any more
+  }
+
+  /** From the last save, without reloading the page. */
+  reopen(): void {
+    if (this.state === 'stopped') this.load();
+  }
+
+  close(): void {
+    this.save();
+    this.state = 'stopped';
+    this.lock?.close();
+  }
+
+  // ---------------------------------------------------------------- export, import, reset, copies
+  exportFile(): ExportFile {
+    const now = () => fileOf(this.text(), this.o.now());
+    if (this.state === 'running') try { return now(); } catch { /* broken numbers: the last good save instead */ }
+    return this.exportStored() ?? now();
+  }
+
+  /** What is in storage, unopened: also a save this build cannot read. */
+  exportStored(): ExportFile | null {
+    const first = stored(this.o.store, this.o.slot).find((c) => c.copy !== 'before');
+    return first ? fileOf(first.raw, this.o.now()) : null;
+  }
+
+  /** Reads and checks the text. Nothing changes before confirm(). */
+  openImport(text: string): ImportOffer {
+    if (text.length > MAX_IMPORT) return { ok: false, why: 'tooLong' };
+    try {
+      const loaded = decode(fromText(text));
+      startGame(structuredClone(loaded.state)); // does the engine take it?
+      return { ok: true, repairs: loaded.repairs.length, summary: summaryOf(loaded), confirm: this.once((how) => this.replace(loaded.state, how)) };
+    } catch (err) {
+      const why = err instanceof SaveError ? err.problem : 'unloadable';
+      return { ok: false, why: why === 'newer' || why === 'unloadable' ? why : 'damaged' };
+    }
+  }
+
+  askReset(): Offer {
+    const first = this.state === 'stopped' ? stored(this.o.store, this.o.slot)[0] : undefined;
+    let now: Loaded | { at: number; state: GameState } = { at: this.o.now(), state: this.game.s };
+    try { if (first) now = decode(first.raw); } catch { /* unreadable: the summary of the empty game has to do */ }
+    return { summary: summaryOf(now), confirm: this.once((how) => this.replace(null, how)) };
+  }
+
+  /** Older saves, newest use first. `summary` = null: kept, but this build cannot open it. */
+  copies(): { id: CopyId; summary: Summary | null }[] {
+    return stored(this.o.store, this.o.slot).filter((c) => c.copy !== 'save' || this.state === 'stopped').map(({ copy, raw }) => {
+      try { return { id: copy, summary: summaryOf(decode(raw)) }; } catch { return { id: copy, summary: null }; }
+    });
+  }
+
+  /** Swaps: the current game becomes the `before` copy. */
+  restore(id: CopyId): Done {
+    const copy = stored(this.o.store, this.o.slot).find((c) => c.copy === id);
+    if (!copy) return { ok: false, why: 'stale' };
+    try {
+      return this.replace(decode(copy.raw).state);
+    } catch (err) {
+      return { ok: false, why: err instanceof SaveError ? err.problem : 'unloadable' };
+    }
+  }
+
+  /** An answer counts once, and only for the game it was asked about. */
+  private once(run: (how: { withoutCopy?: boolean }) => Done): Offer['confirm'] {
+    const { epoch } = this;
+    return (how = {}) => (epoch === this.epoch ? run(how) : { ok: false, why: 'stale' });
+  }
+
+  /** Puts another game in place of this one; null = a new game. Either everything has worked, or nothing has changed. */
+  private replace(state: GameState | null, how: { withoutCopy?: boolean } = {}): Done {
+    const { store, slot } = this.o;
+    if (this.state === 'elsewhere' || this.state === 'starting') return { ok: false, why: 'otherTab' };
+    try {
+      const now = this.o.now();
+      const game = state ? startGame(state) : Game.create(newSeed(now));
+      if (game.s.away) game.dispatch({ type: 'presence', away: false });
+      const running = this.state === 'running';
+      // no credit for the time since the export, and no way to turn `latest` back
+      const latest = running ? Math.max(this.latest, now) : now;
+      const raw = encode(game.s, latest, null, this.name);
+      try {
+        const there = store.getItem(keyOf(slot));
+        if (running && this.mine !== undefined && there !== null && there !== this.mine) throw new SaveError('otherTab');
+        const old = running ? this.text() : there;
+        if (how.withoutCopy) erase(store, slot, ['bak', 'day', 'before', 'corrupt']);
+        else if (old) put(store, slot, 'before', old);
+        put(store, slot, 'save', raw);
+        erase(store, slot, ['bak', 'day']); // they belong to the old game
+        this.mine = raw;
+        this.dayAt = 0;
+        this.problem = null;
+      } catch (err) {
+        const e = storageError(err);
+        if (e.problem !== 'blocked' || !how.withoutCopy) throw e; // without any storage the other game can still be played
+        this.problem = 'blocked';
+      }
+      this.state = 'running';
+      this.notice = null;
+      this.savedAt = this.triedAt = now;
+      this.mono = this.o.mono();
+      this.begin(game, latest, null);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, why: err instanceof SaveError ? err.problem : storageError(err).problem };
     }
   }
 }
+
+function startGame(state: GameState): Game {
+  const game = Game.load(state);
+  for (const h of state.households) game.view(h.id); // broken houses show here, not on the first frame
+  return game;
+}
+
+function reportOf(game: Game, owed: Owed, before: AwayReport | null): AwayReport {
+  const gains = new Map(before?.gains.map((x) => [x.what, x.n]));
+  for (const [what, n] of Object.entries(owed.gains)) gains.set(what, (gains.get(what) ?? 0) + n);
+  const seen = Object.keys(game.s.seen).filter((id) => game.s.seen[id]! > owed.from);
+  return {
+    real: owed.real + (before?.real ?? 0),
+    credited: owed.credited + (before?.credited ?? 0),
+    houses: owed.houses + (before?.houses ?? 0),
+    seen: [...new Set([...(before?.seen ?? []), ...seen])],
+    gains: [...gains].map(([what, n]) => ({ what, n })),
+    tip: tipFor(game),
+  };
+}
+
+const summaryOf = ({ at, state: s }: { at: number; state: GameState }): Summary => ({
+  at, t: s.t, tOnline: s.tOnline, houses: s.counters.H ?? 0, address: s.bestAddress, runKind: s.run.kind, runIndex: s.run.index, finished: s.finished,
+});
+
+const fileOf = (raw: string, now: number): ExportFile => ({ name: `push-the-moon-${new Date(now).toISOString().slice(0, 10)}.txt`, text: toText(raw) });
 
 /** Any number will do; the engine itself never asks for one. */
 const newSeed = (now: number) => (now ^ (Math.random() * 0x7fffffff)) >>> 0;

@@ -1,19 +1,34 @@
-// The whole game: one clock, up to three households, outer timers. See ARCHITECTURE 3.
+// The whole game: one clock, up to three households (four in Fat Crescent), outer timers. See ARCHITECTURE 3.
 // `s` is the save. Houses are rebuilt from it; nothing else is kept.
 import { House } from './house/house.ts';
 import { houseView } from './house/view.ts';
 import { HANDLERS } from './meta/actions.ts';
 import { afterHouseStep } from './meta/flow.ts';
 import { newGame } from './meta/new-game.ts';
+import { countEvent } from './meta/tally.ts';
 import { OUTER_TIMERS } from './meta/timers.ts';
-import type { Action, GameEvent, GameState, HouseholdId } from './meta-types.ts';
+import type { Action, GameEvent, GameState, Household, HouseholdId } from './meta-types.ts';
 import { NEVER } from './sheet.ts';
-import type { HouseEvent, HouseTime, HouseView, Result } from './types.ts';
+import type { HabitId, HouseEvent, HouseSpec, HouseTime, HouseView, Plan, Result } from './types.ts';
+
+/** What the comparison "without your kit" needs. */
+export interface EndedHouse {
+  spec: HouseSpec;
+  habits: HabitId[];
+  plan: Plan;
+  sec: number;
+}
 
 export class Game {
   readonly s: GameState;
   /** running houses, same index as s.households */
   readonly houses: (House | null)[];
+  /** Topples of the running houses that the outer game has seen */
+  readonly loopsSeen: number[] = [];
+  /** the last finished house of each household, for the strength line. Not saved */
+  readonly ended: (EndedHouse | null)[] = [];
+  /** cards without time estimates: only while `forceRun` passes over runs nobody plays */
+  hurry = false;
   /** toasts, sounds, logs. Must not change the game. */
   onEvent: ((e: GameEvent) => void) | null = null;
 
@@ -95,7 +110,7 @@ export class Game {
 
   // ---------------------------------------------------------------- actions
   dispatch(a: Action): Result {
-    const handler = HANDLERS[a.type] as ((g: Game, a: Action) => Result) | undefined;
+    const handler = HANDLERS[a.type] as unknown as ((g: Game, a: Action) => Result) | undefined;
     return handler ? handler(this, a) : { ok: false, why: 'notImplemented' };
   }
 
@@ -117,7 +132,16 @@ export class Game {
   /** Make a house the running one of a household. */
   attach(hh: HouseholdId, house: House): void {
     this.houses[hh] = house;
-    house.emit = (e: HouseEvent) => this.emit({ ...e, hh, t: this.s.t });
+    this.loopsSeen[hh] = house.s.log.length;
+    house.emit = (e: HouseEvent) => {
+      countEvent(this, house, e);
+      this.emit({ ...e, hh, t: this.s.t });
+    };
+  }
+
+  addHousehold(h: Household): void {
+    this.s.households.push(h);
+    this.houses.push(null);
   }
 
   detach(hh: HouseholdId): void {

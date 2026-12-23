@@ -1,23 +1,25 @@
+import { effect } from '@preact/signals';
 import { render } from 'preact';
-import { Session } from './app/session.ts';
+import { openSession } from './app/browser.ts';
+import { sound } from './sound/index.ts';
 import { App } from './ui/App.tsx';
-import { connect, frame } from './ui/bridge.ts';
+import { connect, nextFrame } from './ui/bridge.ts';
+import { settings } from './ui/settings.ts';
+import './ui/styles/tokens.css';
 import './ui/styles/base.css';
+import './ui/styles/shell.css';
+import './ui/styles/house.css';
 
-const session = new Session({ slot: 'play', store: localStorage });
+// Clock, tab lock, saving on hide: all inside openSession.
+const session = openSession('play', nextFrame);
 connect(session);
 
-async function tick(): Promise<void> {
-  const played = session.tick(); // a long absence goes on for a while; frames keep showing its progress
-  frame.value++;
-  await played;
-}
-void tick();
-setInterval(() => void tick(), 100);
+session.listen((e, away) => sound.play(e, away));
+sound.listen(document);
+effect(() => { const s = settings.value; sound.set({ volume: s.volume, muted: !s.sound, ambient: s.room }); });
 
-// Hidden tabs are throttled to about one tick a second; the gap is simply played in one go.
-document.addEventListener('visibilitychange', () => { if (document.hidden) session.save(); else void tick(); });
-addEventListener('pagehide', () => session.save());
+// Screens of the outer layers and the admin gate plug themselves in, if they are there.
+import.meta.glob(['./ui/meta/index.ts', './ui/meta/index.tsx'], { eager: true });
 
 render(<App />, document.getElementById('app')!);
 if (import.meta.env.DEV) Object.assign(globalThis, { session });

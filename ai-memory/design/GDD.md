@@ -95,7 +95,7 @@ Resets: Smithereens, items, rubble, highest, sweptItems, closed, Knead steps, al
 
 A house that starts with more than 2 shelves gives the skipped Habit drafts at the door, one after the other. A house holds at most 8 Habits. With 8, a draft offers a **swap**: take a card and drop one Habit of your choice, or keep all. Taste List swaps only if the card ranks above the lowest-ranked Habit held; without it nothing is swapped.
 
-**Carry effects.** Keepsake, Old Dust and the Echo Valley stamp each say "Topple keeps rubble^x". Their exponents add up, to at most 0.7. In the new loop the top shelf always starts empty with rubble 1, whatever was carried.
+**Carry effects.** Keepsake says "Topple keeps rubble^0.5"; carry exponents are capped at 0.7 in total. Old Dust raises what Packing keeps to rubble^0.65 (a maximum, not a sum). In the new loop the top shelf always starts empty with rubble 1, whatever was carried.
 
 ### 3.8 Packing (opens after house 2, `H:2`)
 **"Once the first top item has arrived, every Sweep also packs a box: the next loop starts with that shelf's rubble^0.5."** The Van wait becomes a phase of play: which shelves get your last Zoomies?
@@ -215,7 +215,7 @@ At each Topple draft 1 of 3 (seeded; no repeats inside a house; a dropped Habit 
 | hb_mx3 | V:4 | Full Cast | all four postures present: push x1.5 | Everyone has a job. One of them is asleep. |
 | hb_mx4 | ST:1.3 | Personal Space | cats without neighbours: effect bonus x2.6 | Not you. |
 | hb_mx5 | ST:2.3 | Clearance | the top shelf costs 8 times less | Everything must go. |
-| hb_mx6 | ST:4.3 | Old Dust | Topple keeps rubble^0.3 | Heritage. |
+| hb_mx6 | ST:4.3 | Old Dust | boxes keep rubble^0.65 instead of ^0.5 (3.8) | Heritage. |
 | hb_mx7 | ST:3.3 | Morning Rush | push x5 in the first 60 s x pace of a loop | First paw, first served. |
 | hb_mx8 | ST:5.3 | Tall Pile | every cat counts as +3 items | It is structural. |
 | hb_mx9 | ST:6.3 | Side Door | the van needs 30% less time | The driver has been befriended. |
@@ -507,7 +507,7 @@ Trigger: Town complete. Each run is now a **Country**. The Town stays at home an
 | cu_frost | Winterland | Zoomies never charge; every loop starts with 3 | Personal Space | st_frost: each loop starts with +1 Zoomies |
 | cu_ferry | Ferry Coast | **Tide**: every 60 s x pace the water changes sides: first the upper, then the lower half of the shelves is flooded. A flooded shelf does not count, cannot be stocked or swept, and its cat does nothing. The top shelf stays dry | Clearance | st_ferry: shelves cost 2 times less for 30 s x pace after a Sweep |
 | cu_border | Hand Luggage | at most 13 items per open shelf in total | Morning Rush | st_border: swept items count for a quarter in "per standing item" effects |
-| cu_echo | Echo Valley | **Echo**: 15 s x pace after a Sweep the shelf above is swept too, for free, and so on upwards | Old Dust | st_echo: Topple keeps rubble^0.15 (carry effect, 3.7) |
+| cu_echo | Echo Valley | **Echo**: 15 s x pace after a Sweep the shelf above is swept too, for free, and so on upwards | Old Dust | st_echo: a Sweep also leaves rubble one shelf up at 0.2 exponent |
 | cu_rotation | Merry-go-round | no cat may repeat last loop's posture on the same shelf | Tall Pile | st_rotation: a cat that changed posture since the last loop: bonus x1.2 |
 | cu_plateau | The Plateau | houses have 6 shelves; Topples go on: each needs one more top item | Side Door | st_plateau: the last loop of a house: push x1.5 |
 | cu_pilgrim | Pilgrim Road | **Step by step**: Sweeps go in order: shelf 1, then 2, and so on up to the last one below the top, then again from shelf 1 | Restless Paws | st_pilgrim: each house starts with 1 extra Habit draft |

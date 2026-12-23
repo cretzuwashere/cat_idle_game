@@ -3,31 +3,55 @@
 // Rules: return text or plain values from selectors, put `{signal}` (not `{signal.value}`) into JSX for fast numbers,
 // change the game only through act().
 import { computed, signal, type ReadonlySignal } from '@preact/signals';
-import type { Action, Game, HouseholdId, HouseView, Result } from '../engine/index.ts';
+import type { Action, Game, GameEvent, HouseholdId, HouseView, Result } from '../engine/index.ts';
 import type { Session } from '../app/session.ts';
+import { t } from '../text/index.ts';
+import { toast } from './toasts.ts';
 
 export const frame = signal(0);
 /** household on screen */
 export const shown = signal<HouseholdId>(0);
-/** last refused action, for the toast */
+/** last refused action; the toast is shown by act() */
 export const refused = signal<string | null>(null);
 
-let session: Session;
-export const connect = (s: Session): void => { session = s; };
-export const game = (): Game => session.game;
+let current: Session;
+export const session = (): Session => current;
+/** never keep it: an import or a reset puts another game in its place */
+export const game = (): Game => current.game;
 
+// ---------------------------------------------------------------- events
+/** Toasts, sounds, animations. Silent about an absence: that arrives as `session.report`. */
+export function onGame(fn: (e: GameEvent) => void): () => void {
+  return current.listen((e, away) => { if (!away) fn(e); });
+}
+
+export function connect(s: Session): void { current = s; }
+
+/** Called after every tick. */
+export function nextFrame(): void {
+  if (!current.game.s.households[shown.value]) shown.value = 0;
+  frame.value++;
+}
+
+// ---------------------------------------------------------------- reading
 /** `const cash = live(() => ...)` outside a component, `useComputed` inside: same rule, read `frame` through a view. */
 export const live = <T>(read: () => T): ReadonlySignal<T> => computed(() => { frame.value; return read(); });
 
 /** The house on screen, read once per frame however many components use it. */
-export const house: ReadonlySignal<HouseView | null> = live(() => session.game.view(shown.value));
+export const house: ReadonlySignal<HouseView | null> = live(() => current.game.view(shown.value));
 /** 0..1 while an absence is being played */
-export const progress = live(() => session.progress);
-export const saveProblem = live(() => session.problem);
+export const progress = live(() => current.progress);
+export const saveProblem = live(() => current.problem);
+export const playState = live(() => current.state);
+/** Has this content id appeared? */
+export const seen = (id: string): boolean => id in current.game.s.seen;
+export const counter = (id: keyof Game['s']['counters']): number => current.game.s.counters[id] ?? 0;
 
+// ---------------------------------------------------------------- changing
 export function act(a: Action): Result {
-  const result = session.game.dispatch(a);
+  const result = current.act(a);
   refused.value = result.ok ? null : result.why;
+  if (!result.ok) toast({ kind: 'refused', text: t(`why.${result.why}`), key: 'refused' });
   frame.value++;
   return result;
 }

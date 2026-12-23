@@ -94,20 +94,20 @@ export interface Stats {
   kneadStart: number;
   kneadKeep: number; // share of steps kept when swept; >= 1 also uses the highest item count
   kneadFree: number; // >0: ignores the item cap
-  kneadPurr: number; // each Knead at step 10+ charges like this many Naps
+  kneadPurr: number; // each Knead at step 10+ charges like this many Naps on an empty shelf (x napRate)
   // Stare
   stare: number;
-  stareFar: number; // share of the Stare at distance 2
-  stareSelf: number;
-  stareShove: number;
-  stareStare: number;
+  stareFar: number; // share of the Stare at distance 2; sources: `max`, they do not add up
+  stareSelf: number; // a Stare cat pushes +this per neighbour
+  stareShove: number; // added to the Stare on a Shove cat
+  stareStare: number; // the Stare a cat gives is x(1 + this per Stare cat next to her)
   // Nap
   napRate: number;
   napHalf: number;
   napFull: number; // >0: ignores items
-  napPush: number;
-  napPile: number;
-  napStare: number;
+  napPush: number; // a Nap cat pushes x(1 + this x whole stored Zoomies)
+  napPile: number; // a Nap next to a Nap charges x(1 + this)
+  napStare: number; // a Nap stares at its neighbours with this exponent
   // whole house
   catItems: number; // every cat counts as this many more items
   alone: number; // bonus of cats without neighbours x this
@@ -154,7 +154,7 @@ export interface CatSheet {
   sweepRefund: number;
   priceCut: number;
   ignoreMajor: number; // 1 = Boo
-  copyBelow: number; // 1 = Ditto
+  copyBelow: number; // 1 = Ditto: takes the temperament of the nearest cat below (HouseSpec.tempers)
 }
 
 /** Numbers of the outer game. Base values: BASE_META in meta/base.ts. */
@@ -183,6 +183,8 @@ export interface MetaStats {
   harmfulMinors: number; // strength of minors with positive pips
   towerPace: number;
   examCards: number;
+  /** 1 = Master Key: the first node of both closed branches may be bought too */
+  masterKey?: number;
 }
 
 /**
@@ -202,43 +204,56 @@ export interface Mods<T> {
  */
 export interface RuleParams {
   // major traits
+  /** Heatwave: if fewer than napShare of the cats Nap, push x this */
   heat: { napShare: number; push: number };
-  /** Wobbly Tower, Step by step: Sweeps go shelf by shelf, `step` places at a time, then start again */
+  /**
+   * Wobbly Tower, Step by step, Long Mile: Sweeps go shelf by shelf, below the goal shelf. step 2 = every second shelf first,
+   * then the ones left out; then again from the start
+   */
   sweepOrder: { from: 'bottom' | 'top'; step: number };
+  /** Library Below, together with idle: each Sweep stops pushing for a while */
   sweepStop: { sec: number };
+  /** Library Below: cats in this posture do nothing (they may sit there) */
+  idle: { posture: PostureId };
   glass: { exp: number }; // fixed rubble exponent, swept shelves close
+  noPack: Record<string, never>; // Sweeps never pack boxes for the next loop (Glass House)
   music: { every: number };
   doors: Record<string, never>; // a shelf counts only with a cat
   wetPaint: Record<string, never>; // a shelf counts only without a cat
+  /** Vacuum Day: noise falls by 1 per `decay` s; at `limit` the Vacuum comes: no push for `stop` s, no noise until `rest` s after it came */
   noise: { limit: number; decay: number; stop: number; rest: number };
-  watched: Record<string, never>;
-  night: { day: number; night: number }; // each shelf once per day
+  watched: Record<string, never>; // a cat works only next to a Stare cat
+  /** Night Shift: by day no pushing, free Sweeps, each shelf once; by night no Sweeps. Loops start with a day unless startNight */
+  night: { day: number; night: number; startNight?: boolean };
   // minor traits
-  tom: { every: number };
+  tom: { every: number }; // takes the biggest rubble; at half power he leaves its square root
   // laws and boons
-  dash: { push: number; sec: number };
+  dash: { push: number; sec: number }; // makes Dash possible; of several sources the strongest counts
   noSweep: Record<string, never>;
+  /** Always Landing: Zoomies never charge, +perTopple at a Topple, at most cap */
   landing: { perTopple: number; cap: number };
+  /** Fresh Dough: the dough lies on the shelf, full at the loop start and after a Sweep, one step less every `every` s */
   dough: { every: number };
   // customs, capitals, dares, calls
-  rations: { perLoop: number }; // Zoomies never charge
+  rations: { perLoop: number }; // Zoomies never charge; every loop starts with this many
   tide: { every: number }; // half of the shelves is flooded, in turns; the top stays dry
   echo: { delay: number; down: boolean }; // a Sweep travels to the next shelf, free
-  itemLimit: { perShelf: number };
+  itemLimit: { perShelf: number }; // in total over the house; the goal shelf may always be ordered
+  /** Merry-go-round: no cat repeats her posture of the last `loops` loops on the same shelf */
   rotation: { loops: number };
-  rest: Record<string, never>; // Union Rules
+  rest: Record<string, never>; // Union Rules: who worked in the last loop cannot be placed
   buyStop: { sec: number };
-  buyLimit: { perLoop: number };
+  buyLimit: { perLoop: number }; // purchase actions, the goal shelf is free
   buyCooldown: { sec: number };
   onePosture: Record<string, never>;
   noPosture: { posture: PostureId };
   exactSweeps: { count: number };
-  timeLimit: { sec: number };
-  fixedPlan: Record<string, never>;
+  timeLimit: { sec: number }; // the house is lost (HouseState.lost) when a loop takes longer
+  fixedPlan: Record<string, never>; // only HouseSpec.fixedPlan may be used; it is in place from the start
   // habits and stamps
   afterSweepShove: { mul: number; sec: number };
   afterSweepCut: { cut: number; sec: number };
-  changedPosture: { bonus: number };
+  changedPosture: { bonus: number }; // effect bonus of a cat with another posture than at the end of the last loop
 }
 export type RuleName = keyof RuleParams;
 
@@ -252,7 +267,7 @@ export interface EffectDef {
 /** Plain data a rule keeps in the save. `at` is its timer: fire() runs when the house reaches it. */
 export interface RuleState {
   at?: HouseTime;
-  [key: string]: number | boolean | number[] | undefined;
+  [key: string]: number | boolean | number[] | string[] | undefined;
 }
 
 /** A rule inside a running house. */
@@ -262,6 +277,7 @@ export interface RuleUse<P = unknown> {
   name: RuleName;
   p: P;
   major: boolean; // comes from a major trait (Boo ignores it)
+  power: number; // of its source; only `tom` cares
   impl: Rule<P>;
 }
 
@@ -269,13 +285,23 @@ export interface RuleUse<P = unknown> {
  * The named hooks. A rule implements only what it needs; the house loops only over rules that have a hook.
  * Hooks must be pure functions of house state, except the on... hooks and fire(), which may change it.
  */
+/**
+ * Something a number needs to matter: a posture, a Sweep, a price paid in Zoomies, a use for Zoomies, Zoomies that charge,
+ * another Topple, the Lean, two cats, goods 5 and up, two different postures, all four; or the number itself.
+ */
+export type Need = PostureId | 'sweep' | 'paid' | 'spend' | 'charge' | 'topple' | 'lean' | 'pair' | 'high' | 'mixed' | 'four' | keyof Stats;
+
 export interface Rule<P = unknown> {
+  /** what can do nothing in a house with this rule: Habits that only change such things are not offered */
+  voids?(h: House, p: P): readonly Need[];
+  /** what this rule needs itself, when a Habit brings it */
+  needs?: readonly Need[];
   onLoopStart?(h: House, p: P, st: RuleState): void; // also at the start of the house
-  fire?(h: House, p: P, st: RuleState): void; // timer st.at has come; set the next st.at or delete it
+  fire?(h: House, p: P, st: RuleState, power: number): void; // timer st.at has come; set the next st.at or delete it
   onBuy?(h: House, p: P, st: RuleState, goods: number, count: number): void; // once per purchase action
-  /** every Sweep, free and chained ones too */
-  onSweep?(h: House, p: P, st: RuleState, goods: number, items: number, how: SweepHow): void;
-  onDash?(h: House, p: P, st: RuleState): void; // having this hook is what makes Dash available
+  /** every Sweep, free and chained ones too; gain > 1 = it raised the rubble of its shelf, so it counts */
+  onSweep?(h: House, p: P, st: RuleState, goods: number, items: number, how: SweepHow, gain: number): void;
+  onDash?(h: House, p: P, st: RuleState): void; // having this hook (and p.push) is what makes Dash available
   onTopple?(h: House, p: P, st: RuleState): void; // before the reset
   onPlace?(h: House, p: P, st: RuleState): void;
   /** factor on income; exactly 0 = pushing is stopped for now (the automation looks past it) */
@@ -286,6 +312,8 @@ export interface Rule<P = unknown> {
   catWorks?(h: House, p: P, st: RuleState, post: PostState): boolean;
   /** factor on the effect of a cat, before the Stare exponent */
   effect?(h: House, p: P, st: RuleState, post: PostState): number;
+  /** factor on the bonus (effect - 1) of a cat */
+  bonus?(h: House, p: P, st: RuleState, post: PostState): number;
   priceCut?(h: House, p: P, st: RuleState, goods: number): number;
   itemCap?(h: House, p: P, st: RuleState, goods: number): number;
   rubbleExp?(h: House, p: P, st: RuleState, goods: number, exp: number): number;
@@ -294,10 +322,34 @@ export interface Rule<P = unknown> {
   /** savings above this are lost */
   cashCap?(h: House, p: P, st: RuleState, income: number): number;
   blockBuy?(h: House, p: P, st: RuleState, goods: number): Reason | null;
-  blockSweep?(h: House, p: P, st: RuleState, goods: number): Reason | null;
-  blockPlace?(h: House, p: P, st: RuleState, post: Placement): Reason | null;
+  /** how = 'chain': only what stops Sweeps caused by rules as well (water, no Sweeps at all), not turns and nights */
+  blockSweep?(h: House, p: P, st: RuleState, goods: number, how: SweepHow): Reason | null;
+  /** `plan` = the whole arrangement this placement is part of */
+  blockPlace?(h: House, p: P, st: RuleState, post: Placement, plan: Plan): Reason | null;
   blockTopple?(h: House, p: P, st: RuleState): Reason | null;
   sweepIsFree?(h: House, p: P, st: RuleState): boolean;
+  /** Zoomies this rule can fill, above the bank (Always Landing) */
+  zoomCap?(h: House, p: P, st: RuleState): number;
+  /**
+   * Knead starts full and loses steps by the shelf, not by the cat: how many it has lost here (Fresh Dough).
+   * With this hook every "starts N steps higher" raises the cap by N instead.
+   */
+  kneadLost?(h: House, p: P, st: RuleState, goods: number): number;
+  // Advice for the automation. A rule that makes a machine play badly tells it how a sensible player behaves.
+  /** purchase actions cost something here: buy in batches, not before `from` (goal shelf excepted); left = actions that remain, if few */
+  buyCare?(h: House, p: P, st: RuleState): { from: HouseTime; left?: number };
+  /** a Sweep closes something for good: only in the last seconds before the Topple */
+  sweepLate?(h: House, p: P, st: RuleState): number;
+  /** true = no Packing in this house */
+  blockPack?(h: House, p: P): boolean;
+  /** how many more items may stand in the house, and how many in total */
+  room?(h: House, p: P, st: RuleState): { left: number; all: number };
+  /** Sweeps that are still missing before a Topple is allowed (Exactly Six) */
+  sweepsOwed?(h: House, p: P, st: RuleState): number;
+  /** a level the player should watch: the noise of Vacuum Day */
+  gauge?(h: House, p: P, st: RuleState, now: HouseTime): { value: number; max: number };
+  /** the other half of a cycle, so that plans are judged in both (tide, music). Only called on copies */
+  flip?(h: House, p: P, st: RuleState): void;
   /** what the UI draws on a shelf: 'flooded', 'next'... (text key `mark.<x>`) */
   mark?(h: House, p: P, st: RuleState, goods: number): string | null;
 }
@@ -372,6 +424,10 @@ export interface HouseSpec {
   base: Partial<Stats>;
   /** cats that may work here, already with level and quirks */
   cats: Record<CatId, CatSheet>;
+  /** temperament x level alone, without quirks: what Ditto copies. Missing = `cats` */
+  tempers?: Record<CatId, CatSheet>;
+  /** Copy the Neighbour: the arrangement the rule fixedPlan allows, in place from the start */
+  fixedPlan?: Plan;
   /** index of the loop from which a posture, the Sweep (with Zoomies) or a cat is available; missing = from the start */
   gates: Partial<Record<PostureId | 'sweep' | CatId, number>>;
   drafts: {
@@ -426,6 +482,7 @@ export interface Policy {
   /** Packing: once the rest of the top order is paid for, sweep every shelf whose rubble gets at least this high */
   packGain?: number;
   withinTopple?: number; // only when the Topple is at most this far away
+  /** Dash when the bank is full, none is running and no Sweep reaches sweepGain */
   dash: boolean;
 }
 
@@ -449,7 +506,17 @@ export interface LoopRecord {
   vacuums: number;
   postures: Partial<Record<PostureId, number>>; // most cats at once
   manyNaps: boolean; // at some time more Naps than half of the posts, rounded up
-  emptyPost: boolean;
+  emptyPost: boolean; // time has passed with an empty post
+  // for achievements
+  maxStanding: number; // items on all shelves at once
+  maxKnead: number; // highest Knead step
+  kneadsAtCap: number; // most Kneads at their cap at once
+  maxShove: number; // strongest effect of a Shove cat
+  shoveBetween: boolean; // a Shove cat between two Stares
+  sweptAll: boolean; // every shelf below the top was swept at least once
+  allNap: number; // house seconds, longest stretch with all posts on Nap
+  allStare: number;
+  fullZoom: number; // house seconds, longest stretch with a full bank
 }
 
 export interface Draft {
@@ -479,7 +546,10 @@ export interface HouseState {
   swept: number[];
   closed: boolean[];
   posts: PostState[];
+  /** what the player asked for. `posts` is what is possible of it in this loop; the rest waits (GDD 17, plan not allowed) */
+  plan: Plan;
   habits: HabitId[];
+  dropped: HabitId[]; // do not come back
   drafts: Draft[]; // waiting for a choice, oldest first; the house keeps running
   draftOpen: boolean; // the draft of the next Topple is already there (since the first top item)
   draftNo: number;
@@ -500,7 +570,10 @@ export interface HouseState {
   rec: LoopRecord; // current loop, open
   log: LoopRecord[];
   sweptTimes: number[]; // Sweeps per goods this loop
+  fullAt: HouseTime; // since when the bank is full, NEVER = it is not
+  poseAt: HouseTime; // since when all cats share the posture they share
   done: boolean;
+  lost: boolean; // done, but the time limit ran out: no reward
 }
 
 // ---------------------------------------------------------------- results and events
@@ -543,13 +616,13 @@ export type Result = { ok: true } | { ok: false; why: Reason };
 export type HouseEvent =
   | { type: 'buy'; goods: number; count: number; auto: boolean }
   | { type: 'sweep'; goods: number; items: number; gain: number; how: SweepHow }
-  | { type: 'dash' }
+  | { type: 'dash'; auto: boolean }
   | { type: 'place'; post: Placement }
   | { type: 'topple'; loop: number; record: LoopRecord; upstairs: boolean }
   | { type: 'draft'; draft: Draft }
   | { type: 'habit'; habit: HabitId; dropped: HabitId | null }
   | { type: 'rule'; source: SourceId; name: RuleName; what: string } // the Vacuum came, night fell...
-  | { type: 'houseDone' };
+  | { type: 'houseDone'; lost: boolean };
 
 // ---------------------------------------------------------------- read models of one house
 /**
@@ -583,7 +656,9 @@ export interface ShelfView {
   why: Reason | null; // why one more item cannot be bought right now
   eta: number; // game seconds until one more item is affordable; Infinity = never at this income
   factor: number;
+  gain: number; // income factor of one more item
   rubble: number;
+  sweepWhy: Reason | null; // everything except the Zoomies
   closed: boolean;
   counts: boolean;
   packed: boolean;
@@ -617,7 +692,14 @@ export interface HouseView {
   dropNeeded: boolean; // taking a card means giving up a Habit
   toppleWhy: Reason | null;
   packing: boolean; // Sweeps now pack boxes for the next loop
+  packBlockedBy: SourceId | null; // what forbids Packing here; null also where there is nothing to pack for (locked, last loop)
   clocks: { source: SourceId; left: number }[]; // rule timers, game seconds
+  gauges: { source: SourceId; value: number; max: number }[]; // noise of the Vacuum
+  dash: { push: number; left: number; why: Reason | null } | null; // null = no Dash in this house; left in game seconds
+  waiting: CatId[]; // asked for, but without a place in this loop
+  resting: CatId[]; // cats that may not be placed in this loop at all (Union Rules)
+  /** what the next Topple brings; null in the last loop. push = Topple bonus, 1 at the stairs is not worth showing */
+  reward: { shelf: number | null; need: number; posts: number; push: number; upstairs: boolean } | null;
   goalEta: number; // game seconds to the Topple at this income, the Van included
   vanLeft: number;
   leanIn: number;

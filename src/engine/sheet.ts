@@ -15,7 +15,7 @@ export const BASE_STATS: Stats = {
   kneadStep: 0.3, kneadCap: 20, kneadEvery: 10, kneadStart: 0, kneadKeep: 0, kneadFree: 0, kneadPurr: 0,
   stare: 0.5, stareFar: 0, stareSelf: 0, stareShove: 0, stareStare: 0,
   napRate: 1.5, napHalf: 10, napFull: 0, napPush: 0, napPile: 0, napStare: 0,
-  catItems: 0, alone: 1, perItem: 0, perItemSwept: 0, perSweep: 0, quartet: 1, oneMind: 0, dawn: 1, dawnSec: 60, earlySec: 60, lastLoop: 1,
+  catItems: 0, alone: 1, perItem: 0, perItemSwept: 0, perSweep: 0, quartet: 1, oneMind: 0, dawn: 1, dawnSec: 60, earlySec: 120, lastLoop: 1,
   topCut: 1, stareCut: 1, allCut: 1, highCost: 1,
   vanSec: 100, leanAfter: 600, leanEvery: 60, leanMul: 2,
 };

@@ -14,15 +14,7 @@ describe('the engine is headless and deterministic', () => {
   });
 });
 
-/** Names in RuleParams without an implementation. The house engine package empties this list; content may already use them. */
-const PENDING = [
-  'heat', 'sweepStop', 'glass', 'doors', 'wetPaint', 'noise', 'watched', 'night', 'tom', 'dash', 'noSweep', 'landing', 'dough', 'itemLimit',
-  'rotation', 'rest', 'buyStop', 'buyLimit', 'buyCooldown', 'onePosture', 'noPosture', 'exactSweeps', 'timeLimit', 'fixedPlan', 'afterSweepCut',
-  'changedPosture',
-];
-
-it('every rule that content uses exists or is on the list', () => {
+it('every rule that content uses exists', () => {
   const used = new Set(Object.values(SOURCES).flatMap((def) => Object.keys(def.rules ?? {})));
-  expect([...used].filter((r) => !(r in RULES) && !PENDING.includes(r))).toEqual([]);
-  expect(PENDING.filter((r) => r in RULES)).toEqual([]);
+  expect([...used].filter((r) => !(r in RULES))).toEqual([]);
 });

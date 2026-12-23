@@ -35,7 +35,8 @@ describe('game', () => {
 
   it('an unknown or missing action is refused, not thrown', () => {
     const g = Game.create(3);
-    expect(g.dispatch({ type: 'buyDust' })).toEqual({ ok: false, why: 'notImplemented' });
+    expect(g.dispatch({ type: 'noSuchThing' } as never)).toEqual({ ok: false, why: 'notImplemented' });
+    expect(g.dispatch({ type: 'buyDust' })).toEqual({ ok: false, why: 'locked' }); // nobody has seen the sky yet
     expect(g.dispatch({ type: 'push', hh: 2 })).toEqual({ ok: false, why: 'noHouse' });
   });
 
