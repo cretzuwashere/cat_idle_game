@@ -3,6 +3,7 @@ import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { House, type GameEvent } from '../../engine/index.ts';
 import { frame, game, onGame } from '../bridge.ts';
+import { toStep } from './steps.ts';
 
 export interface Rise { from: number; to: number; most: number; decades: number }
 export const rise = signal<Rise | null>(null);
@@ -31,6 +32,7 @@ export function hear(e: GameEvent): void {
   }
   if (e.type !== 'houseEnd' || e.hh !== 0) return;
   over = true;
+  toStep('result');
   recent = recent.filter((x) => x.t === e.t);
   news.value = recent;
   const spec = game().ended[0]?.spec;

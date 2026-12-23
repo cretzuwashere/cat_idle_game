@@ -112,7 +112,7 @@ test('a lamp and a phase have the same name in every list', async ({ page }) => 
 });
 
 // ---------------------------------------------------------------- 9
-test('an offer card: at most two times, and every button says whose seats it uses; the fast one is the main button', async ({ page }) => {
+test('an offer card: one time and one button, with the faster seats; the own seats lie in the fold', async ({ page }) => {
   await start(page, firstKeys((g) => {
     g.s.households[0]!.plan = [{ cat: 'cat_pudding', pos: 0, posture: 'shove' }]; // good, except where cats have to nap
   }));
@@ -120,21 +120,26 @@ test('an offer card: at most two times, and every button says whose seats it use
   const cards = page.getByTestId('street').getByTestId('offer');
   await expect(cards).toHaveCount(3);
   await expect(page.getByTestId('street').getByTestId('seats-known')).toHaveCount(3, { timeout: 60_000 });
-  let both = 0;
+  const minutes = (x: string) => { const [, h, m] = /(?:(\d+) h )?(\d+)(?: min)?/.exec(x)!; return Number(h ?? 0) * 60 + Number(m); };
+  let slower = 0;
   for (const card of await cards.all()) {
-    const times = await card.getByTestId('offer-times').locator('div').allTextContents();
-    expect(((await card.textContent())!.match(/≈/g) ?? []).length).toBe(times.length);
-    expect(times.length).toBeLessThanOrEqual(2);
-    expect(times.at(-1)).toContain('With your seats'); // always the time of the player's own plan
-    if (times.length === 1) { await expect(card.getByTestId('move-in')).toContainText('your seats'); continue; }
-    both++;
-    expect(times[0]).toContain('With the suggested seats');
-    expect(times[1]).toContain('With your seats');
+    await expect(card.getByTestId('offer-time')).toHaveCount(1);
+    await expect(card.getByTestId('offer-time')).toContainText(/About \d+/);
+    await expect(card.locator('button').filter({ visible: true })).toHaveCount(1); // the fold is closed
     await expect(card.getByTestId('move-in')).toHaveClass(/btn-main/);
-    await expect(card.getByTestId('move-in')).toContainText('suggested seats');
-    await expect(card.getByTestId('move-in-own')).toContainText('your seats');
+    await expect(card.locator('.offer-trait em')).toContainText('Try:');
+    const own = card.getByTestId('move-in-own');
+    if (!await own.count()) { await expect(card.getByTestId('seats-known')).not.toContainText('With your own seats'); continue; }
+    slower++;
+    await expect(own).toBeHidden();
+    await card.getByTestId('offer-more').locator('summary').click();
+    await expect(own).toBeVisible();
+    await expect(own).toContainText('your seats');
+    await expect(card.getByTestId('offer-more')).toContainText('Finish the house.'); // the stars are here too
+    const time = await card.getByTestId('seats-known').locator('p').textContent();
+    expect(minutes(time!.split('about ')[1]!)).toBeGreaterThanOrEqual(minutes((await card.getByTestId('offer-time').locator('b').textContent())!));
   }
-  expect(both).toBeGreaterThan(0);
+  expect(slower).toBeGreaterThan(0);
   expect(await tooSmall(page)).toEqual([]);
   expect(await seats(page)).toEqual([{ cat: 'cat_pudding', pos: 0, posture: 'shove' }]);
   await page.getByTestId('street').getByTestId('move-in-own').first().locator('xpath=ancestor::article').getByTestId('move-in').click();
@@ -192,10 +197,30 @@ test('helpers nobody can know yet are one line with their number', async ({ page
   expect(n).toBeGreaterThan(1);
   expect(n).toBeLessThan(Object.keys(DARES).length);
 });
-test('the first Instinct says where it came from', async ({ page }) => {
-  await start(page, firstKeys((g) => need(g.s.run.instincts.length, 'the first street has no Instinct')));
+test('the first street: Instincts, planned runs and helpers wait until it is nearly over; then the first Instinct says where it came from', async ({ page }) => {
+  const early = firstKeys((g) => { need(g.s.run.instincts.length, 'the first street has no Instinct'); need(g.dispatch({ type: 'buyKey', id: 'key_t2' }).ok, 'Helpful Human is not for sale'); });
+  await start(page, early);
   await tab(page, 'Keys');
-  await expect(page.locator('.meta')).toContainText('came with your first street');
+  await expect(page.getByTestId('purse')).toBeVisible();
+  await expect(page.getByTestId('instincts')).toHaveCount(0);
+  await tab(page, 'Street');
+  await expect(page.getByTestId('run')).toBeVisible();
+  await expect(page.getByTestId('ahead')).toHaveCount(0);
+  await expect(page.getByTestId('part-helpers')).toHaveCount(0);
+});
+test('the first street, its last house chosen: the first Instinct and the planned runs are there', async ({ page }) => {
+  await start(page, firstKeys((g) => {
+    need(g.s.run.instincts.length, 'the first street has no Instinct');
+    g.hurry = true;
+    while (g.s.run.slots.filter((x) => x.state === 'done').length < g.s.run.total! - 1) { stand(g, 0); finishHouseNow(g, 0); }
+    g.hurry = false;
+    stand(g, 0);
+    need(g.s.run.index === 1 && !g.s.run.complete, 'the first street should still be running');
+  }));
+  await tab(page, 'Keys');
+  await expect(page.getByTestId('instincts')).toContainText('came with your first street');
+  await tab(page, 'Street');
+  await expect(page.getByTestId('ahead')).toHaveCount(1);
 });
 test('an Instinct of a later run says that it was chosen', async ({ page }) => {
   await start(page, await milestone('litter-1', (g) => { clear(g); need(g.s.run.index > 1 && g.s.run.instincts.length, 'the second street should have an Instinct'); }));

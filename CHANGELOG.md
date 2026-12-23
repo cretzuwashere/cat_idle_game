@@ -2,6 +2,15 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.4.0 (2026-12-24)
+- After a house, one thing at a time: the result, then the Keys, then the next house. Every step says where its button goes.
+- The result says for each star whether it is won, a present, or missed and by how much.
+- Keys: what a Key is, a suggestion that can be taken with one tap, how to get more. All other Keys are in a fold.
+- Doors: the trait, its rule, what to try, one time and one button. The rest is in "More about this house".
+- Street: a sentence on what a street is, and a word on every house (done, you are here, queued, choose now, later).
+- The queue, the helpers and the planned runs appear only when they are of use.
+- Bubbles of the house no longer cover the titles of other pages.
+
 ## 0.3.0 (2026-12-24)
 - Push counts for the whole house: every tap warms the paws, up to ×2 on the income per second. They cool when you stop.
 - One new thing per Topple in the first house: Professor and Stare, then Zoomies and the Sweep, then the first Habit, then Dumpling and Nap. Knead waits for the second house.

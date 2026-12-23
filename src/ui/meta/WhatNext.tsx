@@ -19,6 +19,7 @@ import { LADDER } from './Sky.tsx';
 import { keysPart } from './Keys.tsx';
 import { orderName, runTitle, standing, useView, views } from './read.ts';
 import { openRun } from './RunStart.tsx';
+import { queueOpen } from './street.ts';
 
 // ---------------------------------------------------------------- decisions
 interface Decision { key: string; icon: IconId; text: string; small?: string; soft?: boolean }
@@ -50,7 +51,7 @@ export function decisions(): Decision[] {
   const bag = v.souvenirs();
   if (!bag.why && bag.list.some((x) => !x.worn && !isAway(s, x.id) && x.weight <= bag.capacity - bag.used)) out.push({ key: 'wear  ', icon: 'tour', text: t('next.wear'), soft: true });
   const offer = v.offers(true)[0];
-  if (offer && s.households[0]!.house && !s.households[0]!.queue.length && !(s.autos.includes('au_house') && s.auto.on.au_house !== false) && wayFor({ kind: 'lot', offer: offer.offer }).how === 'queue') out.push({ key: 'queue  ', icon: 'street', text: t('next.queue'), small: t('next.queue.why'), soft: true });
+  if (offer && queueOpen() && s.households[0]!.house && !s.households[0]!.queue.length && !(s.autos.includes('au_house') && s.auto.on.au_house !== false) && wayFor({ kind: 'lot', offer: offer.offer }).how === 'queue') out.push({ key: 'queue  ', icon: 'street', text: t('next.queue'), small: t('next.queue.why'), soft: true });
   for (const { id: hh, queue } of s.households) {
     if (queue.length || out.some((d) => d.key.startsWith(`house ${hh} `))) continue;
     const a = idleAdvice(hh);

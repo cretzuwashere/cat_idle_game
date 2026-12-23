@@ -25,8 +25,15 @@ test('a finished house says what it brought; the next one is chosen from three c
   const done = page.getByTestId('house-end');
   await expect(done).toContainText('★');
   await expect(done.locator('.end-stars li')).toHaveCount(3);
-  await expect(page.getByTestId('what-next').first()).toContainText('needs a house');
   const offers = page.getByTestId('next-house').getByTestId('offer');
+  await expect(offers).toHaveCount(0); // one step at a time: the result, the Keys, the doors
+  await page.getByTestId('step-go').click();
+  await expect(done).toBeHidden();
+  await expect(page.getByTestId('keys-good')).toBeVisible();
+  await expect(offers).toHaveCount(0);
+  await page.getByTestId('step-go').click();
+  await expect(page.getByTestId('keys-good')).toHaveCount(0);
+  await expect(page.getByTestId('what-next').first()).toContainText('needs a house');
   await expect(offers).toHaveCount(3);
   await expect(offers.first()).toContainText('Try:');
   await expect(page.getByText('slowest: +1')).toHaveCount(1);
@@ -470,7 +477,41 @@ test('the first house ends at the top of its page: from 1 to a big number, news 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator('.done-art')).toBeInViewport();
   await expect(page.locator('.toast')).toHaveCount(0);
+
+  // the stars: won ones first, an open one says what was missing, the present is called one
+  const stars = end.locator('.end-stars');
+  await expect(stars.locator('li')).toHaveCount(3);
+  await expect(stars).toContainText(/[23] of 3 stars/);
+  await expect(stars).toContainText('A present. This house has no rule, so its star is free.');
+  const marks = await stars.locator('li').allTextContents();
+  expect(marks.map((x) => x.includes('Missed'))).toEqual([false, false, marks.length === 3 && marks[2]!.includes('Missed')]);
+
+  // three steps, and a reload stays in each of them
+  const step = (id: string) => expect(page.getByTestId(`step-${id}`)).toHaveAttribute('aria-current', 'step');
+  await step('result');
+  await expect(page.getByTestId('step-go')).toBeInViewport();
+  await expect(page.getByTestId('offers')).toHaveCount(0);
+  await page.getByTestId('step-go').click();
+  await step('keys');
+  await expect(end).toBeHidden();
+  await expect(page.getByTestId('purse')).toContainText('A Key buys a lasting help.');
+  await expect(page.getByTestId('keys-earn')).toContainText('every house pays 2 Keys');
+  await page.reload();
+  await step('keys');
+  await page.getByTestId('keys-take').click();
+  await expect(page.getByTestId('keys-good')).toHaveCount(0);
+  await expect(page.getByTestId('keys-taken').locator('.node')).toHaveCount(2);
+  await expect(page.getByTestId('step-go')).toHaveText('Next: choose house 2');
+  await expect(page.getByTestId('step-go')).toBeInViewport();
+  await page.getByTestId('step-go').click();
+  await step('next');
+  await expect(page.getByTestId('offers')).toContainText('Choose house 2');
   await expect(page.getByTestId('offers-away')).toHaveText('The cats keep working while you are away.');
+  await page.reload();
+  await step('next');
+  await expect(page.getByTestId('steps').locator('li')).toHaveCount(3); // the numbers do not change under way
+  await expect(page.getByTestId('next-house').getByTestId('offer')).toHaveCount(3);
+  expect(await tooSmall(page)).toEqual([]);
 });
 
 test('three Keys: Helpful Human and Reflex lie on top, the tree is folded', async ({ page }) => {
@@ -483,7 +524,49 @@ test('three Keys: Helpful Human and Reflex lie on top, the tree is folded', asyn
   await good.getByTestId('key_t3').click();
   await expect(good).toHaveCount(0);
   await page.getByTestId('keys-all').locator('.fold-head').click();
-  for (const id of ['key_t2', 'key_t3']) await expect(page.getByTestId(id)).toHaveAttribute('aria-pressed', 'true');
+  for (const id of ['key_t2', 'key_t3']) await expect(page.getByTestId('keys-all').getByTestId(id)).toHaveAttribute('aria-pressed', 'true');
+});
+test('one button takes the suggested Keys together', async ({ page }) => {
+  await start(page, firstKeys());
+  await tab(page, 'Keys');
+  await page.getByTestId('keys-take').click();
+  await expect(page.getByTestId('keys-good')).toHaveCount(0);
+  await expect(page.getByTestId('keys-taken').locator('.node')).toHaveCount(2);
+  await expect(page.getByTestId('purse').locator('b').first()).toHaveText('0');
+});
+
+test('the Street: every house has its state in words, on a narrow phone too; the queue comes with the second Topple', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const words = () => page.getByTestId('street').locator('.lot').evaluateAll((list) => list.map((x) => (x as HTMLElement).innerText.replace(/[★☆]/g, '').split('\n').map((w) => w.trim()).filter((w) => w && w !== 'House').join(' ')));
+  await start(page, firstKeys((g) => stand(g, 0, 1))); // one Topple so far
+  await tab(page, 'Street');
+  await expect(page.getByTestId('street-what')).toContainText('A street is a row of houses');
+  await expect(page.getByTestId('offers-soon')).toContainText('after 2 Topples of the house you are in. So far: 1.');
+  await expect(page.getByTestId('offer')).toHaveCount(0);
+  await expect(page.getByTestId('queue')).toHaveCount(0);
+  await expect(page.getByTestId('next-queue')).toHaveCount(0);
+  expect((await words()).slice(0, 4)).toEqual(['1 done', '2 you are here', '3 later', '4 later']);
+
+  const more = await later(page, 0, (g) => stand(g, 0, 2));
+  await tab(more, 'Street');
+  await expect(more.getByTestId('offers')).toContainText('Choose house 3');
+  await expect(more.getByTestId('queue')).toHaveCount(1);
+  for (let i = 1; i <= 3; i++) {
+    await more.getByTestId('street').getByTestId('move-in').first().click();
+    await expect(more.getByTestId('queue').locator('li')).toHaveCount(i);
+  }
+  await expect(more.getByTestId('offer')).toHaveCount(0);
+  await expect(more.getByTestId('queue-full')).toContainText('3 houses wait.');
+  expect((await more.getByTestId('street').locator('.lot').evaluateAll((l) => l.map((x) => (x as HTMLElement).dataset.state))).slice(0, 6)).toEqual(['done', 'here', 'queued', 'queued', 'queued', 'later']);
+  await expect(more.locator('.lot-queued').nth(2)).toContainText('queued 3');
+  await expect(more.getByTestId('queue').locator('li').first()).toContainText(/3.*about \d+/s);
+  for (const box of await more.locator('.lot').evaluateAll((l) => l.map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.right, x.scrollWidth - x.clientWidth]; }))) {
+    expect(box[0]).toBeGreaterThanOrEqual(0);
+    expect(box[1]).toBeLessThanOrEqual(360);
+    expect(box[2]).toBeLessThanOrEqual(0); // no word is cut
+  }
+  await fine(more);
+  await more.context().close();
 });
 
 test('back to no house: the button leads to the doors', async ({ page }) => {
@@ -515,17 +598,20 @@ const queueTwo = async (page: Page) => {
   }
 };
 /** The same game in a new tab, `sec` later. */
-async function later(page: Page, sec: number): Promise<Page> {
+async function later(page: Page, sec: number, edit?: (g: Game) => void): Promise<Page> {
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
   const raw = (await page.evaluate(() => localStorage.getItem('cat_idle_game:save')))!;
+  const { state } = decode(raw);
+  const g = Game.load(state);
+  edit?.(g);
   const context = await page.context().browser()!.newContext({ viewport: page.viewportSize(), baseURL: new URL('./', page.url()).href });
   const next = await context.newPage();
-  await start(next, decode(raw).state, sec);
+  await start(next, edit ? g.s : state, sec);
   return next;
 }
 
 test('after house 1 two houses are queued; the cats work on both while nobody is there, and when both are over the page says so', async ({ page }) => {
-  await start(page, firstKeys((g) => stand(g, 0, 1))); // house 2 is in its second loop
+  await start(page, firstKeys((g) => stand(g, 0, 2))); // house 2 is in its third loop: from here on there is a queue
   await tab(page, 'Street');
   await expect(page.getByTestId('next-queue').first()).toContainText('Queue houses, and the cats go on while you are away.');
   await queueTwo(page);

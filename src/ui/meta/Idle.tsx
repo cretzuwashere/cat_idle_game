@@ -37,7 +37,7 @@ export function idleAdvice(hh: HouseholdId): Advice | null {
     const job = s.run.jobs.findIndex((_, i) => free({ kind: 'commission', job: i }));
     if (job >= 0) { const order: HouseOrder = { kind: 'commission', job }; return { hh, text: t('idle.build', { house: orderName(order) }), why: '', button: t('build'), order }; }
     const card = v.offers(true)[0];
-    if (card && free({ kind: 'lot', offer: card.offer })) return { hh, text: t('idle.lot'), why: '', button: t('offers'), to: 'street' };
+    if (card && free({ kind: 'lot', offer: card.offer })) return { hh, text: t('idle.lot'), why: '', button: t('offers.any'), to: 'street' };
     const tower: HouseOrder = { kind: 'tower' };
     const no = v.whyBuild(hh, tower);
     if (!no) return { hh, text: t('idle.tower'), why: t('tower.note'), button: t('build'), order: tower };

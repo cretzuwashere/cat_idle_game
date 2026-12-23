@@ -1,6 +1,8 @@
 // Which Keys to take first. Not only what can be paid: what helps the next house.
-import type { KeyId } from '../../engine/index.ts';
+import { isAway, type KeyId } from '../../engine/index.ts';
 import { BRANCH_PAIRS, KEYS } from '../../content/index.ts';
+import { game } from '../bridge.ts';
+import { views } from './read.ts';
 
 export interface Ring {
   left: number;
@@ -39,4 +41,14 @@ export function suggest(ring: Ring): KeyId[] {
     left -= cost;
   }
   return out;
+}
+
+/** The same for the game as it is now. */
+export function spendable(): KeyId[] {
+  const { s } = game();
+  const k = views().keys();
+  if (k.why || isAway(s, 'key_') || s.run.kind === 'first') return [];
+  const bag = views().souvenirs();
+  const bagFull = bag.list.some((x) => !x.worn && x.weight > bag.capacity - bag.used);
+  return suggest({ left: k.left, owned: s.run.tree, why: (id) => k.nodes.find((n) => n.id === id)?.why ?? null, autos: s.autos, bagFull });
 }

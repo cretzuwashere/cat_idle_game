@@ -11,10 +11,11 @@ import { Icon } from '../shell/Icon.tsx';
 import { Switch } from '../shell/Settings.tsx';
 import { Sheet } from '../shell/Sheet.tsx';
 import { toast } from '../toasts.ts';
-import { hhName, send, wayFor } from './build.tsx';
-import { Do, Sure, Tag } from './parts.tsx';
+import { aboutTime, hhName, send, timeOf, wayFor } from './build.tsx';
+import { Do, Emblem, Sure, Tag } from './parts.tsx';
 import { go, jobWord, orderName, standing, useView, views, tooEarly } from './read.ts';
 import { IdleAdvice } from './Idle.tsx';
+import { lotOf, lotStates } from './street.ts';
 import { etaText, houseEta } from '../times.ts';
 
 export const household = signal<HouseholdId | null>(null);
@@ -83,16 +84,29 @@ function Work({ hh }: { hh: HouseholdId }) {
 }
 
 export function Queue({ hh }: { hh: HouseholdId }) {
-  const v = useView(() => { const h = views().households()[hh]!; return { size: h.queueSize, list: h.queue.map((o) => orderName(o)) }; });
+  const v = useView(() => {
+    const h = views().households()[hh]!;
+    const lots = lotStates(false);
+    const row = (o: QueuedOrder) => {
+      const lot = lotOf(o);
+      const job = o.kind === 'commission' ? game().s.run.jobs[o.job]?.major : null;
+      return { what: orderName(o), number: lot < 0 ? null : lots.find((x) => x.lot === lot)?.address ?? null, majors: o.kind === 'lot' ? o.offer.majors : job ? [job] : [], sec: o.kind === 'lot' ? timeOf(o.offer) : null };
+    };
+    return { size: h.queueSize, list: h.queue.map(row) };
+  });
   const set = (f: (q: QueuedOrder[]) => QueuedOrder[]) => go({ type: 'queue', hh, orders: f([...game().s.households[hh]!.queue]) });
   if (!v.size) return null;
+  const full = v.list.length >= v.size;
   return (
-    <section>
+    <section class="queue-box">
       <h3>{t('queue')} <span class="chip num">{t('ofAll', { n: v.list.length, all: v.size })}</span></h3>
-      {!v.list.length && <p class="note">{t('queue.empty', { n: v.size })}</p>}
+      <p class="note" data-testid={full ? 'queue-full' : 'queue-note'}>{full ? t('queue.full', { n: v.list.length }) : t(v.list.length ? 'queue.what' : 'queue.empty', { n: v.size })}</p>
       <ol class="queue" data-testid="queue">
-        {v.list.map((what, i) => (
-          <li key={`${i} ${what}`} class="row"><span class="story">{i + 1}. {what}</span>
+        {v.list.map(({ what, number, majors, sec }, i) => (
+          <li key={`${i} ${what}`} class="row">
+            <span class="queue-no num">{number === null ? <Icon id="clock" size={18} /> : <><span class="sr">{t('lot.house')} </span>{number}</>}</span>
+            {majors.slice(0, 2).map((id) => <Emblem key={id} id={id} size={34} />)}
+            <span class="queue-what"><b class="story">{what}</b><small>{majors.map(name).join(', ')}{sec !== null && <>{majors.length > 0 && ' · '}<span>{t('queue.time', { time: aboutTime(sec) })}</span></>}</small></span>
             <span class="btn-row">
               {i > 0 && <button class="btn btn-bare" aria-label={t('queue.up', { what })} onClick={() => set((q) => { const [x] = q.splice(i, 1); q.splice(i - 1, 0, x!); return q; })}><Icon id="up" /></button>}
               <button class="btn btn-bare" aria-label={t('queue.drop', { what })} onClick={() => set((q) => q.filter((_, j) => j !== i))}><Icon id="close" /></button>

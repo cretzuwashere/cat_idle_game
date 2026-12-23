@@ -1,7 +1,7 @@
 // Who builds what: the household a tap on "Move in" or "Build" speaks for, and what happens when it is busy (the queue).
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { canQueue, metaStats, type HouseholdId, type HouseOrder, type JobView, type MetaViews, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
+import { canQueue, isTimed, metaStats, type HouseholdId, type HouseOrder, type JobView, type MetaViews, type OfferView, type Plan, type QueuedOrder } from '../../engine/index.ts';
 import { BALANCE } from '../../content/index.ts';
 import { fmtTime } from '../../format.ts';
 import { houseName, ruleAt, starRule } from '../../text/content.ts';
@@ -14,6 +14,7 @@ import { toast } from '../toasts.ts';
 import { Bar, Beads, Do, Emblem, New, Pips, Section, Stars, Tag } from './parts.tsx';
 import { go, jobWord, orderName, runPace, runRule, standing, useView, views } from './read.ts';
 import { etaText, houseEta } from '../times.ts';
+import { lotStates, QUEUE_FROM, queueOpen } from './street.ts';
 import { openTable } from './Table.tsx';
 
 export const hhName = (id: number): string => t(id === 0 ? 'household.front' : id === 3 ? 'household.half' : 'household.side', { n: id });
@@ -97,17 +98,21 @@ export function Hands({ order }: { order: HouseOrder }) {
 
 // ---------------------------------------------------------------- the cards
 export function Offers() {
-  const { list, rerolls } = useView(() => {
+  const { list, rerolls, number } = useView(() => {
     const offers = views().offers(true);
     const { run } = game().s;
     const slot = offers.length ? run.slots[offers[0]!.offer.lot] : null;
-    return { list: offers, rerolls: slot ? slot.rerolls : 0 };
+    return { list: offers, rerolls: slot ? slot.rerolls : 0, number: lotStates(true).find((x) => x.lot === offers[0]?.offer.lot)?.address ?? 0 };
   });
-  const way = useView(() => { const o = views().offers(true)[0]; const w = o && wayFor({ kind: 'lot', offer: o.offer }, wanted.value); return { queue: w?.how === 'queue', full: w?.why === 'limit', who: hhName(w?.hh ?? 0) }; });
+  const way = useView(() => { const o = views().offers(true)[0]; const w = o && wayFor({ kind: 'lot', offer: o.offer }, wanted.value); return { queue: w?.how === 'queue', full: w?.why === 'limit', who: hhName(w?.hh ?? 0), open: queueOpen(), topples: game().houses[0]?.s.log.length ?? 0, hands: o ? hands({ kind: 'lot', offer: o.offer }).length : 0 }; });
   if (!list.length) return null;
   const corner = list[0]!.offer.kind !== 'lot';
-  // nothing can be chosen now, so there is nothing to compare
+  if (way.queue && !way.open) {
+    return <Section id="offers" testid="offers-soon" title={t('offers.soon', { n: number })}><p class="note">{t('offers.soon.when', { all: QUEUE_FROM, n: way.topples })}</p></Section>;
+  }
+  // nothing can be chosen now, so there is nothing to compare; with one household the queue below says so itself
   if (way.full) {
+    if (way.hands < 2) return null;
     return (
       <Section id="offers" testid="offers" title={t('offers.later')}>
         <Hands order={{ kind: 'lot', offer: list[0]!.offer }} />
@@ -116,8 +121,8 @@ export function Offers() {
     );
   }
   return (
-    <Section id="offers" testid="offers" title={t(corner ? `offers.${list[0]!.offer.kind}` : way.queue ? 'offers.forQueue' : 'offers')} note={t(corner ? 'offers.cornerNote' : 'offers.note')}
-      end={<More lot={list[0]!} rerolls={rerolls} />}>
+    <Section id="offers" testid="offers" title={corner ? t(`offers.${list[0]!.offer.kind}`) : t('offers', { n: number })}
+      note={[t(corner ? 'offers.cornerNote' : 'offers.note'), way.queue && t('offers.forQueue')].filter(Boolean).join(' ')} end={<More lot={list[0]!} rerolls={rerolls} />}>
       <Hands order={{ kind: 'lot', offer: list[0]!.offer }} />
       <div class="offer-list">{list.map((x) => <OfferCard key={x.offer.seed} x={x} />)}</div>
       <p class="note" data-testid="offers-away">{t('offers.away')}{way.queue && ` ${t('offers.queue')}`}</p>
@@ -154,34 +159,35 @@ function useSeats(offer: OfferView['offer'], timed: boolean, plan: string): Seat
   return found.value;
 }
 
-/**
- * Times and buttons of a card: never more than two times, and each button says which one it leads to. The faster one is the main button.
- * One time where nobody has to choose. Nothing below moves when the answer comes: the last line keeps the height of a button.
- */
-function MoveIn({ x }: { x: OfferView }) {
+/** "55 min": nobody plans a house by the second. */
+export const aboutTime = (sec: number): string => (sec < 3570 ? t('minutes', { n: Math.max(1, Math.round(sec / 60)) }) : fmtTime(sec));
+/** What a card said when its house was queued: the same number stands in the queue. After a reload it is the time with good seats. */
+const told = new Map<number, number>();
+export const timeOf = (o: OfferView['offer']): number | null => told.get(o.seed) ?? (isTimed(o) && o.estimate > 0 ? o.estimate : null);
+
+/** One time and one button: with the seats that suit the house when they are faster, else with your own. */
+function MoveIn({ x, v, plan }: { x: OfferView; v: Seats; plan: string }) {
   const { offer, timed } = x;
-  // the seats are those of the front house; another household sits down as it is used to
-  const plan = useView(() => (wayFor({ kind: 'lot', offer }, wanted.value).hh === 0 ? JSON.stringify(game().s.households[0]!.plan) : '[]'));
-  const v = useSeats(offer, timed, plan);
-  const own = plan !== '[]';
+  const better = plan !== '[]' && v?.suggested;
   const order: HouseOrder = { kind: 'lot', offer };
-  const better = own && v?.suggested;
-  const time = (sec: number) => `≈ ${fmtTime(sec)}`;
+  const sec = !timed || (plan !== '[]' && v === undefined) ? null : better ? better.sec : v ? v.sec : offer.estimate;
+  if (sec !== null) told.set(offer.seed, sec);
   return (
     <>
-      <dl class="offer-times" data-testid="offer-times">
-        {better && <div class="best"><dt>{t('offers.suggested')}</dt><dd class="num">{time(better.sec)}</dd></div>}
-        <div><dt>{t(own && v ? 'offers.own' : 'offers.time')}</dt><dd class="num">{!timed || (own && v === undefined) ? '…' : time(v ? v.sec : offer.estimate)}</dd></div>
-      </dl>
-      {better
-        ? <Build order={{ ...order, plan: better.plan }} main testid="move-in" seats={t('seats.suggested')}>{t('moveIn')}</Build>
-        : <Build order={order} main testid="move-in" {...(own ? { seats: t('seats.own') } : {})}>{t('moveIn')}</Build>}
-      {own && (
-        <div class="offer-other" data-testid={v === undefined ? undefined : 'seats-known'}>
-          {better ? <Build order={order} testid="move-in-own" seats={t('seats.own')}>{t('moveIn')}</Build> : v !== undefined && <p class="offer-small">{t(v && !v.fits ? 'offers.reseat' : 'offers.fits')}</p>}
-        </div>
-      )}
+      <p class="offer-time" data-testid="offer-time">{t('offers.time')} <b class="num">{sec === null ? '…' : aboutTime(sec)}</b>{x.slowest && <small><Icon id="key" size={14} />{t('offers.slowest')}</small>}</p>
+      <Build order={{ ...order, ...(better ? { plan: better.plan } : {}) }} main testid="move-in">{t('moveIn')}</Build>
     </>
+  );
+}
+/** In the fold: how the cats sit there, and the way in with your own seats when those are the slower ones. */
+function OwnSeats({ x, v }: { x: OfferView; v: Seats }) {
+  if (!v) return null;
+  if (!v.suggested) return <p data-testid="seats-known">{t(v.fits ? 'offers.fits' : 'offers.reseat')}</p>;
+  return (
+    <div class="offer-own" data-testid="seats-known">
+      <p>{t('offers.seats', { time: aboutTime(v.sec) })}</p>
+      <Build order={{ kind: 'lot', offer: x.offer }} testid="move-in-own" seats={t('seats.own')}>{t('moveIn')}</Build>
+    </div>
   );
 }
 
@@ -200,25 +206,32 @@ function OfferCard({ x }: { x: OfferView }) {
   const run = useView(() => runRule(game().s.run)); // said once, above the cards
   const card = useRef<HTMLElement>(null);
   useEffect(() => onScreen(card.current!, offer.seed), [offer.seed]);
+  // the seats are those of the front house; another household sits down as it is used to
+  const plan = useView(() => (wayFor({ kind: 'lot', offer }, wanted.value).hh === 0 ? JSON.stringify(game().s.households[0]!.plan) : '[]'));
+  const v = useSeats(offer, x.timed, plan);
   const extra = [...recipe.laws, ...recipe.customs, ...(recipe.bylaw ? [recipe.bylaw] : [])].filter((id) => !run.includes(id));
+  const also = [...offer.minors, ...extra];
   return (
     <article class="offer" data-testid="offer" ref={card}>
-      <header><h3 class="story">{houseName(offer.name)}</h3><Pips n={offer.pips} /></header>
+      <header><h3 class="story">{houseName(offer.name)}</h3></header>
       {offer.majors.map((id) => (
         <div key={id} class="offer-trait"><Emblem id={id} size={44} /><p><b>{name(id)}</b> <New id={id} /><br />{ruleAt(id, runPace())}<em>{entry(id).hint && t('hintLine', { hint: entry(id).hint! })}</em></p></div>
       ))}
       {!offer.majors.length && <p class="offer-trait">{t('offers.plain')}</p>}
       {offer.turns && <p class="offer-small">{t('offers.turns')}</p>}
-      {offer.minors.map((id) => <p key={id} class="offer-small"><Emblem id={id} size={20} /><span><b>{name(id)}.</b> {ruleAt(id, runPace())}</span></p>)}
-      {extra.length > 0 && <p class="offer-small muted-ink">{t('offers.also', { list: extra.map(name).join(', ') })}</p>}
-      <dl class="offer-facts">
-        <div><dt>{t('done.keys')}</dt><dd class="num"><Icon id="key" size={16} />{x.ready ? offer.keys : '…'}{x.slowest && <small>{t('offers.slowest')}</small>}</dd></div>
-        <div><dt>{t('offers.best')}</dt><dd><Stars n={x.bestStars} /></dd></div>
-      </dl>
-      <details class="offer-stars"><summary>{t('offers.stars')}</summary>
+      {also.length > 0 && <p class="offer-small">{t('offers.also', { list: also.map(name).join(', ') })}</p>}
+      <MoveIn x={x} v={v} plan={plan} />
+      <details class="offer-more" data-testid="offer-more"><summary>{t('offers.more')}</summary>
+        {offer.minors.map((id) => <p key={id} class="offer-small"><Emblem id={id} size={20} /><span><b>{name(id)}.</b> {ruleAt(id, runPace())}</span></p>)}
+        <dl class="offer-facts">
+          <div><dt>{t('done.keys')}</dt><dd class="num"><Icon id="key" size={16} />{x.ready ? offer.keys : '…'}</dd></div>
+          <div><dt>{t('offers.pips')}</dt><dd><Pips n={offer.pips} /></dd></div>
+          <div><dt>{t('offers.best')}</dt><dd><Stars n={x.bestStars} /></dd></div>
+        </dl>
+        <p>{t('offers.stars')}</p>
         <ol><li>{t('star.1')}</li><li>{t('star.2', { time: fmtTime(x.par) })}</li><li>{thirdStar(offer.majors)}</li></ol>
+        <OwnSeats x={x} v={v} />
       </details>
-      <MoveIn x={x} />
     </article>
   );
 }
@@ -263,16 +276,18 @@ export function RunProgress() {
   const r = useView(() => {
     const x = views().run();
     const o = views().offers(true)[0];
-    const full = !!o && wayFor({ kind: 'lot', offer: o.offer }).why === 'limit'; // then no house is being chosen
-    return { full, kind: x.kind, index: x.index, lots: x.lots, complete: x.complete, jobs: x.commissions, light: x.moonlight, lamps: x.lamps, open: x.total === null };
+    const way = o ? wayFor({ kind: 'lot', offer: o.offer }).how : 'no';
+    return { kind: x.kind, lots: lotStates(way === 'now' || (way === 'queue' && queueOpen())), jobs: x.commissions, light: x.moonlight, lamps: x.lamps };
   });
   if (r.kind === 'moon' || r.kind === 'finale' || r.kind === 'first') return null;
   return (
     <div class="run-progress" data-testid="run-progress">
       <ol class="lots" aria-label={t('lots')}>
-        {r.lots.map((l, i) => (
-          <li key={i} class={`lot${l.done ? ' lot-done' : l.queued ? ' lot-queued' : l.current ? (r.lots.findIndex((x) => x.current) === i ? ' lot-now' : r.full ? '' : ' lot-next') : ''}${l.corner ? ' lot-corner' : ''}`} title={`${l.name ? houseName(l.name) : t('house.lot', { n: l.address })}${l.queued ? `, ${t('inQueue')}` : ''}`}>
-            <Icon id={l.corner ? 'town' : 'house'} size={l.corner ? 26 : 22} /><span class="num">{l.address}</span>{l.done && <Stars n={l.stars} />}{l.queued && <Icon id="clock" size={12} />}
+        {r.lots.map((l) => (
+          <li key={l.lot} class={`lot lot-${l.state}${l.corner ? ' lot-corner' : ''}`} title={l.name ? houseName(l.name) : undefined} data-state={l.state}>
+            <span class="lot-head"><Icon id={l.corner ? 'town' : 'house'} size={18} /><span class="sr">{t('lot.house')} </span><b class="num">{l.address}</b></span>
+            <span class="lot-word">{t(`lot.${l.state}`, { n: l.n ?? 0 })}</span>
+            {l.state === 'done' && <Stars n={l.stars} />}
           </li>
         ))}
       </ol>

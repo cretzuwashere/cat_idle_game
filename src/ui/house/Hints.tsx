@@ -4,6 +4,7 @@ import type { Game, HouseView } from '../../engine/index.ts';
 import { t } from '../../text/index.ts';
 import { act, counter, frame, game, house, progress, shown } from '../bridge.ts';
 import { change, settings } from '../settings.ts';
+import { tab } from '../registry.ts';
 import { hinting } from '../toasts.ts';
 import { sheet, unlocked, whyRead } from './model.ts';
 
@@ -27,7 +28,7 @@ const HINTS: HintDef[] = [
   { id: 'sweep', at: 'sweep', when: (v) => unlocked(v, 'sweep') && v.loop <= 2 && v.shelves[0]!.items > 3, done: () => false, sec: 16 },
   { id: 'paws', at: 'push', when: (v) => first(v) && v.loop === 1 && v.loopTime > 6, done: (v) => v.paws >= 1.5, sec: 25 },
   { id: 'max', at: 'amount', when: (v) => v.loop >= 1 && v.loopTime > 45, sec: 12 },
-  { id: 'full', at: 'zoom', when: (v) => unlocked(v, 'sweep') && v.zoom >= 1, done: (v) => v.zoom < 1, sec: 25 },
+  { id: 'full', at: 'zoom', when: (v) => unlocked(v, 'sweep') && v.zoom >= 1 && v.shelves.some((s) => s.items >= 8), done: (v) => v.zoom < 1, sec: 25 },
   { id: 'nap', at: 'cats', when: (v) => first(v) && unlocked(v, 'nap') && v.loopTime > 90, done: (v) => v.cats.some((c) => c.posture === 'nap'), sec: 16 },
   { id: 'second', at: 'cats', when: (v) => first(v) && v.loop === 1 && v.cats.length < v.posts, done: (v) => v.cats.length >= v.posts, sec: 40 },
   { id: 'packing', at: 'goal', when: (v) => v.packing, sec: 20 },
@@ -74,7 +75,7 @@ effect(() => {
 /** Put next to the thing; it floats over the page and never moves anything. */
 export function Hint({ at }: { at: string }) {
   const id = active.value?.id;
-  if (!id || anchor.value !== at) return null;
+  if (!id || anchor.value !== at || tab.value !== 'house') return null; // the head is on every page, what it talks about is not
   return (
     <div class={`hint hint-${at.split('-')[0]}`} role="status" data-testid="hint">
       <button onClick={() => read(id)}>{t(`hint.${id}`)}<span class="sr"> {t('close')}</span></button>

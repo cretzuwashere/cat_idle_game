@@ -132,7 +132,7 @@ test('one item before the end the buttons say what they do to the clock', async 
 });
 
 test('the hint on the Zoomies bar wraps on every phone', async ({ page }) => {
-  await openWith(page, played(90, { until: (g) => g.view(0)?.loop === 1 && g.view(0)!.zoom >= 1 && g.view(0)!.loopTime > 20 }), { hints: HINTS.filter((x) => x !== 'full') });
+  await openWith(page, played(90, { until: (g) => g.view(0)?.loop === 2 && g.view(0)!.zoom >= 1 && g.view(0)!.shelves.some((x) => x.items >= 8), edit: (g) => { g.s.households[0]!.house!.zoom = 2; } }), { hints: HINTS.filter((x) => x !== 'full') });
   await expect(page.locator('.hint-zoom')).toBeVisible();
   for (const width of phone(page) ? [412, 390, 360, 320] : [1280]) {
     await page.setViewportSize({ width, height: 800 });

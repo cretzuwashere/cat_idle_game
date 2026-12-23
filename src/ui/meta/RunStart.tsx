@@ -12,6 +12,7 @@ import { toast } from '../toasts.ts';
 import { TreeCards } from './KeyTree.tsx';
 import { Do, Emblem, Fold, Pick, Section, Tag, whyText } from './parts.tsx';
 import { go, runTitle, useView, views, whyRunOrder } from './read.ts';
+import { nextStreetNear } from './street.ts';
 import { showStar } from './Map.tsx';
 import { LADDER } from './Sky.tsx';
 import { TownGrid } from './TownGrid.tsx';
@@ -246,9 +247,9 @@ export function Luggage({ form, ring, why }: { form: Bag; ring: number; why: (ki
 export function Ahead() {
   const v = useView(() => {
     const { next, complete } = views().run();
-    return { list: next.planned.map((o) => ({ kind: o.kind, rule: 'law' in o && o.law ? o.law : 'customs' in o ? o.customs[0]! : '' })), ahead: next.ahead, complete, first: game().s.run.kind, next: next.options[0]!.kind };
+    return { list: next.planned.map((o) => ({ kind: o.kind, rule: 'law' in o && o.law ? o.law : 'customs' in o ? o.customs[0]! : '' })), ahead: next.ahead, complete, near: nextStreetNear(), first: game().s.run.kind, next: next.options[0]!.kind };
   });
-  if (v.first === 'first' || v.first === 'finale' || v.first === 'moon' || (v.complete && !v.list.length)) return null;
+  if (!v.near || v.first === 'first' || v.first === 'finale' || v.first === 'moon' || (v.complete && !v.list.length)) return null;
   const full = v.list.length >= v.ahead;
   const byHand = v.next === 'moon' || v.next === 'finale';
   return (

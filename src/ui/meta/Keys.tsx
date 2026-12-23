@@ -1,7 +1,8 @@
 // The kit: Keys, souvenirs, Instincts, and whole kits in Packed Bags.
 import { signal, useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { isAway, type KeyId, type Kit, type SouvenirId } from '../../engine/index.ts';
-import { KEYS } from '../../content/index.ts';
+import { BALANCE, KEYS } from '../../content/index.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
 import { Sheet } from '../shell/Sheet.tsx';
@@ -11,7 +12,8 @@ import { Node, TreeCards } from './KeyTree.tsx';
 import { Do, Fold, New, Parts, Pick, Pic, Section, Sure, Thing, useLook } from './parts.tsx';
 import { go, isNew, useView, views } from './read.ts';
 import { Luggage } from './RunStart.tsx';
-import { suggest } from './suggest.ts';
+import { nextStreetNear } from './street.ts';
+import { spendable } from './suggest.ts';
 
 export const keysPart = signal('tree');
 
@@ -37,41 +39,55 @@ export function Keys() {
 }
 
 function Tree() {
+  const v = useView(() => ({ instincts: nextStreetNear() ? game().s.run.instincts : [], first: game().s.run.kind === 'litter' && game().s.run.index === 1 }));
+  return (
+    <KeyRing>
+      {v.instincts.length > 0 && <Section title={t('instincts')} note={t(v.first ? 'instincts.first' : 'instincts.note')} testid="instincts"><div class="things">{v.instincts.map((id) => <Thing key={id} id={id} />)}</div></Section>}
+    </KeyRing>
+  );
+}
+
+/** What a Key is, the ones that help most now, how to earn more, and all of them. On the Keys tab, and as a step after a house. */
+export function KeyRing({ children }: { children?: ComponentChildren }) {
   const v = useView(() => {
     const k = views().keys();
-    const { run, permanentKeys, autos } = game().s;
-    const bag = views().souvenirs();
-    const bagFull = bag.list.some((x) => !x.worn && x.weight > bag.capacity - bag.used);
-    const away = isAway(game().s, 'key_');
-    const good = k.why || away || run.kind === 'first' ? [] : suggest({ left: k.left, owned: run.tree, why: (id) => k.nodes.find((n) => n.id === id)?.why ?? null, autos, bagFull });
-    return { ...k, good, away, first: run.kind === 'litter' && run.index === 1, tree: run.tree, kept: permanentKeys, instincts: run.instincts, kind: run.kind };
+    const { run, permanentKeys } = game().s;
+    return { ...k, good: spendable(), away: isAway(game().s, 'key_'), tree: run.tree, kept: permanentKeys, street: run.kind === 'litter' };
   });
   const why = Object.fromEntries(v.nodes.map((n) => [n.id, n.why]));
   const spent = v.tree.some((id) => !v.kept.includes(id));
   const folded = useSignal(v.good.length > 0); // decided when the page opens: it does not jump open after the last purchase
+  const taken = useSignal<KeyId[]>([]); // on this page, since it was opened
+  const buy = (id: KeyId): boolean => { const { ok } = go({ type: 'buyKey', id }); if (ok) taken.value = [...taken.value, id]; return ok; };
   const flip = (id: KeyId) => {
     if (v.tree.includes(id)) { toast({ kind: 'news', text: `${name(id)}: ${rule(id)}`, key: 'node' }); return; }
     const no = why[id];
     if (no === 'order' || no === 'exclusive') toast({ kind: 'refused', text: t(`keys.${no}`), key: 'refused' });
     else if (no === 'cost') toast({ kind: 'refused', text: t('keys.cost', { n: KEYS[id]!.cost - v.left }), key: 'refused' });
-    else go({ type: 'buyKey', id });
+    else buy(id);
   };
+  const yours = taken.value.filter((id) => v.tree.includes(id));
+  const { house, slowest, star3 } = BALANCE.keys;
+  const list = (ids: readonly KeyId[], on: boolean) => <ul class="tree tree-good">{ids.map((id) => <Node key={id} id={id} on={on} why={null} kept={false} onFlip={flip} />)}</ul>;
   useLook(['sy_houses']);
   return (
     <>
       <section class="panel meta-panel purse" data-testid="purse">
         <p class="purse-left"><Pic name="keys" size={30} /><b class="num">{v.left}</b> {t('keys.left')}</p>
-        <p class="note">{t(v.away ? 'keys.away' : v.why ? 'keys.packed' : 'keys.note')}</p>
+        {v.away || v.why ? <p class="note">{t(v.away ? 'keys.away' : 'keys.packed')}</p> : <p class="keys-what">{t(v.street ? 'keys.what' : 'keys.note')}</p>}
         {v.spare > 0 && <p class="note">{t('keys.spare', { n: v.spare })}</p>}
-        {!v.why && spent && <Sure ask={t('respec.ask')} yes={t('respec.yes')} onYes={() => { if (go({ type: 'respec' }).ok) toast({ kind: 'good', text: t('respec.done') }); }}>{t('respec')}</Sure>}
+        {!v.why && spent && <Sure ask={t('respec.ask')} yes={t('respec.yes')} onYes={() => { if (go({ type: 'respec' }).ok) { taken.value = []; toast({ kind: 'good', text: t('respec.done') }); } }}>{t('respec')}</Sure>}
       </section>
+      {yours.length > 0 && <Section title={t('keys.taken')} note={t('keys.taken.note')} testid="keys-taken">{list(yours, true)}</Section>}
       {v.good.length > 0 && (
-        <Section title={t('keys.good')} note={t('keys.good.note')} testid="keys-good">
-          <ul class="tree tree-good">{v.good.map((id) => <Node key={id} id={id} on={false} why={null} kept={false} onFlip={flip} />)}</ul>
+        <Section title={t(v.good.includes('key_t2') ? 'keys.first' : 'keys.good')} note={t(v.good.includes('key_t2') ? 'keys.first.note' : 'keys.good.note', { n: v.nodes.length })} testid="keys-good">
+          {list(v.good, false)}
+          <button class="btn btn-main" onClick={() => { v.good.every(buy); }} data-testid="keys-take">{t(v.good.length > 1 ? 'keys.take' : 'keys.takeOne', { n: v.good.reduce((n, id) => n + KEYS[id]!.cost, 0) })}<Icon id="key" size={18} /></button>
         </Section>
       )}
-      {v.instincts.length > 0 && <Section title={t('instincts')} note={t(v.first ? 'instincts.first' : 'instincts.note')}><div class="things">{v.instincts.map((id) => <Thing key={id} id={id} />)}</div></Section>}
-      <Fold title={t('keys.all')} count={`${v.tree.length}/${v.nodes.length}`} open={!folded.value} testid="keys-all">
+      {!v.away && !v.why && v.street && <p class="keys-earn" data-testid="keys-earn"><Icon id="plus" size={18} /><span><b>{t('keys.earn')}</b> {t('keys.earn.how', { n: house, slow: slowest, star: star3 })}</span></p>}
+      {children}
+      <Fold title={t('keys.all', { n: v.nodes.length })} count={t('keys.have', { n: v.tree.length })} open={!folded.value} testid="keys-all">
         {() => <TreeCards owned={v.tree} kept={v.kept} why={(id) => v.why ?? why[id] ?? null} onFlip={flip} />}
       </Fold>
     </>

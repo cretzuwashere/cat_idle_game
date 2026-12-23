@@ -26,4 +26,5 @@ This repo is PUBLIC: no passwords, tokens or personal data.
 - `reports/W1.md`, `W1-rules.md` house engine; `W2.md`, `W2b.md`, `W2-api.md` outer layers and time estimates; `W3.md` content and texts; `W4.md` balance, bots, hours, known misses.
 - `reports/W5.md` house screen; `W6.md` outer screens; `W7.md` art; `W8.md` sound; `W9.md` saves; `W10.md` admin panel.
 - `reports/T1-edge.md` edge cases; `T2-feel.md` first 30 minutes; `T3-stages.md` every stage in the browser; `P1-perf.md` performance.
+- `reports/R6-R7-notes.md` the steps after a house, Keys, doors, Street (0.4.0): how they work, what is hidden until when, traps.
 - `reports/F1-feedback.md` **the owner's first real play**: every point checked, release list R1-R10, order in which systems appear.
