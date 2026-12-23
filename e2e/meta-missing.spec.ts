@@ -89,6 +89,7 @@ test('a reload while the Moon falls: the ending comes again until it was seen, t
   await expect(finale(page)).toHaveCount(0);
   await expect(page.getByTestId('book')).toBeVisible();
   await page.getByTestId('finale-again').click();
+  await expect(finale(page).getByRole('button', { name: 'Close' })).toBeFocused(); // the dialog is open: before that Escape belongs to the page
   await page.keyboard.press('Escape');
   await expect(finale(page)).toHaveCount(0);
 });

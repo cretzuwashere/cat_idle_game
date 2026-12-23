@@ -59,10 +59,9 @@ jobs:
         with:
           path: dist
 
-  # TEMPORARY (2026-12-23, D-041): the browser tests report but do not block. Put `browser` back into `needs` as soon as they are green here.
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [unit, build]
+    needs: [unit, browser, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write
