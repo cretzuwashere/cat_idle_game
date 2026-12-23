@@ -1,5 +1,5 @@
 // A native <dialog>: focus stays inside, Escape and a tap outside close it, the game goes on behind it.
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { t } from '../../text/index.ts';
 import { dialogs } from '../toasts.ts';
@@ -18,11 +18,12 @@ interface Props {
 export function Sheet({ title, onClose, children, wide, easy = true, testid }: Props) {
   const id = useId();
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => { // open before anybody can see it: a key pressed earlier would go to the page behind
     const before = document.activeElement as HTMLElement | null;
-    box.current?.showModal();
+    const dialog = box.current!;
+    dialog.showModal();
     dialogs.value++;
-    return () => { dialogs.value--; if (before?.isConnected) before.focus({ preventScroll: true }); };
+    return () => { dialogs.value--; dialog.close(); /* while it is open the page behind takes no focus */ if (before?.isConnected) before.focus({ preventScroll: true }); };
   }, []);
   return (
     <dialog

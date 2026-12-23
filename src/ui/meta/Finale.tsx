@@ -1,6 +1,6 @@
 // The Last Push: every cat once, then you. Then the Moon is on the table, and the street goes on for ever.
 import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { CatId } from '../../engine/index.ts';
 import { Moon, MoonFall, useMoonFall } from '../../art/index.tsx';
 import { fmt, fmtTime } from '../../format.ts';
@@ -45,7 +45,7 @@ function Stage({ v }: { v: View }) {
   const film = !!useMoonFall();
   const plain = useRef(false); // the plain Moon has fallen: a picture that comes later stays away
   const now = at.value;
-  useEffect(() => { box.current?.showModal(); return () => box.current?.close(); }, []);
+  useLayoutEffect(() => { box.current?.showModal(); return () => box.current?.close(); }, []);
   useEffect(() => { button.current?.focus(); }, [now]);
   // The way out never depends on the picture.
   useEffect(() => {
