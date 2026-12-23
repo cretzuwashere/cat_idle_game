@@ -106,7 +106,8 @@ export function loopTime(g: Game, hh: HouseholdId): number | null {
     const delayed = sweeps !== k.sweeps || next.eta * house.spec.pace > Math.max(0, k.eta * house.spec.pace - passed) + 1;
     if (passed > 0) next.speed = Math.max(0, Math.min(1, (k.found - found) / passed));
     if (next.speed > 0.8) next.speed = 1;
-    const held = buys !== k.buys ? !delayed : sweeps === k.sweeps;
+    const tiny = found <= shown * 1.02 + 2; // the clock was a second ahead of itself: not worth a jump, it waits
+    const held = buys !== k.buys ? !delayed || (tiny && sweeps === k.sweeps) : sweeps === k.sweeps;
     if (found > shown && held && small(found, shown)) {
       next.shown = shown;
       if (found > shown * 1.02 + 2) next.speed = 0;

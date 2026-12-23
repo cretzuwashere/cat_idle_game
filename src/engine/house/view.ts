@@ -2,6 +2,7 @@
 import type {
   CatId, CatView, Estimate, Factor, HabitId, HouseTime, HouseView, Placement, Plan, Policy, PostureId, Reason, ShelfView, SweepPreview,
 } from '../types.ts';
+import { BALANCE } from '../../content/index.ts';
 import { goalEta, itemGain } from './automation.ts';
 import { NEVER } from '../sheet.ts';
 import { MANUAL, type House } from './house.ts';
@@ -70,6 +71,7 @@ export function houseView(h: House, now: HouseTime): HouseView {
   const whyDash = h.whyDash();
   return {
     spec, loop: s.loop, loops: spec.loops.length, floor: h.loopSpec.floor, floors: spec.loops.at(-1)!.floor + 1, cash, income, zoom, zoomBank: st.zoomBank,
+    paws: 1 + BALANCE.paws.step * s.paws,
     zoomEta: zoom >= st.zoomBank || h.charge <= 0 ? Infinity : ((Math.floor(zoom) + 1 - zoom) / h.charge) * pace,
     shelves, cats, posts: h.loopSpec.posts, habits: s.habits, draft: s.drafts[0] ?? null, dropNeeded: h.dropNeeded, toppleWhy: h.whyTopple(),
     packing: h.packing, packBlockedBy: h.packBlockedBy,

@@ -135,6 +135,7 @@ function scene(house: House, share: number, steps: number): House {
     s.highest[g] = s.items[g]!;
   }
   s.stopAt = s.dawnAt = s.earlyAt = s.at;
+  s.paws = 0;
   st.kneadStart = Math.max(st.kneadStart, Math.min(steps, st.kneadCap));
   return h;
 }

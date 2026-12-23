@@ -215,6 +215,11 @@ html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is emp
 /* ---- below the thumb */
 .action-bar { position: sticky; bottom: calc(var(--below, 0px) + env(safe-area-inset-bottom)); z-index: 15; display: flex; align-items: center; gap: var(--s-2); height: var(--bar); margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-3); background: linear-gradient(var(--wood-light) 0 3px, var(--wood-dark) 3px 6px, var(--night-900) 6px); }
 .push { padding: 0 var(--s-3); touch-action: manipulation; }
+.push { position: relative; overflow: hidden; }
+.push > :not(.push-warm) { position: relative; }
+.push > span { display: grid; justify-items: start; line-height: 1.1; }
+.push small { min-width: 3.6rem; text-align: left; font-size: var(--t-xs); font-weight: 600; opacity: 0.85; }
+.push-warm { position: absolute; inset: 0; background: var(--lamp-2, #ffb35c); opacity: 0.38; transform-origin: left; }
 .push:active { transform: translateY(2px) scale(0.97); }
 .push.btn-main { flex: 1; }
 .topple { position: relative; }

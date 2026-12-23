@@ -62,7 +62,7 @@ const spec: Check<HouseSpec> = obj<HouseSpec>({
   cats: record(cat, catSheet),
   gates: partial(id({ shove: 0, knead: 0, stare: 0, nap: 0, sweep: 0 } as Record<string, 0>, C.CATS), int(0, 999)),
   drafts: obj({
-    pool: list(habit, true), atStart: int(0, 99), perTopple: int(0, 99), cards: int(0, 99), firstCards: int(0, 99), picks: int(1, 99),
+    pool: list(habit, true), atStart: int(0, 99), perTopple: int(0, 99), from: opt(int(0, 99)), cards: int(0, 99), firstCards: int(0, 99), picks: int(1, 99),
     keepAtMost: int(0, 999), rerolls: int(0, 999),
   }),
   tempers: opt(record(cat, catSheet)), fixedPlan: opt(plan), habits: list(habit, true),
@@ -103,7 +103,7 @@ function house(v: unknown, path: string, log: Log): HouseState | undefined {
     posts: list(obj<PostState>({ cat, pos: PLACE, posture, step: num(0, 1e6), stepAt: WHEN }, () => ({ step: 0, stepAt: NEVER }))),
     plan, habits: list(habit, true), dropped: list(habit, true),
     drafts: list(obj<Draft>({ cards: list(habit, true), picks: int(1, 99), no: COUNT, loop: int(0, 999), reroll: COUNT }, () => ({ picks: 1, reroll: 0 }))),
-    draftOpen: bool, draftNo: COUNT, rerolls: COUNT, lean: int(0, 1e6), leanAt: WHEN, vanAt: WHEN, dawnAt: WHEN, earlyAt: WHEN, stopAt: WHEN,
+    draftOpen: bool, draftNo: COUNT, rerolls: COUNT, lean: int(0, 1e6), leanAt: WHEN, vanAt: WHEN, dawnAt: WHEN, earlyAt: WHEN, paws: int(0, 99), pawsAt: WHEN, stopAt: WHEN,
     chainAt: WHEN, roundAt: WHEN, autoAt: WHEN, autoCount: COUNT, touched: bool, policy,
     rules: record(text, ruleState), rec: loopRecord(() => fresh.rec), log: list(loopRecord(() => fresh.rec)),
     fullAt: WHEN, poseAt: WHEN, done: bool, lost: bool,

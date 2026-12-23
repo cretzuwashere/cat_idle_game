@@ -15,7 +15,7 @@ const test = base.extend<{ clean: void }>({
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }, { auto: true }],
 });
-const ALL_READ = { hints: ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'max', 'full', 'nap', 'second', 'packing'] };
+const ALL_READ = { hints: ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'paws', 'max', 'full', 'nap', 'second', 'packing'] };
 /** the last item of the top shelf has just arrived */
 const fillTop = (g: Game) => { const top = g.view(0)!.shelves.find((x) => x.need !== null)!; g.s.households[0]!.house!.items[top.goods] = top.need!; };
 const phone = (page: Page) => page.viewportSize()!.width < 740;
@@ -27,7 +27,7 @@ test('the first minutes: one table, then things appear when they mean something'
   await expect(page.getByTestId('hint')).toContainText('Push the saucer');
   await expect(page.getByTestId('shelf-1')).toHaveCount(0);
   await expect(page.getByTestId('goal')).toHaveCount(0);
-  for (let i = 0; i < 6; i++) await button(page, 'Push').click();
+  for (let i = 0; i < 6; i++) await page.locator('.push').click();
   await page.clock.runFor(500);
   await expect(page.getByTestId('hint')).toContainText('Four pieces buy the next saucer');
   const stock = page.getByTestId('shelf-0').getByRole('button', { name: /^Stock/ });
@@ -115,8 +115,10 @@ test('stock one by one and Max, and the price is the one that is paid', async ({
 test('Buy all: one tap for the whole wall, and the income grows by what the button said', async ({ page }) => {
   await page.clock.install();
   await openWith(page, played(20, { edit: (g) => { g.houses[0]!.s.cash += g.houses[0]!.income * 600; } }), ALL_READ);
-  await page.clock.runFor(1000);
   const all = page.getByTestId('buy-all');
+  await expect(all).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000)); // a running clock buys again before a slow machine has looked
+  await page.clock.runFor(300);
   const said = (await all.locator('small').textContent())!;
   const n = Number(/Buy all: (\d+) items/.exec((await all.getAttribute('aria-label'))!)![1]);
   expect(n).toBeGreaterThan(3);

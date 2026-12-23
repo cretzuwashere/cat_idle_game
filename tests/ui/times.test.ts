@@ -144,7 +144,7 @@ async function label(g: Game, goods: number): Promise<number | null> {
 describe('the Topple clock, played by hand', () => {
   let purchases = 0;
   let delays = 0;
-  for (const minutes of [2, 12, 16, 25, 40, 65]) {
+  for (const minutes of [2, 12, 16, 25, 34, 65]) {
     for (const pause of [1, 24]) {
       it(`minute ${minutes}, a purchase every ${pause} s: it never goes up without a reason`, async () => {
         const g = byHand(minutes);
@@ -182,7 +182,7 @@ describe('the Topple clock, played by hand', () => {
   }
 
   it('a slow device: near the Topple the clock is asked often enough all the same', () => {
-    const g = byHand(40);
+    const g = byHand(34);
     let ms = 0;
     const slow = vi.spyOn(performance, 'now').mockImplementation(() => (ms += 400)); // every count seems to take that long
     try {
@@ -216,7 +216,7 @@ describe('the Topple clock, played by hand', () => {
     };
     /** by then the bot has often spent its Zoomies; the test needs one Sweep */
     const withZoomies = (m: number) => { const g = byHand(m); const h = g.houses[0]!; h.s.zoom = Math.max(h.s.zoom, h.st.zoomBank); h.refresh(); return g; };
-    const minute = Array.from({ length: 14 }, (_, i) => 20 + i * 2).find((m) => { const g = withZoomies(m); return sensible(g).length > 0 && bad(g) !== undefined; });
+    const minute = Array.from({ length: 34 }, (_, i) => 6 + i).find((m) => { const g = withZoomies(m); return sensible(g).length > 0 && bad(g) !== undefined; });
     need(minute, 'in no minute of house 1 a Sweep hurts');
     const g = withZoomies(minute);
     const before = loopTime(g, 0)!;
@@ -233,7 +233,7 @@ describe('the Topple clock, played by hand', () => {
 
   it('a button says what the clock does then, and asking changes nothing', async () => {
     let asked = 0;
-    for (const minutes of [2, 6, 12, 16, 25, 40, 55, 70]) {
+    for (const minutes of [2, 6, 12, 16, 25, 34, 55, 70]) {
       const goods = byHand(minutes).houses[0]!.goodsAt;
       for (const type of ['stock', 'sweep'] as const) for (const x of goods) {
         const g = byHand(minutes);

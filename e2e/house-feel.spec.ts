@@ -18,7 +18,7 @@ const test = base.extend<{ clean: void }>({
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }, { auto: true }],
 });
-const HINTS = ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'max', 'full', 'nap', 'second', 'packing', 'posture-knead', 'posture-stare', 'posture-nap'];
+const HINTS = ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'paws', 'max', 'full', 'nap', 'second', 'packing', 'posture-knead', 'posture-stare', 'posture-nap'];
 const READ = { hints: HINTS };
 const fillTop = (g: Game) => { const top = g.view(0)!.shelves.find((x) => x.need !== null)!; g.s.households[0]!.house!.items[top.goods] = top.need!; };
 const inLoop = (loop: number, edit?: (g: Game) => void) => played(90, { until: (g) => g.view(0)?.loop === loop && g.view(0)!.loopTime > 60, edit });
@@ -29,17 +29,17 @@ test('one saucer is drawn at the start, and a push throws it down', async ({ pag
   await openWith(page, null, READ);
   await expect(page.getByTestId('shelf-0').locator('.good')).toHaveCount(1);
   await expect(page.getByTestId('items')).toHaveText('0'); // a picture, not an item
-  await button(page, 'Push').click();
+  await page.locator('.push').click();
   await expect.poll(() => page.locator('.drop').evaluateAll((all) => all.filter((x) => x.childElementCount > 0).length)).toBe(1);
   await expect(page.locator('.plus').first()).toHaveText('+1');
-  for (let i = 0; i < 12; i++) await button(page, 'Push').click();
+  for (let i = 0; i < 12; i++) await page.locator('.push').click();
   await expect(page.locator('.drop')).toHaveCount(6); // the pool never grows
 });
 
 test('with reduced motion a push only says +1', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWith(page, null, READ);
-  await button(page, 'Push').click();
+  await page.locator('.push').click();
   await expect(page.locator('.plus').first()).toHaveText('+1');
   expect(await page.locator('.drop').evaluateAll((all) => all.filter((x) => x.childElementCount > 0).length)).toBe(0);
 });
@@ -309,7 +309,7 @@ test('a heavier house is said next to the bonus, on the goal card and on the sta
   await openWith(page, inLoop(2, (g) => { fillTop(g); g.houses[0]!.spec.loops[3]!.weight = 0.5; }), READ);
   if (phone(page) && !(await page.getByTestId('goal').isVisible())) await button(page, /^Goal/).click();
   const card = page.getByTestId('goal').first();
-  await expect(card).toContainText(/a Habit, push ×3, taller\u00a0house:\u00a02×\u00a0heavier/);
+  await expect(card).toContainText(/a Habit, push ×6, taller\u00a0house:\u00a02×\u00a0heavier/);
   if (await page.locator('dialog').count()) await page.keyboard.press('Escape');
   await button(page, 'Topple').click();
   const line = page.getByTestId('stamp').locator('.stamp-weight');
@@ -350,6 +350,7 @@ test('Heatwave: the button of the Nap says that it frees the push', async ({ pag
   await openWith(page, inLoop(4, (g) => {
     const h = g.s.households[0]!.house!;
     h.spec.sources.push({ id: 'tr_heatwave', power: 1, kit: false });
+    h.spec.gates.knead = 0; // houses with a trait have all four postures
     h.posts.splice(1);
     h.plan.splice(1);
     for (const p of [...h.posts, ...h.plan]) p.posture = 'shove';

@@ -58,7 +58,7 @@ export const toGo = computed(() => {
 /** Nothing is on screen before it means something (GDD 19): the very first loop starts with one table, one button. */
 export const shows = live(() => {
   const v = house.value;
-  if (!v) return { top: true, goal: true, cats: true, why: true, panels: true, next: true };
+  if (!v) return { top: true, goal: true, cats: true, why: true, panels: true, habits: true, next: true };
   const started = v.spec.kind !== 'first' || v.loop > 0;
   const [first, second] = [v.shelves[0]!.items, v.shelves[1]?.items ?? 0];
   return {
@@ -66,6 +66,7 @@ export const shows = live(() => {
     goal: started || second > 0 || seen('ba_topplecard'),
     cats: started || first >= 2 || v.cats.length > 0,
     why: started || second > 0 || seen('ba_panel'),
+    habits: started && (v.habits.length > 0 || v.loop >= (v.spec.drafts.from ?? 0)), // nothing to show before the first cards
     panels: started, // side columns, and their buttons on a phone
     next: v.spec.kind !== 'first' || counter('H') > 0, // beyond this house there is nothing yet
   };
@@ -410,6 +411,6 @@ export function reward(v: HouseView): Reward {
     upstairs, end: !next, goods: next && next.shelves > here.shelves ? next.shelves - 1 : null,
     push: next && !upstairs ? next.boost / here.boost : 1, heavier: heavier(here, next), posts: next ? next.posts - here.posts : 0,
     cats: (Object.keys(spec.cats) as CatId[]).filter(opens), postures: POSTURES.filter(opens), sweep: opens('sweep'),
-    habit: !!next && spec.drafts.perTopple > 0 && spec.drafts.pool.length > 0,
+    habit: !!next && spec.drafts.perTopple > 0 && loop + 1 >= (spec.drafts.from ?? 0) && spec.drafts.pool.length > 0,
   };
 }

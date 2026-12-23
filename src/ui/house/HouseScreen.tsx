@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { CatId } from '../../engine/index.ts';
 import { FxLayer } from '../../art/index.tsx';
-import { fmtGain } from '../../format.ts';
+import { BALANCE } from '../../content/index.ts';
+import { fmtGain, fmtMul } from '../../format.ts';
 import { name, t } from '../../text/index.ts';
 import { act, beat, house, onGame, refusal, shown } from '../bridge.ts';
 import { waits } from '../registry.ts';
@@ -47,7 +48,6 @@ export function HouseScreen() {
   const three = useWide('(min-width: 1180px)');
   const helpers = useHelpers();
   const plans = usePlans();
-  const later = useLater();
   const slim = useComputed(() => !two.value && !!house.value && (house.value.spec.kind !== 'first' || house.value.shelves.length >= 4));
   const see = useComputed(() => Object.entries(shows.value).filter(([, on]) => on).map(([k]) => k).join(' '));
   if (!has.value) return <><Households />{falling.value ? <HouseFall /> : <HouseDone />}</>;
@@ -70,14 +70,14 @@ export function HouseScreen() {
         <aside class="side side-left">
           {next && <Slot name="aside" />}
           {see.value.includes('why') && <Panel title={t('whyTitle')} id="why"><WhyPanel /></Panel>}
-          {later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
+          {see.value.includes('habits') && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
         </aside>
       )}
       {two.value && panels && (
         <aside class="side side-right">
           {!three.value && next && <Slot name="aside" />}
           {see.value.includes('cats') && <><SelectedShelf />{cats}</>}
-          {!three.value && later.value && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
+          {!three.value && see.value.includes('habits') && <Panel title={t('habits')} id="habits"><HabitsPanel /></Panel>}
           {plans.value && <Panel title={t('plans')} id="plans"><PlansPanel /></Panel>}
           {helpers.value && <Panel title={t('helpers')} id="helpers"><HelpersPanel /></Panel>}
           <Slot name="asideEnd" />
@@ -158,9 +158,13 @@ function ActionBar() {
   const wide = useWide('(min-width: 740px)');
   const no = useComputed(() => { const r = refusal.value; return r ? `${t(r.type)}: ${t(`why.${r.why}`)}${r.n % 2 ? '' : ' '}` : ''; });
   const hh = shown.value;
+  const paws = useComputed(() => { const x = house.value?.paws ?? 1; return x > 1 ? fmtMul(x) : t('pawsUpTo', { x: fmtMul(1 + BALANCE.paws.step * BALANCE.paws.most) }); });
+  const warm = useComputed(() => `transform:scaleX(${(((house.value?.paws ?? 1) - 1) / (BALANCE.paws.step * BALANCE.paws.most)).toFixed(2)})`);
   return (
     <div class="action-bar">
-      <button class={`btn push${later.value ? '' : ' btn-main'}`} onClick={() => { if (act({ type: 'push', hh }).ok) pushed(); }}><Icon id="paw" />{t('push')}</button>
+      <button class={`btn push${later.value ? '' : ' btn-main'}`} onClick={() => { if (act({ type: 'push', hh }).ok) pushed(); }}>
+        <i class="push-warm" style={warm} /><Icon id="paw" /><span>{t('push')}<small class="num" data-testid="paws">{paws}</small></span>
+      </button>
       <Hint at="push" />
       {!wide.value && <Hint at="income" />}
       {later.value && ( // right of Push, so that it never appears under a finger that pushes
@@ -195,7 +199,7 @@ const Tool = ({ id, icon, label, count, hot, dot }: { id: SheetId; icon: IconId;
 function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; slim: boolean }) {
   const cats = useComputed(() => (house.value ? `${house.value.cats.length}/${seatsNow(house.value)}` : ''));
   const habits = useComputed(() => String(house.value?.habits.length ?? 0));
-  const later = useLater();
+  const later = useComputed(() => shows.value.habits);
   const draft = useComputed(() => !!house.value?.draft);
   const next = useComputed(() => { beat.value; return waits.value() || undefined; });
   const ahead = useComputed(() => shows.value.next);

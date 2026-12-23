@@ -1,7 +1,7 @@
 // Turns the state of the outer game into a frozen HouseSpec: the only place where outer progress becomes house numbers.
 // frameOf says where and how heavy (GDD 7.6, ECONOMY E-4, E-6), recipe what it is made of, buildSpec adds the kit.
 import {
-  BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, EASE, FIRST_HOUSE_LEAN, FIRST_HOUSE_NEED, FIRST_HOUSE_POSTS, HABITS, HOUSE_MODES, JOBS, LAWS,
+  BALANCE, BYLAWS, CALLS, CAPITALS, CATS, CUSTOMS, DARES, EASE, FIRST_HOUSE_LEAN, FIRST_HOUSE_BOOST, FIRST_HOUSE_NEED, FIRST_HOUSE_POSTS, HABITS, HOUSE_MODES, JOBS, LAWS,
   MINORS, PHASES, RUNS, TRAITS,
 } from '../../content/index.ts';
 import type { BylawDef, DareDef, RunDef } from '../../content/schema.ts';
@@ -94,14 +94,15 @@ export function firstHouse(seed: number): HouseSpec {
   return {
     kind: 'first', seed: hash(seed, 'house', 0, 0), address: 1, decades: 0, pace: run.pace, push: 1,
     extra: 1,
-    loops: loopList(run.shelves, run.floors, (i) => FIRST_HOUSE_POSTS[i]!).map((x, i) => ({ ...x, need: FIRST_HOUSE_NEED[i]! })),
+    loops: loopList(run.shelves, run.floors, (i) => FIRST_HOUSE_POSTS[i]!).map((x, i) => ({ ...x, need: FIRST_HOUSE_NEED[i]!, boost: FIRST_HOUSE_BOOST[i]! })),
     majors: [], minors: [], laws: [], customs: [], bylaw: null, reversed: false, sources: [],
     base: { vanSec: run.van, leanAfter: FIRST_HOUSE_LEAN, pack: 0 },
     cats: catSheets(['cat_pudding', 'cat_professor', 'cat_dumpling']),
-    gates: { sweep: 1, nap: 1, stare: 2, knead: 3, cat_professor: 2, cat_dumpling: 4 },
+    // one new thing per Topple, and a posture comes with the cat who is best at it. Knead waits for Biscuit in the second house
+    gates: { stare: 1, cat_professor: 1, sweep: 2, nap: 4, cat_dumpling: 4, knead: 9 },
     drafts: {
       pool: (Object.keys(HABITS) as HabitId[]).filter((id) => HABITS[id]!.from.startsWith('T:')),
-      atStart: 0, perTopple: 1, cards: 3, firstCards: 0, picks: 1, keepAtMost: 99, rerolls: 0,
+      atStart: 0, perTopple: 1, from: 3, cards: 3, firstCards: 0, picks: 1, keepAtMost: 99, rerolls: 0,
     },
     habits: [], startZoom: 0,
   };

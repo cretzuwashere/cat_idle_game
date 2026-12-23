@@ -5,6 +5,8 @@ import type { ToolId } from '../engine/types.ts';
 export const BALANCE = {
   tau: 3, // push per Topple
   loopSec: 300, // nominal loop at Pace 1
+  /** Warm paws: every tap on Push makes the whole push stronger by `step`, at most `most` times. After `hold` s without a tap one step goes every `cool` s. */
+  paws: { step: 0.1, most: 10, hold: 10, cool: 1 },
   star2First: 35 * 60, // s, house 1: a newcomer who plays along gets it (F1: 52 min at the first try, a good second try is far below)
   star2: { 60: 0.7, 100: 0.7, 150: 0.8, 180: 0.9 } as Record<number, number>, // share of the nominal time, by Van
   habitCorrection: 0.068, // decades per started loop above the second (E-1, TB)

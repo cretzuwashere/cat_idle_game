@@ -339,15 +339,18 @@ describe('the engine knows every name', () => {
     for (const [id, h] of Object.entries(C.HABITS)) if (h.posture) expect(kinds, id).toContain(h.posture);
   });
 
-  it('the first draft of a new game speaks only of pushing, items and Shove, and is not always the same (D-024)', () => {
+  it('the first draft of a new game speaks only of what the player has met by then, and is not always the same (D-024)', () => {
     const sets = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const h = House.start(firstHouse(seed));
-      h.s.items[h.top] = h.need; // the cards come with the Topple
-      expect(h.topple().ok).toBe(true);
+      for (let i = 1; i <= 3; i++) { // the cards come with the third Topple
+        expect(h.s.drafts).toHaveLength(0);
+        h.s.items[h.top] = h.need;
+        expect(h.topple().ok).toBe(true);
+      }
       const { cards } = h.s.drafts[0]!;
       expect(new Set(cards).size, `seed ${seed}`).toBe(3);
-      for (const id of cards) expect(`${id}: ${ruleAt(id)}`).not.toMatch(/sweep|swept|rubble|zoomies|nap|stare|knead/i);
+      for (const id of cards) expect(`${id}: ${ruleAt(id)}`).not.toMatch(/\bnaps?\b|knead/i);
       sets.add([...cards].sort().join());
     }
     expect(sets.size).toBeGreaterThanOrEqual(10);

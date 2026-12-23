@@ -440,6 +440,8 @@ export interface HouseSpec {
     pool: HabitId[];
     atStart: number;
     perTopple: number;
+    /** the first Topple that brings cards, counted from 1; missing = every one */
+    from?: number;
     cards: number;
     firstCards: number;
     picks: number;
@@ -565,6 +567,8 @@ export interface HouseState {
   vanAt: HouseTime; // the next top item may be bought from here
   dawnAt: HouseTime; // end of the first-minute bonus
   earlyAt: HouseTime; // end of CatSheet.early
+  paws: number; // warm paws: steps from tapping Push
+  pawsAt: HouseTime; // the next step that goes
   stopAt: HouseTime; // pushing is stopped until here
   chainAt: HouseTime; // until here the next Sweep is discounted
   roundAt: HouseTime; // last buying round of the automation
@@ -690,6 +694,7 @@ export interface HouseView {
   zoom: number;
   zoomBank: number;
   zoomEta: number; // game seconds to the next whole one
+  paws: number; // warm paws: factor on the push, 1 = cold
   shelves: ShelfView[]; // bottom first
   cats: CatView[];
   posts: number;

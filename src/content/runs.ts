@@ -71,7 +71,7 @@ export const HOUSE_MODES: HouseModeTable = {
 };
 
 /** Posts of house 1 by loop (GDD 5.1). */
-export const FIRST_HOUSE_POSTS = [1, 1, 2, 2, 3, 3];
+export const FIRST_HOUSE_POSTS = [1, 2, 2, 2, 3, 3];
 /**
  * Top items of house 1 by loop. The first house is written with names, so no order may cost 1e33 or more, and every loop has to end with
  * larger orders than the one before (tests/ui/house.test.ts). More items only lead to loops that everybody ends by waiting for the Lean.
@@ -79,3 +79,5 @@ export const FIRST_HOUSE_POSTS = [1, 1, 2, 2, 3, 3];
 export const FIRST_HOUSE_NEED = [5, 3, 4, 3, 4, 3];
 /** When the Lean starts in house 1, s. Two minutes later than elsewhere: here a good or a bad Sweep has to be felt (ECONOMY E-2). */
 export const FIRST_HOUSE_LEAN = 540;
+/** Push of the loops of house 1: x3, then x6 with every Topple. There are fewer Habits here than elsewhere, and no Knead yet. */
+export const FIRST_HOUSE_BOOST = [1, 3, 18, 108, 648, 3888];

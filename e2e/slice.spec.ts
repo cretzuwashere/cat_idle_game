@@ -5,7 +5,7 @@ test('push, stock, seat a cat, reload: nothing is lost and nothing complains', a
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('./');
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Push', exact: true }).click();
+  for (let i = 0; i < 6; i++) await page.locator('.push').click();
   const shelf = page.getByTestId('shelf-0');
   await shelf.getByRole('button', { name: /^Stock/ }).click();
   await expect(shelf.getByTestId('items')).toHaveText('1');

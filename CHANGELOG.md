@@ -2,6 +2,13 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.3.0 (2026-12-24)
+- Push counts for the whole house: every tap warms the paws, up to ×2 on the income per second. They cool when you stop.
+- One new thing per Topple in the first house: Professor and Stare, then Zoomies and the Sweep, then the first Habit, then Dumpling and Nap. Knead waits for the second house.
+- No Habits panel before there is a Habit to choose.
+- The goal clock no longer jumps up after a sensible purchase.
+- A first house that is already begun keeps its old rules.
+
 ## 0.2.0 (2026-12-24)
 - A calm start: no side panels in the first loop, and Pudding takes her place by herself.
 - In the first house a Habit is chosen after a Topple, no longer in the middle of a loop.

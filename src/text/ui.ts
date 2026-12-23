@@ -32,6 +32,7 @@ export const UI_TEXT: Record<string, string> = {
   atOnce: 'at once',
   seconds: '{n} s',
   max: 'Max',
+  pawsUpTo: 'up to {x}',
   buyAll: 'Buy all', // the top order first, then always the cheapest
   buyAllLabel: 'Buy all: {n} items, income {gain}',
   amount: 'Items per purchase',
@@ -253,6 +254,7 @@ export const UI_TEXT: Record<string, string> = {
   nextHouse: 'There is another house next door. {cat} has already looked.',
 
   // hints of the first minutes: one line, once
+  'hint.paws': 'Keep tapping Push: warm paws make everything push harder, up to twice.',
   'hint.push': 'Push the saucer. It is close to the edge anyway.',
   'hint.stock': `${upper(inWords(SHELVES[0]!.p))} pieces buy the next saucer.`,
   'hint.seat': 'Pudding helps. The more saucers, the harder she pushes.',
@@ -263,7 +265,7 @@ export const UI_TEXT: Record<string, string> = {
   'hint.max': 'Max: every tap buys as many as you can pay.',
   'hint.full': 'Enough Zoomies. Sweep now, or after two more items?',
   'hint.nap': 'A napping cat charges Zoomies faster.',
-  'hint.second': 'Room for a second cat. Seat her.',
+  'hint.second': 'Professor moved in, and there is room for two. Give him a seat.',
   'hint.packing': 'Sweep now, and the next loop starts with a box.',
 
   // toasts
@@ -425,6 +427,7 @@ export const UI_TEXT: Record<string, string> = {
   unionRule: 'Union Rules: a cat that works in this loop rests in the next.',
   unionRests: 'Resting now: {cats}.',
   houseLight: 'Lighter house',
+  paws: 'Warm paws (Push)',
   perItem: 'Standing items',
   perSweep: 'Sweeps this loop',
   quartet: 'All four postures',

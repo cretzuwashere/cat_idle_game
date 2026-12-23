@@ -620,13 +620,13 @@ describe('the first house of a new game deals only Habits about things the playe
   type Word = keyof typeof WORDS;
   const about = (id: HabitId): Word[] => (Object.keys(WORDS) as Word[]).filter((x) => WORDS[x].test(TEXT[id]!.rule!));
 
-  it('pushing, items and Shove first, then Sweep and Zoomies, each other posture after a whole loop with it; always three cards', () => {
-    const allowed: Word[][] = [[], ['sweep', 'zoom'], ['sweep', 'zoom', 'nap'], ['sweep', 'zoom', 'nap', 'stare'], ['sweep', 'zoom', 'nap', 'stare', 'knead']];
+  it('from the third Topple on; each posture only after a whole loop with it, and never the Knead of the next house; always three cards', () => {
+    const allowed: Word[][] = [['sweep', 'zoom', 'stare'], ['sweep', 'zoom', 'stare'], ['sweep', 'zoom', 'stare', 'nap']];
     const met = allowed.map(() => new Set<Word>());
     const first = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const drafts = dealt(firstHouse(seed), seed);
-      expect(drafts).toHaveLength(5);
+      expect(drafts).toHaveLength(3);
       first.add([...drafts[0]!].sort().join());
       drafts.forEach((cards, i) => {
         expect(new Set(cards).size).toBe(3);
@@ -644,9 +644,9 @@ describe('the first house of a new game deals only Habits about things the playe
   });
 
   it('a draft that is already open keeps its cards', () => {
-    const h = House.start(firstHouse(3));
-    h.s.cash = 1e150;
-    h.stock(h.top, 1);
+    const h = House.start({ ...firstHouse(3), drafts: { ...firstHouse(3).drafts, from: 1 } }); // a house from before 0.3.0
+    h.s.items[h.top] = h.need;
+    h.topple();
     h.s.drafts[0]!.cards = ['hb_sw3', 'hb_na3', 'hb_sw4'];
     const back = new House(JSON.parse(JSON.stringify(h.s)) as HouseState, true);
     back.runTo(back.s.at + 200);

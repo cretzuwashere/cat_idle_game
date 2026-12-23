@@ -74,7 +74,7 @@ const WORD_NUMBERS: Record<string, () => (string | number)[]> = {
   orderLabel: says(1), backLong: says(10), 'posture.knead': () => [BASE_STATS.kneadEvery],
   'goal.star': says(2), 'goal.starGone': says(2), 'done.starsOf': says(3), 'offers.stars': says(3), 'habit.with': says(10),
   'habit.plain.hb_sw6': () => [highSweep()], 'helper.helper': () => [C.KEYS.key_t2!.helperShelves!], 'hint.stock': () => [House.start(firstHouse(1)).price(0)],
-  'hint.full': says(2), 'hint.second': says(2), quartet: () => [postures],
+  'hint.full': says(2), 'hint.second': says(2), 'hint.paws': () => [1 + B.paws.step * B.paws.most === 2 ? 'twice' : 'not twice'], quartet: () => [postures],
   'save.drops': () => [Number(/play: (\d)/.exec(readFileSync('src/save/storage.ts', 'utf8'))![1])],
   'household.half': says(0.5), 'crew.union': says(0.5, 0.5), 'where.side1': says(1), 'where.side2': says(2), 'country.left': says(0.5), 'finale.keep': says(2),
   'offers.slowest': () => [B.keys.slowest], 'caught.one': says(1), 'table.lamp': says(2), 'table.clash': says(2),

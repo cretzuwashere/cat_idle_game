@@ -146,6 +146,7 @@ export class House {
       p.step = Math.min(this.st.kneadCap, p.step + 1);
       p.stepAt = p.step < this.st.kneadCap ? p.stepAt + this.kneadEvery(p) : NEVER;
     }
+    if (s.paws && s.pawsAt <= t) { s.paws--; s.pawsAt = s.paws ? t + BALANCE.paws.cool / this.spec.pace : 0; }
     if (s.leanAt <= t) this.leanOn(); // 4 Lean
     for (const r of this.hooks.fire ?? []) { // 5 rules
       const st = this.ruleState(r);
@@ -315,6 +316,7 @@ export class House {
     deadline(s.vanAt);
     deadline(s.dawnAt);
     deadline(s.earlyAt);
+    if (s.paws && s.pawsAt < t) t = s.pawsAt;
     deadline(s.chainAt);
     for (const p of s.posts) if (p.posture === 'knead' && p.stepAt < t) t = p.stepAt;
     for (const r of this.hooks.fire ?? []) t = Math.min(t, this.ruleState(r).at ?? NEVER);
@@ -358,6 +360,7 @@ export class House {
     if (st.dawn !== 1 && s.at < s.dawnAt) mul(st.dawn, 'bonus', 'dawn');
     if (st.lastLoop !== 1 && this.lastLoop) mul(st.lastLoop, 'bonus', 'lastLoop');
     if (s.lean) mul(st.leanMul ** s.lean, 'lean', 'lean');
+    if (s.paws) mul(1 + BALANCE.paws.step * s.paws, 'bonus', 'paws');
     return total;
   }
 
@@ -933,10 +936,13 @@ export class House {
     return OK;
   }
 
-  /** The Push button. */
+  /** The Push button: something falls at once, and the paws get warm. Nothing automatic ever does this. */
   push(): Result {
     if (this.s.done) return no('finished');
-    this.s.cash += this.spec.push * this.st.push;
+    const { s } = this;
+    s.cash += this.spec.push * this.st.push;
+    s.paws = Math.min(BALANCE.paws.most, s.paws + 1);
+    s.pawsAt = s.at + BALANCE.paws.hold / this.spec.pace; // the time of the player, whatever the Pace
     this.refresh();
     return OK;
   }
@@ -1044,8 +1050,8 @@ export class House {
     });
     let list = usefulHabits(this, pool);
     if (!list.length) list = pool; // better a dull draft than none
-    if (spec.kind === 'first') { // the draft for loop n opens in loop n - 1
-      const familiar = familiarHabits(this, list, loop - 1);
+    if (spec.kind === 'first') { // its cards come with the Topple into this loop: everything before it has been played
+      const familiar = familiarHabits(this, list, loop);
       if (familiar.length >= cards) list = familiar;
     }
     return rng(spec.seed, 'draft', no, reroll).sample(list, cards);
@@ -1054,6 +1060,7 @@ export class House {
   /** The drafts of the next Topple. */
   private openDrafts(): void {
     this.s.draftOpen = true;
+    if (this.s.loop + 1 < (this.spec.drafts.from ?? 0)) return;
     for (let i = 0; i < this.spec.drafts.perTopple; i++) this.addDraft(this.s.loop + 1, 0);
   }
 
@@ -1200,7 +1207,7 @@ function blankState(spec: HouseSpec, policy: Policy): HouseState {
     spec, at: 0, cash: 0, zoom: 0, loop: 0, loopAt: 0,
     items: zeros(), rubble: SHELVES.map(() => 1), highest: zeros(), swept: zeros(), closed: none(), packed: none(),
     posts: [], plan: [], habits: [...spec.habits], dropped: [], drafts: [], draftOpen: false, draftNo: 0, rerolls: spec.drafts.rerolls,
-    lean: 0, leanAt: 0, vanAt: 0, dawnAt: 0, earlyAt: 0, stopAt: 0, chainAt: 0, roundAt: -NEVER, autoAt: -1, autoCount: 0,
+    lean: 0, leanAt: 0, vanAt: 0, dawnAt: 0, earlyAt: 0, paws: 0, pawsAt: 0, stopAt: 0, chainAt: 0, roundAt: -NEVER, autoAt: -1, autoCount: 0,
     touched: false, policy, rules: {}, rec: emptyRecord(spec.loops[0]!), log: [], sweptTimes: zeros(), fullAt: NEVER, poseAt: NEVER,
     done: false, lost: false,
   };

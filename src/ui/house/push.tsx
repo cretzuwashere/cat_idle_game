@@ -2,7 +2,8 @@
 // Pictures only, the engine knows nothing of it. Everything is a pool that lives as long as the wall: a tap reads four
 // boxes, copies one small drawing and starts a few transform/opacity animations. Nothing is rendered, nothing is laid out.
 import type { Fx } from '../../art/index.tsx';
-import { fmt } from '../../format.ts';
+import { BALANCE } from '../../content/index.ts';
+import { fmt, fmtMul } from '../../format.ts';
 import { sound } from '../../sound/index.ts';
 import { house } from '../bridge.ts';
 import { calm } from '../settings.ts';
@@ -103,7 +104,8 @@ export function playPush(wall: HTMLElement | null, fx: Fx | null): void {
   // ---- nothing is read from the page below this line, or every tap would lay it out again
 
   const plus = layer.querySelectorAll<HTMLElement>('.plus')[n % FALLING]!;
-  const text = `+${fmt(h.spec.push * h.st.push, h.spec.decades)}`;
+  // in the first loop the piece itself counts; later it is the warm paws that matter
+  const text = h.spec.kind === 'first' && h.s.loop === 0 ? `+${fmt(h.spec.push * h.st.push, h.spec.decades)}` : fmtMul(1 + BALANCE.paws.step * h.s.paws);
   if (plus.textContent !== text) plus.textContent = text;
   const up = y - height - 20;
   if (calm.peek()) { // the still version: the number appears where it belongs, and goes

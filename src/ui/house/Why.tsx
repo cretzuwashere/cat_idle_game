@@ -13,7 +13,7 @@ const GROUP: Record<Factor['kind'], Group> = {
   push: 'house', loop: 'house', shelf: 'house', rubble: 'house', lean: 'house', cat: 'cats', bonus: 'habits', rule: 'habits', extra: 'you',
 };
 /** What the house brings along (traits, minors, laws...) belongs to the house, whatever way it works. */
-const groupOf = (f: Factor): Group => (f.kind === 'rule' && !f.id.startsWith('hb_') ? 'house' : GROUP[f.kind]);
+const groupOf = (f: Factor): Group => (f.id === 'paws' ? 'you' : f.kind === 'rule' && !f.id.startsWith('hb_') ? 'house' : GROUP[f.kind]);
 const GROUPS: Group[] = ['house', 'cats', 'habits', 'you'];
 
 interface Line { key: string; text: string; value: number; shown: string }
@@ -37,7 +37,7 @@ function explain(): GroupView[] {
   for (const f of explainIncome(h)) {
     if (f.kind === 'push') { push = f.value; continue; }
     if (f.kind === 'loop') { // what the player did, and what the house weighs: two lines, or the first Topple looks like a punishment
-      const mine = BALANCE.tau ** h.s.loop;
+      const mine = h.spec.kind === 'first' ? f.value : BALANCE.tau ** h.s.loop; // the first house has a table of its own
       heavy *= f.value / mine;
       add('house', { key: 'topples', text: t('topples'), value: mine, shown: fmtMul(mine) });
       continue;
