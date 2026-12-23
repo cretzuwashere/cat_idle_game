@@ -415,6 +415,7 @@ function same(texts: string[]): void {
 
 for (const id of ['litter-3', 'town-4', 'tour-3']) {
   test(`${id}: head, goal note, household tabs and "What next" name the same times`, async ({ page }, info) => {
+    test.setTimeout(120_000);
     await start(page, await milestone(id, (g) => {
       const alone = id === 'litter-3';
       roomy(g, alone ? 'litter' : id === 'town-4' ? 'district' : 'country', alone ? {} : { lots: 2, jobs: 2 });
@@ -435,7 +436,7 @@ for (const id of ['litter-3', 'town-4', 'tour-3']) {
     const goal = await read();
     same([goal.head[0]!, goal.note[0]!]);
     if (phone) { await page.keyboard.press('Escape'); await page.locator('.tools-slim .tool').filter({ hasText: 'Next' }).click(); }
-    for (const eta of await page.locator('[data-testid^=running-] .next-eta').all()) await expect(eta).toHaveText(/\d/); // one house is counted per frame
+    for (const eta of await page.locator('[data-testid^=running-] .next-eta').all()) await expect(eta).toHaveText(/\d/, { timeout: 45_000 }); // counted beside the running page: 4 s on a desktop, 16 s at a quarter of its speed
     for (const time of await page.locator('.household').filter({ visible: true }).all()) await expect(time).toHaveText(/\u00b7.*\d/);
     const all = await read();
     same([all.head[0]!, all.topple[0]!.replace(/^Topple \d+ of \d+/, '')]);
