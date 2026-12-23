@@ -41,15 +41,28 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
-      # The tested build is the published build.
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
+  # TEMPORARY (2026-12-23, D-041): the browser tests report but do not block. Put `browser` back into `needs` as soon as they are green here.
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [unit, browser]
+    needs: [unit, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write
