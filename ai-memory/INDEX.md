@@ -21,3 +21,8 @@ This repo is PUBLIC: no passwords, tokens or personal data.
 - reports/W2-todo.md — open items of the meta layers after the first agent hung (parts A and B)
 - reports/W2.md — meta layers: final state shape, queues, calls, crews, open points
 - reports/W2b.md — house specs: bonus rule and its limits, side crews, tool weights, card times (accuracy, pieces, lag, one budget for all counting: src/app/spare.ts), weights per loop, counts per run, CPU time of every test file and what each shortened test proves
+
+## All reports
+- `reports/W1.md`, `W1-rules.md` house engine; `W2.md`, `W2b.md`, `W2-api.md` outer layers and time estimates; `W3.md` content and texts; `W4.md` balance, bots, hours, known misses.
+- `reports/W5.md` house screen; `W6.md` outer screens; `W7.md` art; `W8.md` sound; `W9.md` saves; `W10.md` admin panel.
+- `reports/T1-edge.md` edge cases; `T2-feel.md` first 30 minutes; `T3-stages.md` every stage in the browser; `P1-perf.md` performance.
