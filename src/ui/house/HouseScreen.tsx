@@ -18,6 +18,8 @@ import { CatsPanel, list } from './Cats.tsx';
 import { afterMoment, attachFx, falling, jolt, playEvent, pushed } from './effects.ts';
 import { Goal } from './Goal.tsx';
 import { DraftSheet, HabitsPanel } from './Habits.tsx';
+import { WatchLine } from './Arrival.tsx';
+import { choosing } from './seating.ts';
 import { LessonCard, LessonList } from './Lessons.tsx';
 import { HelpersPanel, PlansPanel, useHelpers, usePlans } from './Helpers.tsx';
 import { Hint } from './Hints.tsx';
@@ -64,6 +66,7 @@ export function HouseScreen() {
         <Slot name="houseHead" />
         {see.value.includes('goal') && !slim.value && <Goal />}
         {tools && <Tools plans={plans.value} helpers={helpers.value !== ''} slim={slim.value} />}
+        {tools && slim.value && <WatchLine alone />}
         <LessonCard />
         <Wall />
         <ActionBar />
@@ -210,7 +213,7 @@ function Tools({ plans, helpers, slim }: { plans: boolean; helpers: boolean; sli
   return (
     <div class={`tools${slim ? ' tools-slim' : many ? ' tools-many' : ''}`}>
       {slim && <><Tool id="goal" icon="down" label={t('goalShort')} count={goal} /><Hint at="goal" /></>}
-      <Tool id="cats" icon="cat" label={t('cats')} count={cats} dot={betterSeat.value} />
+      <Tool id="cats" icon="cat" label={t('cats')} count={cats} dot={betterSeat.value && !choosing.value} />
       {later.value && (draft.value ? <Tool id="draft" icon="card" label={t(slim ? 'habitShort' : 'chooseHabitShort')} {...(slim ? { count: '!' } : {})} hot /> : <Tool id="habits" icon="card" label={t('habits')} count={habits} />)}
       {plans && <Tool id="plans" icon="plan" label={t('plans')} />}
       {helpers && <Tool id="helpers" icon="helper" label={t('helpers')} />}

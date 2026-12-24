@@ -10,6 +10,7 @@ import { Icon } from '../shell/Icon.tsx';
 import { Switch } from '../shell/Settings.tsx';
 import { CatFace } from './art.tsx';
 import { BARE_ITEMS, bare, crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
+import { CatName } from './Arrival.tsx';
 import { byHand, canChoose, choosing, setChoosing } from './seating.ts';
 import { shelfName } from './Shelf.tsx';
 
@@ -166,7 +167,7 @@ function CatRow({ cat }: { cat: CatId }) {
   const beat = useComputed(slow);
   /** the posture that has the mark. It moves only for a gain worth a tap, or two that are alike would take turns with every tick */
   const marked = useRef('');
-  /** one short line per posture, on her shelf or on the one she would get; a leading * marks the best income */
+  /** one short line per posture, on her shelf or on the one she would get; a leading * marks the best income, unless the cats choose: they look at the whole loop, this at now */
   const gains = useComputed(() => {
     beat.value;
     const v = house.value;
@@ -178,13 +179,13 @@ function CatRow({ cat }: { cat: CatId }) {
     const kept = [posture.value, marked.current].find((p) => (all[ids.indexOf(p as PostureId)]?.income ?? 0) * 1.1 >= best);
     marked.current = kept || (ids[all.findIndex((x) => x.income === best)] ?? '');
     const worst = Math.min(...all.map((x) => x.income));
-    return all.map((x, i) => `${ids[i] === marked.current && best > worst * 1.005 ? '*' : ''}${x.text}`).join('|');
+    return all.map((x, i) => `${!choosing.value && ids[i] === marked.current && best > worst * 1.005 ? '*' : ''}${x.text}`).join('|');
   });
   const lines = gains.value.split('|');
   return (
     <div class="cat-row" data-testid={`row-${cat}`}>
       <CatFace cat={cat} size={44} />
-      <div class="cat-what"><b class="story">{name(cat)}</b> <Where cat={cat} /><p class="num">{sits ? doing : rule(cat)}</p></div>
+      <div class="cat-what"><CatName cat={cat} /> <Where cat={cat} /><p class="num">{sits ? doing : rule(cat)}</p></div>
       <div class="cat-move">
         <button class="btn btn-bare" aria-label={t('moveUp', { cat: name(cat) })} disabled={!sits || at.value >= top.value} onClick={() => put(at.value + 1, posture.value as PostureId)}><Icon id="up" /></button>
         <button class="btn btn-bare" aria-label={t('moveDown', { cat: name(cat) })} disabled={!sits || at.value === 0} onClick={() => put(at.value - 1, posture.value as PostureId)}><Icon id="down" /></button>

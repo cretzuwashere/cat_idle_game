@@ -5,6 +5,7 @@ import { RANK, spare } from '../../app/spare.ts';
 import { fmt, fmtTime } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { game, shown } from '../bridge.ts';
+import { NextCatLine } from '../house/Arrival.tsx';
 import { lastEnd } from '../house/HouseDone.tsx';
 import { Icon } from '../shell/Icon.tsx';
 import { hhName, Jobs, Offers, RunProgress, thirdStar } from './build.tsx';
@@ -55,6 +56,7 @@ export function HouseEnd() {
         s === undefined || s.without <= s.you * 1.02 ? <p class="end-strength" aria-hidden="true">{s ? '\u00a0' : '…'}</p>
           : <p class="end-strength" data-testid="strength">{t('strength', { without: fmtTime(s.without), you: fmtTime(s.you) })}</p>)}
       {e?.lost && e.order?.kind === 'call' && <p class="end-gains" data-testid="end-lost">{t('end.lost')}</p>}
+      {hh === 0 && <NextCatLine />}
       {e && <News />}
       {hh === 0 && <NextStep from="result" />}
     </div>

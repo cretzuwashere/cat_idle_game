@@ -13,6 +13,7 @@ import {
 } from './kit.ts';
 import { complete, giveBack, nextSlot, openBoard, phaseCards, queueSize, reserve, ropesNeeded, savesPlan, whyBuild } from './lots.ts';
 import { fits } from './mix.ts';
+import { cleanName } from './names.ts';
 import { beginRun, goHome, kitFrameNow, moonFalls, openRopes, pack, townTallies, useInstincts, whyPlan, whyRun, whyStart } from './runs.ts';
 import { tally } from './tally.ts';
 import { own } from './unlocks.ts';
@@ -394,6 +395,22 @@ export const HANDLERS: Handlers = {
   presence(g, a) {
     g.s.away = a.away;
     for (const { id } of g.s.households) applyPolicy(g, id);
+    return OK;
+  },
+  nameCat(g, a) {
+    const { s } = g;
+    if (!s.cats[a.cat] || typeof a.name !== 'string') return no('badTarget');
+    const { [a.cat]: _old, ...names } = s.catNames ?? {};
+    const name = cleanName(a.name);
+    if (name) names[a.cat] = name;
+    if (Object.keys(names).length) s.catNames = names; // a new object each time: the page sees the change by that
+    else delete s.catNames;
+    return OK;
+  },
+  meetCats(g, a) {
+    const { s } = g;
+    if (a.cats.some((id) => !s.cats[id])) return no('badTarget');
+    s.catsMet = [...new Set([...(s.catsMet ?? []), ...a.cats])];
     return OK;
   },
   pushMoon(g) {

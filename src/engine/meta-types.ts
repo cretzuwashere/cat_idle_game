@@ -284,6 +284,10 @@ export interface GameState {
   recentInstincts: InstinctId[]; // of the run before
   households: Household[];
   cats: Record<CatId, CatProgress>;
+  /** names the player gave; missing = the name from the texts */
+  catNames?: Partial<Record<CatId, string>>;
+  /** cats that were introduced. Missing = the page has not looked at this game yet: then it knows everybody who is there */
+  catsMet?: CatId[];
   sill: CatId[]; // learning right now
   sillAt: number; // game time their hours were last added
   majors: Record<TraitId, MajorProgress>;
@@ -359,6 +363,8 @@ export type Action =
   | { type: 'repeatTower'; hh: HouseholdId; on: boolean }
   | { type: 'auto'; patch: Partial<AutoSettings> }
   | { type: 'presence'; away: boolean }
+  | { type: 'nameCat'; cat: CatId; name: string } // cleaned by names.ts; '' = the old name again
+  | { type: 'meetCats'; cats: CatId[] } // they were introduced: no card for them any more
   | { type: 'pushMoon' }; // once per cat, then once for you
 
 export type ActionType = Action['type'];

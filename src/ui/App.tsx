@@ -67,7 +67,7 @@ function listen(): () => void {
     done = [];
   };
   const tell = () => {
-    const things = news.filter((id) => /^(sh|cat|sy)_/.test(id) && name(id) !== id).map(name);
+    const things = news.filter((id) => /^(sh|sy)_/.test(id) && name(id) !== id).map(name);
     const habits = news.filter((id) => id.startsWith('hb_')).length;
     news = [];
     if (habits) things.push(t('news.habits', { n: habits }));

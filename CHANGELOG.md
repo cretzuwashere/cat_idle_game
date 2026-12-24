@@ -2,6 +2,13 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.7.0 (2026-12-24)
+- A new cat introduces herself: a card with her picture, her character and what she is good at. In the first house it offers two first jobs.
+- Every cat can be given a name of your own, on that card or later in the Cats panel.
+- One loop before a cat comes, her shadow waits on the goal card. After a house the result names the next cat and how far away she is.
+- While the cats choose their seats, no posture is marked as better: the mark counted this moment, the cats count the whole loop.
+- On small phones the word Topple stays inside its button.
+
 ## 0.6.0 (2026-12-24)
 - From the second house on the cats choose their seats by themselves, after every Topple and every new Habit: the seats that end the loop soonest.
 - Move a cat yourself and you decide for the rest of that house. The switch is in the Cats panel.

@@ -227,6 +227,14 @@ html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is emp
 .topple { flex: 1; font-family: var(--font-story); font-size: var(--t-lg); }
 .buy-all { flex: none; display: grid; justify-items: center; align-content: center; gap: 0; min-width: 5.2rem; padding: 0 var(--s-3); line-height: 1.15; }
 .buy-all small { font-size: var(--t-xs); font-weight: 600; opacity: 0.85; }
+/* a small phone: five controls in one row, and every word inside its button */
+@media (max-width: 400px) {
+  .action-bar { gap: 6px; padding: 0 var(--s-2); }
+  .push:not(.btn-main) > .icon { display: none; }
+  .push:not(.btn-main), .buy-all { padding: 0 6px; }
+  .buy-all { min-width: 4rem; }
+  .topple { padding: 0 4px; font-size: var(--t-md); }
+}
 /* it glows and stays where it is: a target must not move */
 .topple-ready::before { content: ''; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 18px 6px var(--lamp); opacity: 0.25; pointer-events: none; animation: call 1.6s ease-in-out infinite; }
 @keyframes call { 50% { opacity: 0.85; } }

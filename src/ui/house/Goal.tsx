@@ -1,15 +1,16 @@
 // The note on the wall: what is still missing for the Topple, and what it brings. Requirement and reward, always both.
 import { useComputed } from '@preact/signals';
 import { fmtMul, fmtTime } from '../../format.ts';
-import { name, t } from '../../text/index.ts';
+import { t } from '../../text/index.ts';
 import { game, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
+import { WatchLine } from './Arrival.tsx';
 import { GoodPic } from './art.tsx';
 import { Hint } from './Hints.tsx';
 import { heavierText, reward, starTime, toGo } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
-/** What the next Topple brings, as words. */
+/** What the next Topple brings, as words. A cat is not in the list: she has a line of her own, without a name. */
 function rewardText(): string {
   const v = house.value;
   if (!v) return '';
@@ -21,7 +22,6 @@ function rewardText(): string {
   if (r.upstairs) return [t('reward.upstairs'), weight].filter(Boolean).join(', ');
   return [
     r.goods !== null && shelfName(r.goods),
-    ...r.cats.map(name),
     r.posts > 0 && t(r.posts === 1 ? 'reward.post' : 'reward.posts', { n: r.posts }),
     r.sweep && t('reward.sweep'),
     ...r.postures.map((p) => t('reward.posture', { posture: t(p) })),
@@ -62,6 +62,7 @@ export function Goal() {
         <p><b class="story">{t('goal.need', { have, need, shelf: shelfName(goods) })}</b><br /><span class="num goal-state">{mode.value === 'van' && <Icon id="van" size={16} />}{state}</span></p>
       </div>
       <p class="goal-gain"><Icon id="card" size={16} /><span><span class="goal-then">{t('goal.then')}</span> {gain}</span></p>
+      <WatchLine />
       {star.value && <p class="goal-star num"><span aria-hidden="true">★</span><span>{star}</span></p>}
       {packing.value && <p class="goal-pack"><Icon id="box" size={16} />{t('packing')}</p>}
       <Hint at="goal" />

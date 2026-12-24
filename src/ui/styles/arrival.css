@@ -1,0 +1,54 @@
+/* A cat arrives: her shadow on the goal card and on the report of a house, the card, and the name with its pencil. */
+.shadow-cat { display: block; flex: none; }
+.shadow-cat svg { display: block; filter: brightness(0); opacity: 0.8; }
+
+.goal-cat { display: flex; align-items: center; gap: var(--s-2); min-height: 34px; font-weight: 700; color: var(--ink); }
+.goal-cat .shadow-cat { margin: -4px 0; }
+
+.end-cat { display: flex; align-items: center; justify-content: center; gap: var(--s-2); text-align: left; }
+.end-cat .shadow-cat svg { filter: brightness(0) drop-shadow(0 0 5px rgb(255 220 163 / 0.75)); opacity: 1; }
+.end-cat small { display: block; color: var(--text-2); }
+
+.goal-cat-alone { padding: 0 var(--s-3); border-radius: 4px 4px 14px 4px; background: linear-gradient(170deg, var(--paper), var(--paper-2)); box-shadow: var(--shadow-1); font-size: var(--t-sm); line-height: 1.2; }
+
+/* ---- the card */
+.sheet.arrival { max-height: 94dvh; }
+.arrival-pic svg { width: 120px; height: 120px; }
+.arrival .arrival-body { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom)); }
+.arrival-pic { justify-self: center; display: grid; place-items: center; width: 150px; height: 124px; border-radius: var(--r-lg); background: radial-gradient(circle at 50% 60%, rgb(255 200 115 / 0.34), transparent 68%); }
+.arrival[open] .arrival-pic svg { animation: arrival-in var(--slow) var(--hop); }
+@keyframes arrival-in { from { transform: translateX(-60px); opacity: 0; } }
+.arrival-who { display: grid; gap: var(--s-1); justify-items: center; text-align: center; text-wrap: balance; }
+.arrival-kicker { color: var(--lamp-2); font-size: var(--t-sm); font-weight: 600; }
+.arrival-name { position: relative; display: flex; align-items: center; color: var(--text-2); }
+.arrival-name input { width: 15rem; max-width: 72vw; height: 48px; padding: 0 34px; border: 0; border-bottom: 2px dashed var(--stitch); border-radius: 0; background: none; color: var(--text); font-size: 1.75rem; font-weight: 600; text-align: center; text-overflow: ellipsis; }
+.arrival-name input:hover, .arrival-name input:focus { border-bottom-color: var(--lamp); }
+.arrival-name .icon { position: absolute; right: 6px; pointer-events: none; }
+.arrival-who .note { margin-bottom: var(--s-1); font-size: var(--t-sm); }
+.arrival-good { display: flex; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: rgb(11 16 34 / 0.4); font-size: var(--t-sm); }
+.arrival-good .icon { flex: none; color: var(--cat); }
+.arrival-jobs { display: grid; gap: var(--s-2); }
+.arrival-jobs > div { display: grid; gap: var(--s-2); }
+.arrival-jobs > div .btn { justify-content: flex-start; padding: var(--s-2) var(--s-4); text-align: left; }
+.arrival-jobs > div .icon { color: var(--cat); }
+.arrival-jobs small { display: block; font-size: var(--t-sm); font-weight: 600; color: var(--good); }
+.arrival-jobs small.slow { color: var(--text-2); } /* first less, later more */
+.arrival-jobs .btn-wide, .arrival-body > .btn-wide { margin-top: 0; }
+.arrival .arrival-jobs h2 { margin: 0; font-size: var(--t-lg); }
+
+/* ---- another name, later */
+.cat-name { display: inline-flex; align-items: center; }
+.cat-name .btn { margin: -12px -9px -12px -7px; min-width: 44px; padding: 0; color: var(--text-2); }
+.cat-name input { width: 9.5rem; max-width: 46vw; height: 32px; padding: 0 var(--s-2); border: 1px solid var(--stitch); border-radius: var(--r-sm); background: var(--night-950); font-weight: 600; }
+
+@media (min-width: 720px) {
+  .arrival .arrival-body { grid-template-columns: 200px minmax(0, 1fr); gap: var(--s-3) var(--s-4); align-items: center; padding: var(--s-5) var(--s-5) var(--s-4); }
+  .arrival-pic { width: 200px; height: 200px; }
+  .arrival-pic svg { width: 180px; height: 180px; }
+  .arrival-who { justify-items: start; text-align: left; }
+  .arrival-name input { text-align: left; padding: 0 34px 0 0; }
+  .arrival-good, .arrival-jobs, .arrival-body > .note, .arrival-body > .btn-wide { grid-column: 1 / -1; }
+  .arrival-jobs > div { grid-template-columns: 1fr 1fr; }
+}
+/* a test game: not a modal one, below the admin panel */
+.arrival:not(:modal) { z-index: 30; }

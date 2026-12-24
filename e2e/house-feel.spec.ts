@@ -423,3 +423,16 @@ test('at the start of a loop the seats are judged with items on the shelves', as
   await expect(page.getByTestId('bare').first()).toContainText('count with 10 items');
   for (const text of await page.locator('.cat-row .seg-postures small').allTextContents()) expect(text).not.toMatch(/^\+0%$/);
 });
+
+test('on a small phone every word of the lower bar fits its button', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openWith(page, played(300, { until: (g) => g.s.counters.H === 1 && g.view(0)?.loop === 3 && g.view(0)!.loopTime > 20 }), { ...READ, notation: 'scientific' });
+  await expect(button(page, /Buy all/)).toBeVisible();
+  const wide = await page.locator('.action-bar button').evaluateAll((all) => all.map((b) => {
+    const range = document.createRange();
+    range.selectNodeContents(b);
+    const [text, box] = [range.getBoundingClientRect(), b.getBoundingClientRect()];
+    return { word: b.textContent, over: Math.round(Math.max(box.left - text.left, text.right - box.right)) };
+  }).filter((x) => x.over > 0));
+  expect(wide).toEqual([]);
+});

@@ -9,6 +9,7 @@ import {
   type PostState, type QueuedOrder, type Recipe,
   type RuleState, type Run, type RunOrder, type StandingOrder, type Stats, type TraitId,
 } from '../engine/index.ts';
+import { cleanName } from '../engine/meta/names.ts';
 import { bool, byKind, id, int, list, num, obj, oneOf, opt, orNull, plain, record, row, text, type Check, type Fields, type Log } from './check.ts';
 import type { Owed } from './envelope.ts';
 import { SaveError } from './error.ts';
@@ -225,6 +226,13 @@ const autoSettings = (fresh: AutoSettings): Check<AutoSettings> => obj<AutoSetti
 
 const COUNTERS = ['X', 'T', 'H', 'D', 'L', 'V', 'B', 'C', 'W', 'G', 'K', 'ST', 'E', 'EX', 'M', 'P', 'Q', 'S'] as const;
 
+const catName: Check<string> = (v, path, log) => {
+  if (typeof v !== 'string') return undefined;
+  const name = cleanName(v);
+  if (name && name !== v) log.repairs.push(`${path}: name`);
+  return name || undefined;
+};
+
 /** Exported for the test that compares these names with a fresh game. */
 export const fieldsOf = (fresh: GameState, now = 0): Fields<GameState> => ({
   seed: num(-NEVER, NEVER), t: TIME, tOnline: TIME, tAway: TIME, away: bool, counters: partial(oneOf(...COUNTERS), num(0, 1e9)),
@@ -239,6 +247,7 @@ export const fieldsOf = (fresh: GameState, now = 0): Fields<GameState> => ({
   cats: record(cat, obj<GameState['cats'][CatId]>({
     hours: num(0, 1e6), level: int(0, 99), quirks: list(id(C.QUIRKS), true), quirkChoices: list(list(id(C.QUIRKS), true)),
   }, () => ({ hours: 0, level: 0, quirks: [], quirkChoices: [] }))),
+  catNames: opt(partial(cat, catName)), catsMet: opt(list(cat, true)),
   sill: list(cat, true), sillAt: TIME,
   majors: record(trait, obj<GameState['majors'][TraitId]>({ stars: partial(era, int(0, 3)), finished: COUNT, mastered: bool, underLaw: list(law, true), lawStars: partial(law, int(0, 3)) },
     () => ({ stars: {}, finished: 0, mastered: false, underLaw: [], lawStars: {} }))),

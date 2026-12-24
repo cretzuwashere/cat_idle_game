@@ -22,6 +22,9 @@ test('they leave bad seats by themselves, and say so', async ({ page }) => {
   await expect.poll(async () => (await seats(page)).filter((x) => !x.includes('Nap')).length, { timeout: 10_000 }).toBeGreaterThan(0);
   await cats(page);
   await expect(page.getByTestId('auto-seats').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  // no second opinion while they choose: neither a marked posture nor the dot on the Cats button
+  await expect(page.locator('.seg-postures .best')).toHaveCount(0);
+  await expect(page.getByTestId('better-seat')).toHaveCount(0);
 });
 
 test('a cat moved by hand stays: the player decides in this house, also after a Topple and a reload', async ({ page }) => {

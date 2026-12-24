@@ -54,6 +54,8 @@ export function rich(): GameState {
   s.households.push({ ...structuredClone(front), id: 1, house: null, parked: null, order: null, queue: orders.map((o) => ({ ...o, plan })), crew: ['cat_pudding'] });
   s.sill = ['cat_pudding'];
   s.cats.cat_pudding = { hours: 1.5, level: 3, quirks: first(C.QUIRKS), quirkChoices: [first(C.QUIRKS, 3)] };
+  s.catNames = { cat_pudding: 'Sir <b> Ünal 🐾' };
+  s.catsMet = ['cat_pudding'];
   s.majors[majors[0]!] = { stars: { street: 3, tour: 1 }, finished: 4, mastered: true, underLaw: [law], lawStars: { [law]: 2 } };
   const owned = first(C.SOUVENIRS, 3);
   s.souvenirs = { owned, worn: owned.slice(0, 2), lighter: owned.slice(0, 1) };
