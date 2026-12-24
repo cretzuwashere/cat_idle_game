@@ -669,8 +669,10 @@ export const UI_META_TEXT: Record<string, string> = {
   'missing.later': 'Later',
 
   // book
-  'album.note': 'Pages come from Commissions, postcards, ropes and Towers.',
-  'album.empty': 'Still empty. The first pages come from the town.',
+  'album.first': 'The first house',
+  'album.first.note': 'It stood under the Moon. Then it lay under the Moon.',
+  'album.cats': 'The cats',
+  'album.empty': 'More pages come from the town.',
   'album.fv': 'Favours',
   'album.fv.note': 'From Commissions in the town.',
   'album.pc': 'Postcards',

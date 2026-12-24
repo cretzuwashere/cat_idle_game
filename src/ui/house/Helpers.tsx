@@ -10,6 +10,7 @@ import { Switch } from '../shell/Settings.tsx';
 import { toast } from '../toasts.ts';
 import { list } from './Cats.tsx';
 import { running } from './model.ts';
+import { byHand } from './seating.ts';
 import { shelfName } from './Shelf.tsx';
 
 type HelperId = AutoId | 'helper' | 'reflex';
@@ -145,7 +146,9 @@ export function PlansPanel() {
     if (!h) return;
     const all = plans()[i]!.plan;
     const plan = fit(h, all);
-    if (act({ type: 'plan', hh: shown.value, plan }).ok) toast({ kind: 'good', text: t(plan.length < all.length ? 'plans.partly' : 'plans.applied', { name: saved[i]! }), key: 'plan' });
+    if (!act({ type: 'plan', hh: shown.value, plan }).ok) return;
+    byHand();
+    toast({ kind: 'good', text: t(plan.length < all.length ? 'plans.partly' : 'plans.applied', { name: saved[i]! }), key: 'plan' });
   };
   const write = (i: number, name: string, plan: Plan) => patch({ plans: Object.assign([...plans()], { [i]: { name, plan } }) });
   return (

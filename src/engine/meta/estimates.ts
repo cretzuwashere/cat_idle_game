@@ -114,6 +114,15 @@ export function houseInPieces(house: House, plan: Plan, policy: Policy, limit: n
   return () => { const step = work.next(); return step.done ? step.value : undefined; };
 }
 
+/** The seats that end the running loop soonest, in pieces: every call counts one further, undefined = not there yet. The seats of now win a tie. */
+export function seatsInPieces(house: House): () => Plan | undefined {
+  const h = house.fork();
+  h.s.policy = LOOKAHEAD;
+  h.refresh();
+  const work = bestSeats(h, h.s.plan.length ? h.s.plan.map((p) => ({ ...p })) : null);
+  return () => { const step = work.next(); return step.done ? step.value : undefined; };
+}
+
 /**
  * Game seconds for a whole house. plan = the same seats in every loop; null = the best ones in each, as somebody who looks after his house
  * has it: 85 houses of the active bot took 1/1.07 of it (median), 96% within a factor of 1.5 (sim/estimates.ts).

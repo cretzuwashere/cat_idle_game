@@ -8,6 +8,7 @@ import { name, t } from '../../text/index.ts';
 import { game, house, shown } from '../bridge.ts';
 import { CatFace } from '../house/art.tsx';
 import { sheet } from '../house/model.ts';
+import { byHand } from '../house/seating.ts';
 import { shelfName } from '../house/Shelf.tsx';
 import { Icon } from '../shell/Icon.tsx';
 import { toast } from '../toasts.ts';
@@ -73,7 +74,7 @@ function Advice() {
       {fresh && (list.value!.length ? (
         <ol>{list.value!.map((a, i) => (
           <li key={i} class="advice-plan"><div><b class="num">{t('eta', { time: fmtTime(a.sec) })}</b><p>{a.plan.map((p) => `${name(p.cat)}: ${t(p.posture)}, ${shelfName(game().view(shown.value)?.shelves[p.pos]?.goods ?? p.pos)}`).join('; ')}</p></div>
-            <Do a={() => { if (go({ type: 'plan', hh: shown.value, plan: a.plan }).ok) toast({ kind: 'good', text: t('advice.done') }); }}>{t('plans.use')}</Do></li>
+            <Do a={() => { if (go({ type: 'plan', hh: shown.value, plan: a.plan }).ok) { byHand(); toast({ kind: 'good', text: t('advice.done') }); } }}>{t('plans.use')}</Do></li>
         ))}</ol>
       ) : <p class="note">{t('advice.none')}</p>)}
     </div>

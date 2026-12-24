@@ -2,6 +2,11 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.6.0 (2026-12-24)
+- From the second house on the cats choose their seats by themselves, after every Topple and every new Habit: the seats that end the loop soonest.
+- Move a cat yourself and you decide for the rest of that house. The switch is in the Cats panel.
+- The Book has something to show after the first house: its picture, time and stars, and a page with your cats.
+
 ## 0.5.0 (2026-12-24)
 - The game says why: a short card when Stare, the Van, Zoomies and the Sweep, Nap, the Lean and Knead first matter. It stays until you close it.
 - "?" at the top opens everything you have met so far, to read again.

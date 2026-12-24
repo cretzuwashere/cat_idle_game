@@ -1,10 +1,12 @@
 // The Scrapbook: album, achievements, stars of every trait, Reputation, and the numbers of this game.
 import { signal, useSignal } from '@preact/signals';
-import type { Era, TraitId } from '../../engine/index.ts';
-import { ALBUM, BALANCE, FRAMES } from '../../content/index.ts';
+import type { CatId, Era, TraitId } from '../../engine/index.ts';
+import { Scene } from '../../art/index.tsx';
+import { ALBUM, BALANCE, CATS, FRAMES } from '../../content/index.ts';
 import { fmt, fmtMul, fmtTime } from '../../format.ts';
 import { entry, name, rule, t } from '../../text/index.ts';
 import { game } from '../bridge.ts';
+import { CatPic } from '../house/art.tsx';
 import { Icon } from '../shell/Icon.tsx';
 import { replay } from './Finale.tsx';
 import { Bar, Emblem, Fold, Parts, Pic, Section, Stars } from './parts.tsx';
@@ -21,14 +23,29 @@ export function Book() {
   );
 }
 
+/** Where it began, and who is here: from the first house on this page has something to show. */
+function FirstPages() {
+  const v = useView(() => {
+    const { history, cats } = game().s;
+    const lot = history.find((x) => x.kind === 'first');
+    return { lot: lot ? { sec: Math.round(lot.sec), stars: lot.stars } : null, cats: (Object.keys(CATS) as CatId[]).filter((id) => cats[id]) };
+  });
+  return <>
+    {v.lot && <Section title={t('album.first')} testid="album-first"><div class="first-house"><div class="first-pic" aria-hidden="true"><Scene id="sc_1" /></div><div><p>{t('album.first.note')}</p><p class="first-facts"><Stars n={v.lot.stars} /><b class="num">{fmtTime(v.lot.sec)}</b></p></div></div></Section>}
+    {v.cats.length > 0 && <Section title={t('album.cats')} testid="album-cats" end={<span class="chip num">{t('ofAll', { n: v.cats.length, all: Object.keys(CATS).length })}</span>}>
+      <ul class="cat-pages">{v.cats.map((id) => <li key={id}><CatPic cat={id} posture="stare" size={72} /><div><b class="story">{name(id)}</b><p>{rule(id)}</p></div></li>)}</ul>
+    </Section>}
+  </>;
+}
+
 const KINDS = [['fv', ALBUM.fv], ['pc', ALBUM.pc], ['lt', ALBUM.lt], ['fr', FRAMES]] as const;
 function Album() {
   const v = useView(() => ({ have: game().s.album, ended: game().s.finished > 0, open: { fv: 'sy_town' in game().s.seen, pc: 'sy_world' in game().s.seen, lt: 'sy_moon' in game().s.seen, fr: 'sy_towers' in game().s.seen } }));
   const at = useSignal('');
   const kinds = KINDS.filter(([k]) => v.open[k] || v.have.some((id) => id.startsWith(k)));
   const end = v.ended && <Section title={t('run.finale')} note={t('finale.keep')} testid="album-finale"><button class="btn" onClick={replay} data-testid="finale-again"><Icon id="moon" />{t('finale.again')}</button></Section>;
-  if (!kinds.length) return <>{end}<Section title={t('part.album')} note={t('album.note')}><p class="empty">{t('album.empty')}</p></Section></>;
-  return <>{end}{kinds.map(([k, n]) => {
+  if (!kinds.length) return <><FirstPages />{end}<p class="empty">{t('album.empty')}</p></>;
+  return <>{end}<FirstPages />{kinds.map(([k, n]) => {
     const got = v.have.filter((id) => id.startsWith(`${k}_`));
     return (
       <Section key={k} title={t(`album.${k}`)} note={t(`album.${k}.note`)} end={<span class="chip num">{t('ofAll', { n: got.length, all: n })}</span>}>

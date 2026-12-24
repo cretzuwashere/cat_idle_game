@@ -376,6 +376,13 @@ p.offer-trait { display: block; }
 .album { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 46%), 1fr)); }
 .page { min-height: 52px; display: grid; align-content: center; gap: 2px; padding: var(--s-2); border: 0; border-radius: 4px; background: linear-gradient(170deg, var(--paper), var(--paper-2)); color: var(--ink); text-align: left; font-size: var(--t-sm); line-height: 1.25; }
 .page[aria-expanded='true'] { grid-column: 1 / -1; }
+.first-house { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; }
+.first-pic { position: relative; flex: none; width: min(240px, 100%); height: 136px; overflow: hidden; border: 6px solid var(--paper); border-radius: 4px; rotate: -1.5deg; }
+.first-pic > * { width: 100%; height: 100%; }
+.first-facts { display: flex; gap: var(--s-3); align-items: center; margin-top: var(--s-2); }
+.cat-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
+.cat-pages li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--s-3); align-items: center; }
+.cat-pages p { font-size: var(--t-sm); color: var(--text-2); }
 .page-empty { background: rgb(11 16 34 / 0.35); box-shadow: inset 0 0 0 1px rgb(106 90 128 / 0.35); min-height: 30px; }
 .achievements, .trait-list { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
 .achievements li, .trait-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--s-3); align-items: start; }

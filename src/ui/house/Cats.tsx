@@ -5,9 +5,12 @@ import type { CatId, HouseView, PostureId } from '../../engine/index.ts';
 import { fmt, fmtGain, fmtMul } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { act, frame, house, shown } from '../bridge.ts';
+import { settings } from '../settings.ts';
 import { Icon } from '../shell/Icon.tsx';
+import { Switch } from '../shell/Settings.tsx';
 import { CatFace } from './art.tsx';
 import { BARE_ITEMS, bare, crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
+import { byHand, canChoose, choosing, setChoosing } from './seating.ts';
 import { shelfName } from './Shelf.tsx';
 
 const useCrew = () => useComputed(() => (house.value ? crew(house.value).join(' ') : ''));
@@ -53,7 +56,7 @@ function Option({ cat, pos, posture }: { cat: CatId; pos: number; posture: Postu
   const on = useComputed(() => !!house.value?.cats.some((c) => c.cat === cat && c.pos === pos && c.posture === posture));
   const place = () => {
     const v = house.peek();
-    if (v) act({ type: 'place', hh: shown.value, cat, pos, posture });
+    if (v && act({ type: 'place', hh: shown.value, cat, pos, posture }).ok) byHand();
   };
   return (
     <button class="option" aria-pressed={on} aria-disabled={blocked} onClick={place} data-testid={`${cat}-${posture}`}>
@@ -82,7 +85,7 @@ export function SeatPicker({ pos }: { pos: number }) {
           <div class="options">{list<PostureId>(postures.value).map((p) => <Option key={p} cat={cat} pos={pos} posture={p} />)}</div>
         </div>
       ))}
-      {here.value && <button class="btn" onClick={() => act({ type: 'unplace', hh: shown.value, cat: here.value as CatId })}>{t('seatFree')}</button>}
+      {here.value && <button class="btn" onClick={() => { act({ type: 'unplace', hh: shown.value, cat: here.value as CatId }); byHand(); }}>{t('seatFree')}</button>}
     </section>
   );
 }
@@ -116,11 +119,24 @@ export function CatsPanel() {
   return (
     <div class="cats">
       <p class="chip num">{posts}</p>
+      <AutoSeats />
       {onePosture.value && <p data-testid="one-posture">{t('onePosture')}</p>}
       {bare.value && <p class="note" data-testid="bare">{t('bareNote', { n: BARE_ITEMS })}</p>}
       {napGate.value && <p class="num" data-testid="nap-gate">{napGate}</p>}
       {union.value && <p data-testid="union-line">{union}</p>}
       {order.map((cat) => <CatRow key={cat} cat={cat} />)}
+    </div>
+  );
+}
+
+/** From the second house on: the cats choose, unless somebody else does. */
+function AutoSeats() {
+  const on = choosing.value;
+  if (!useComputed(() => { frame.value; return canChoose(); }).value) return null;
+  return (
+    <div class="row auto-seats" data-testid="auto-seats">
+      <div><b>{t('autoSeats')}</b><p class="note">{t(on ? 'autoSeats.on' : settings.value.autoSeats ? 'autoSeats.here' : 'autoSeats.off')}</p></div>
+      <Switch label={t('autoSeats')} on={on} onChange={setChoosing} />
     </div>
   );
 }
@@ -142,7 +158,7 @@ function CatRow({ cat }: { cat: CatId }) {
   });
   const put = (pos: number, p: PostureId) => {
     const v = house.peek();
-    if (v) act({ type: 'place', hh: shown.value, cat, pos, posture: p });
+    if (v && act({ type: 'place', hh: shown.value, cat, pos, posture: p }).ok) byHand();
   };
   /** the highest free shelf below the goal */
   const free = () => { const v = house.peek()!; for (let i = v.shelves.length - 1; i > 0; i--) if (!v.cats.some((c) => c.pos === i)) return i; return 0; };
@@ -177,7 +193,7 @@ function CatRow({ cat }: { cat: CatId }) {
         {list<PostureId>(postures.value).map((p, i) => (
           <button key={p} class={lines[i]?.startsWith('*') ? 'best' : ''} aria-pressed={posture.value === p} onClick={() => put(sits ? at.value : free(), p)}><Icon id={p} size={18} /><span>{t(p)}</span><small class="num">{lines[i]?.replace('*', '')}</small></button>
         ))}
-        <button aria-pressed={!sits} onClick={() => { if (sits) act({ type: 'unplace', hh: shown.value, cat }); }}>{t('rest')}</button>
+        <button aria-pressed={!sits} onClick={() => { if (sits) { act({ type: 'unplace', hh: shown.value, cat }); byHand(); } }}>{t('rest')}</button>
       </div>
     </div>
   );

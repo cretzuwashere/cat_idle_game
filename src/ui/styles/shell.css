@@ -79,6 +79,7 @@ dialog .toasts.toasts { bottom: var(--s-3); }
 
 /* ---- settings and saves */
 .row { flex-wrap: wrap; }
+.auto-seats { flex-wrap: nowrap; margin: var(--s-2) 0 var(--s-3); }
 .row-end { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 [data-testid='settings'] input[type='range'] { width: 9rem; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }

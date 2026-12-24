@@ -134,7 +134,7 @@ function where(g: Game, id: CatId): 'front' | 'side1' | 'side2' | 'sill' | 'free
 }
 
 /** A copy of the running house at the present moment, with only the cats that may stand there. */
-function askable(g: Game, hh: HouseholdId): House | null {
+export function askable(g: Game, hh: HouseholdId): House | null {
   const house = g.houses[hh];
   if (!house || house.s.done) return null;
   const state = cloneHouseState(house.s);
