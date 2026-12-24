@@ -18,6 +18,7 @@ import { CatsPanel, list } from './Cats.tsx';
 import { afterMoment, attachFx, falling, jolt, playEvent, pushed } from './effects.ts';
 import { Goal } from './Goal.tsx';
 import { DraftSheet, HabitsPanel } from './Habits.tsx';
+import { LessonCard, LessonList } from './Lessons.tsx';
 import { HelpersPanel, PlansPanel, useHelpers, usePlans } from './Helpers.tsx';
 import { Hint } from './Hints.tsx';
 import { HouseDone } from './HouseDone.tsx';
@@ -63,6 +64,7 @@ export function HouseScreen() {
         <Slot name="houseHead" />
         {see.value.includes('goal') && !slim.value && <Goal />}
         {tools && <Tools plans={plans.value} helpers={helpers.value !== ''} slim={slim.value} />}
+        <LessonCard />
         <Wall />
         <ActionBar />
       </div>
@@ -94,7 +96,7 @@ function SelectedShelf() {
   const pos = usePlace();
   const title = useComputed(() => (pos.value >= 0 ? shelfName(house.value!.shelves[pos.value]!.goods) : ''));
   if (pos.value < 0) return null;
-  return <section class="panel panel-shelf"><h2>{title}</h2><ShelfCard pos={pos.value} /></section>;
+  return <section class="panel panel-shelf"><h2>{title}</h2><ShelfCard pos={pos.value} beside /></section>;
 }
 
 // ---------------------------------------------------------------- the wall
@@ -225,6 +227,7 @@ const SIMPLE: Partial<Record<SheetId, [title: string, body: () => ComponentChild
   plans: ['plans', () => <PlansPanel />],
   helpers: ['helpers', () => <HelpersPanel />],
   goal: ['goal', () => <Goal />],
+  learn: ['learnTitle', () => <LessonList />],
   more: ['nextShort', () => <div class="more-sheet"><Slot name="aside" /><Slot name="asideEnd" /></div>],
 };
 

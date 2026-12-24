@@ -7,7 +7,8 @@ import { Icon } from '../shell/Icon.tsx';
 import { SeatPicker } from './Cats.tsx';
 import { selected, sweepOffers, sweepReturns, unlocked } from './model.ts';
 
-export function ShelfCard({ pos }: { pos: number }) {
+/** `beside` = the Cats panel is on the same screen and answers the same question: then the seats are in a fold. */
+export function ShelfCard({ pos, beside }: { pos: number; beside?: boolean }) {
   const row = useComputed(() => house.value?.shelves[pos]);
   const goods = useComputed(() => row.value?.goods ?? -1);
   const isTop = useComputed(() => row.value?.need !== null);
@@ -23,7 +24,7 @@ export function ShelfCard({ pos }: { pos: number }) {
         <Fact label={t('items')} value={items} /><Fact label={t('shelfFactor')} value={factor} /><Fact label={t('rubble')} value={rubble} />
       </dl>
       {isTop.value ? <p class="note">{t('topNote')}</p> : sweeps.value && <SweepPreview goods={goods.value} />}
-      <SeatPicker key={pos} pos={pos} />
+      {beside ? <details class="seat-fold"><summary>{t('seatWho')}</summary><SeatPicker key={pos} pos={pos} /></details> : <SeatPicker key={pos} pos={pos} />}
     </div>
   );
 }
@@ -47,6 +48,7 @@ function SweepPreview({ goods }: { goods: number }) {
     const r = sweepReturns.value[goods];
     if (!gives.value || !r) return '–';
     if (o.value!.income >= 1) return t('atOnce');
+    if (r.back !== null && r.back < 3) return t('backSoon'); // the money in hand buys it all back
     return r.back === null ? t('backLong') : t('about', { time: fmtTime(Math.max(1, r.back)) });
   });
   const then = useComputed(() => { const r = sweepReturns.value[goods]; return gives.value && r ? fmtMul(r.then) : '–'; });

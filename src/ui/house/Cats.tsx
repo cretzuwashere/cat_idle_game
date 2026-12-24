@@ -7,7 +7,7 @@ import { name, rule, t } from '../../text/index.ts';
 import { act, frame, house, shown } from '../bridge.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { CatFace } from './art.tsx';
-import { crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
+import { BARE_ITEMS, bare, crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
 import { shelfName } from './Shelf.tsx';
 
 const useCrew = () => useComputed(() => (house.value ? crew(house.value).join(' ') : ''));
@@ -24,14 +24,15 @@ function tryOption(v: HouseView, cat: CatId, pos: number, posture: PostureId): O
   // a Knead is judged fully grown here too, or the sheet would send her away the moment she has begun
   if (here && here.pos === pos && here.posture === posture) {
     const income = worthNow(here);
-    return { text: income > 1.005 ? `${t('now')} … ${fmtGain(income)}` : t('now'), why: null, income };
+    return { text: income > 1.005 ? t('growsTo', { x: fmtGain(income) }) : t('now'), why: null, income };
   }
   const p = previewSeat({ cat, pos, posture });
   const say = (text: string) => (p.all ? t('allCats', { text }) : text);
   if (p.why) return { text: t(p.why === 'noPost' ? 'why.noPost' : `why.${p.why}`), why: p.why as string, income: 0 };
   // a Nap is taken for the Zoomies, but where it frees the push that comes first
   if (posture === 'nap' && unlocked(v, 'sweep')) return { text: say(`${p.income > 1.05 ? `${fmtGain(p.income)}, ` : ''}${fmtMul(p.charge)} ${t('zoomies')}`), why: null, income: p.income };
-  if (posture === 'knead' && p.grown > p.income * 1.005) return { text: say(`${fmtGain(p.income)} … ${fmtGain(p.grown)}`), why: null, income: p.grown };
+  if (posture === 'knead' && p.grown > p.income * 1.005) return { text: say(t('growsTo', { x: fmtGain(p.grown) })), why: null, income: p.grown };
+  if (posture === 'stare' && Math.abs(p.income - 1) < 0.005 && !v.cats.some((c) => c.cat !== cat && Math.abs(c.pos - pos) === 1)) return { text: t('noNeighbour'), why: null, income: p.income };
   return { text: say(fmtGain(p.income)), why: null, income: p.income };
 }
 function useOption(cat: CatId, pos: number, posture: PostureId) {
@@ -116,6 +117,7 @@ export function CatsPanel() {
     <div class="cats">
       <p class="chip num">{posts}</p>
       {onePosture.value && <p data-testid="one-posture">{t('onePosture')}</p>}
+      {bare.value && <p class="note" data-testid="bare">{t('bareNote', { n: BARE_ITEMS })}</p>}
       {napGate.value && <p class="num" data-testid="nap-gate">{napGate}</p>}
       {union.value && <p data-testid="union-line">{union}</p>}
       {order.map((cat) => <CatRow key={cat} cat={cat} />)}

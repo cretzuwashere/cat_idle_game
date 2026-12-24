@@ -429,3 +429,18 @@ html[data-motion='reduced'] .stamp { animation: none; } /* its last frame is emp
   }
 }
 @media (max-width: 739px) { .loops i { width: 6px; height: 6px; } .loops { gap: 3px; } }
+
+/* ---- lessons */
+.lesson { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2) var(--s-3); align-items: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--moon); color: var(--ink); box-shadow: var(--shadow-1); font-size: var(--t-sm); line-height: 1.35; animation: arrive var(--mid) var(--hop); }
+.lesson > .icon { align-self: start; }
+.lesson h2 { font-size: var(--t-md); }
+.lesson-so { margin-top: 2px; font-weight: 600; }
+.lessons { display: grid; gap: var(--s-4); }
+.lesson-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: var(--s-2); }
+.lesson-row h3 { font-size: var(--t-md); }
+.lesson-row p { margin-top: 2px; }
+@media (max-width: 739px) { .lesson { grid-template-columns: auto minmax(0, 1fr); } .lesson .btn { grid-column: 1 / -1; } }
+.seat-fold > summary { min-height: var(--touch); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.seat-fold > summary::after { content: '▾'; margin-left: 0.4rem; color: var(--text-2); }
+.seat-fold[open] > summary::after { content: '▴'; }
+.seat-fold .seats-head h3 { display: none; }

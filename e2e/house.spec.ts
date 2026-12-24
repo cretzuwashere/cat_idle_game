@@ -15,7 +15,7 @@ const test = base.extend<{ clean: void }>({
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }, { auto: true }],
 });
-const ALL_READ = { hints: ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'paws', 'max', 'full', 'nap', 'second', 'packing'] };
+const ALL_READ = { hints: ['push', 'stock', 'seat', 'product', 'goal', 'why', 'paws', 'max', 'full', 'second', 'packing', 'learn-jobs', 'learn-van', 'learn-zoom', 'learn-nap', 'learn-lean', 'learn-knead'] };
 /** the last item of the top shelf has just arrived */
 const fillTop = (g: Game) => { const top = g.view(0)!.shelves.find((x) => x.need !== null)!; g.s.households[0]!.house!.items[top.goods] = top.need!; };
 const phone = (page: Page) => page.viewportSize()!.width < 740;

@@ -32,6 +32,7 @@ const PATHS = {
   stare: <><path d="M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6Z" /><path d="M12 8.5v7" /></>,
   nap: <><path d="M5 7h6l-6 7h6M14 12h5l-5 6h5" /></>,
   sound: <><path d="M4 10v4h3.5L12 18V6L7.5 10Z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></>,
+  help: <><path d="M8.5 9.5a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.5" /><path d="M12 18.2v.3" /></>,
   more: <><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></>,
 } satisfies Record<string, JSX.Element>;
 export type IconId = keyof typeof PATHS;

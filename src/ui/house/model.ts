@@ -17,7 +17,7 @@ export const amount = signal<Amount>(settings.peek().amount);
 export const chooseAmount = (x: Amount): void => { amount.value = x; change({ amount: x }); };
 /** place of the shelf whose card is open */
 export const selected = signal<number | null>(null);
-export type SheetId = 'why' | 'habits' | 'cats' | 'plans' | 'helpers' | 'shelf' | 'draft' | 'traits' | 'more' | 'goal';
+export type SheetId = 'why' | 'habits' | 'cats' | 'plans' | 'helpers' | 'shelf' | 'draft' | 'traits' | 'more' | 'goal' | 'learn';
 export const sheet = signal<SheetId | null>(null);
 /** Beside the wall there is a panel for it already: point at that one. Otherwise a sheet opens. */
 export function open(id: SheetId): void {
@@ -145,6 +145,7 @@ export const shoveFull = computed(() => counted.value.full);
 export interface SweepOffer extends SweepPreview {
   gain: number; // factor on the rubble; 1 = a Sweep would bring nothing
   income: number; // factor on the income right after it
+  then: number; // factor on the income once the same items stand there again
 }
 let sweepKey = '';
 let sweepCache: SweepOffer[] = [];
@@ -163,7 +164,7 @@ export const sweepOffers = live<SweepOffer[]>(() => {
     sweepCache = [];
     for (const { goods } of v.shelves) {
       const p = previewSweep(h, goods, now());
-      sweepCache[goods] = { ...p, gain: p.rubbleAfter / p.rubbleBefore, income: p.incomeBefore > 0 ? p.incomeAfter / p.incomeBefore : 1 };
+      sweepCache[goods] = { ...p, gain: p.rubbleAfter / p.rubbleBefore, income: p.incomeBefore > 0 ? p.incomeAfter / p.incomeBefore : 1, then: refilled(h, goods) };
     }
   }
   return sweepCache;
@@ -172,6 +173,19 @@ export const sweepOffers = live<SweepOffer[]>(() => {
 /** Game seconds until there are that many Zoomies; Infinity = they do not charge. */
 export function zoomWait({ zoom, zoomEta }: Pick<HouseView, 'zoom' | 'zoomEta'>, cost: number): number {
   return cost <= zoom ? 0 : zoomEta * (cost - zoom) / (Math.floor(zoom) + 1 - zoom);
+}
+
+/** Factor on the income after a Sweep, with the same items back on the shelf. */
+function refilled(h: House, goods: number): number {
+  const copy = h.fork();
+  copy.settle(now());
+  const before = copy.product(null);
+  const items = copy.s.items[goods]!;
+  if (!items || !(before > 0)) return 1;
+  copy.s.zoom = Math.max(copy.s.zoom, copy.sweepCost(goods));
+  if (!copy.sweep(goods).ok) return 1;
+  copy.s.items[goods] = items;
+  return copy.product(null) / before;
 }
 
 export interface SweepReturn {
@@ -187,12 +201,9 @@ function countReturn(h: House, goods: number): SweepReturn {
   const copy = h.fork();
   copy.settle(now());
   const before = copy.gross;
-  const items = copy.s.items[goods]!;
   copy.s.zoom = Math.max(copy.s.zoom, copy.sweepCost(goods));
   if (!copy.sweep(goods).ok || !(before > 0)) return { back: null, then: 1 };
-  const same = copy.fork();
-  same.s.items[goods] = items;
-  const then = same.product(null) / before;
+  const then = refilled(h, goods);
   copy.s.policy = { ...MANUAL, stock: true };
   copy.refresh();
   const from = copy.s.at;
@@ -293,6 +304,11 @@ export interface SeatPreview {
   all: boolean; // other cats change their posture with her (One Trick)
 }
 
+/** At the start of a loop hardly anything stands on the shelves, and every seat would read +0%: then the seats are judged with some items. */
+export const BARE_ITEMS = 10;
+const isBare = (h: House): boolean => h.goodsAt.every((g) => g === h.top || h.s.items[g]! < 3);
+export const bare = live(() => { const h = running(); return !!h && isBare(h); });
+
 /** What a tap would do that puts this cat here: the same `place`, on a copy. About 0.05 ms; still only for what is on screen. */
 export function previewSeat(q: Placement): SeatPreview {
   const h = running();
@@ -300,6 +316,7 @@ export function previewSeat(q: Placement): SeatPreview {
   if (!h) return { why: 'noHouse', ...none };
   const copy = h.fork();
   copy.settle(now());
+  if (isBare(h)) { for (const g of copy.goodsAt) if (g !== copy.top) copy.s.items[g] = BARE_ITEMS; copy.refresh(); }
   const before = copy.gross;
   const charge = copy.charge;
   const done = copy.place(q);

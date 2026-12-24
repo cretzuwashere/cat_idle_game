@@ -70,8 +70,8 @@ const CONTENT_NUMBERS: Record<string, () => (string | number)[]> = {
 const stop = says(B.repackAtStop);
 const WORD_NUMBERS: Record<string, () => (string | number)[]> = {
   perSecond: says(2), 'end.rise': says(2), // "per second"
-  'lean.rule': () => [BASE_STATS.leanMul, BASE_STATS.leanMul], 'lean.ruleLate': () => [BASE_STATS.leanMul],
-  orderLabel: says(1), backLong: says(10), 'posture.knead': () => [BASE_STATS.kneadEvery],
+  'learn.lean.what': () => [BASE_STATS.leanMul], 'lean.rule': () => [BASE_STATS.leanMul, BASE_STATS.leanMul], 'lean.ruleLate': () => [BASE_STATS.leanMul],
+  orderLabel: says(1), backLong: says(10),
   'goal.star': says(2), 'goal.starGone': says(2), 'done.starsOf': says(3), 'offers.stars': says(3), 'habit.with': says(10),
   'habit.plain.hb_sw6': () => [highSweep()], 'helper.helper': () => [C.KEYS.key_t2!.helperShelves!], 'hint.stock': () => [House.start(firstHouse(1)).price(0)],
   'hint.full': says(2), 'hint.second': says(2), 'hint.paws': () => [1 + B.paws.step * B.paws.most === 2 ? 'twice' : 'not twice'], quartet: () => [postures],

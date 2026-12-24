@@ -2,6 +2,14 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.5.0 (2026-12-24)
+- The game says why: a short card when Stare, the Van, Zoomies and the Sweep, Nap, the Lean and Knead first matter. It stays until you close it.
+- "?" at the top opens everything you have met so far, to read again.
+- Sweep buttons show the income once the shelf is full again, and below it what the Sweep costs now.
+- At the start of a loop the cats' buttons count with 10 items on each shelf. Before, all of them read +0%.
+- Knead says what it grows to; a Stare without neighbours says so.
+- One place per cat on a wide screen: the seats on the shelf card are in a fold.
+
 ## 0.4.0 (2026-12-24)
 - After a house, one thing at a time: the result, then the Keys, then the next house. Every step says where its button goes.
 - The result says for each star whether it is won, a present, or missed and by how much.

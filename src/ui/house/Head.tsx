@@ -3,13 +3,14 @@ import { useComputed } from '@preact/signals';
 import type { HouseView } from '../../engine/index.ts';
 import { fmtRun, fmt, fmtTime } from '../../format.ts';
 import { t } from '../../text/index.ts';
-import { house } from '../bridge.ts';
+import { counter, house } from '../bridge.ts';
+import { goTo } from '../registry.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { settingsOpen } from '../shell/Settings.tsx';
 import { MoonPic } from './art.tsx';
 import { anchor, Hint } from './Hints.tsx';
 import { useWide } from './HouseScreen.tsx';
-import { open, shows, toGo, unlocked } from './model.ts';
+import { open, sheet, shows, toGo, unlocked } from './model.ts';
 
 export function useText(read: (v: HouseView) => string) {
   return useComputed(() => (house.value ? read(house.value) : ''));
@@ -28,6 +29,7 @@ export function Head() {
   const goalOn = useComputed(() => shows.value.goal);
   const has = useComputed(() => house.value !== null);
   const longCash = useComputed(() => cash.value.length > 8); // 4.27e1131
+  const helpOn = useComputed(() => has.value && counter('T') > 0);
   const zoomies = useComputed(() => !!house.value && unlocked(house.value, 'sweep'));
   return (
     <header class={`head${zoomies.value ? ' head-zoom' : ''}`}>
@@ -46,6 +48,7 @@ export function Head() {
         </div>
       ) : <p class="money story head-title">{t('title')}</p>}
       {zoomies.value && <Zoomies />}
+      {helpOn.value && <button class="btn btn-bare head-help" aria-label={t('learnTitle')} onClick={() => { goTo('house'); sheet.value = 'learn'; }}><Icon id="help" size={22} /></button>}
       <button class="btn btn-bare head-gear" aria-label={t('settings')} onClick={() => { settingsOpen.value = true; }}><Icon id="gear" size={24} /></button>
     </header>
   );

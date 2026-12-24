@@ -7,10 +7,8 @@ import { wakeMoon } from './house/effects.ts';
 import { Head } from './house/Head.tsx';
 import { lastEnd } from './house/HouseDone.tsx';
 import { HouseScreen } from './house/HouseScreen.tsx';
-import { POSTURES } from './house/model.ts';
 import './house/numbers.ts';
 import { registerTab, tab, tabs } from './registry.ts';
-import { change, settings } from './settings.ts';
 import { Guard } from './shell/Guard.tsx';
 import { Settings } from './shell/Settings.tsx';
 import { Slot } from './shell/Slot.tsx';
@@ -85,15 +83,6 @@ function listen(): () => void {
     } else if (e.type === 'houseStart') {
       if (e.hh === 0) lastEnd.value = null;
       if (e.hh === shown.peek()) { wakeMoon(); scrollTo({ top: 0 }); }
-    } else if (e.type === 'topple') { // one line for a posture that opens with this Topple, once ever
-      if (e.hh !== shown.peek()) return;
-      const gates = house.peek()?.spec.gates ?? {};
-      for (const p of POSTURES) {
-        const id = `posture-${p}`;
-        if (gates[p] !== e.loop + 1 || settings.peek().hints.includes(id)) continue;
-        change({ hints: [...settings.peek().hints, id] });
-        toast({ kind: 'news', text: t(`posture.${p}`), ms: 5000 });
-      }
     } else if (e.type === 'level') {
       toast({ kind: 'good', title: name(e.cat), text: t('news.level', { n: e.level }) });
     } else if (e.type === 'achievement') {

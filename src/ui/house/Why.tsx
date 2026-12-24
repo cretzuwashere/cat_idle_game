@@ -75,7 +75,7 @@ function GroupBox({ g, decades }: { g: GroupView; decades: number }) {
   const long = (x: number) => Math.min(1, Math.abs(Math.log10(x || 1)) / 6);
   return (
     <section class={`why-group why-${g.id}`}>
-      <h3><span>{t(`group.${g.id}`)}</span><b class="num">{g.id === 'house' ? fmt(g.total, decades) : fmtMul(g.total)}</b></h3>
+      <h3><span>{t(`group.${g.id}`)}</span><b class="num">{g.id === 'house' ? fmt(g.total, decades) : g.id === 'habits' && !g.lines.length ? '' : fmtMul(g.total)}</b></h3>
       {g.lines.length === 0 && <p class="muted">{t(`group.${g.id}.empty`)}</p>}
       <ul>
         {lines.map((l) => (

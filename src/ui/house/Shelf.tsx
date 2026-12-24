@@ -148,7 +148,8 @@ function Tag({ goods, pos, top }: { goods: number; pos: number; top: boolean }) 
 function SweepButton({ goods, pos }: { goods: number; pos: number }) {
   const offer = useComputed(() => sweepOffers.value[goods]);
   const why = useComputed(() => (offer.value ? offer.value.why : 'locked'));
-  const gain = useComputed(() => { const o = offer.value; return o && o.gain > 1 ? fmtMul(o.gain) : '–'; });
+  /** what the income will be once the same items stand there again */
+  const gain = useComputed(() => { const o = offer.value; return o && o.items > 0 && o.gain > 1 ? fmtMul(o.then) : '–'; });
   const [ref, missing] = useRefusal('sweep', goods);
   const clock = useComputed(() => clockText(clockLabel('sweep', goods)));
   /** two short lines: how long the Zoomies still charge, then what it does to the income at once. The way back is on the shelf card. */
@@ -158,7 +159,7 @@ function SweepButton({ goods, pos }: { goods: number; pos: number }) {
     if (missing.value && o.why === 'zoom') return `${fmt(Math.ceil((o.cost - house.value!.zoom) * 10) / 10)}|${t('sweep.missing')}`;
     if (o.why === 'zoom') { const wait = zoomWait(house.value!, o.cost); return Number.isFinite(wait) ? `${t('readyIn')}|${fmtTime(Math.max(1, Math.ceil(wait)))}` : `${t('zoomies')}|${t('zoomStopped')}`; }
     if (clock.value) return `${t('clock')}|${clock.value}`;
-    return `${t('incomeShort')}|${fmtGain(o.income)}`;
+    return `${t('butNow')}|${fmtGain(o.income)}`;
   });
   const useless = useComputed(() => !offer.value || offer.value.gain <= 1);
   const label = useComputed(() => {

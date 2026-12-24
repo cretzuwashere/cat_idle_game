@@ -18,7 +18,7 @@ const test = base.extend<{ clean: void }>({
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }, { auto: true }],
 });
-const HINTS = ['push', 'stock', 'seat', 'product', 'goal', 'why', 'sweep', 'paws', 'max', 'full', 'nap', 'second', 'packing', 'posture-knead', 'posture-stare', 'posture-nap'];
+const HINTS = ['push', 'stock', 'seat', 'product', 'goal', 'why', 'paws', 'max', 'full', 'second', 'packing', 'learn-jobs', 'learn-van', 'learn-zoom', 'learn-nap', 'learn-lean', 'learn-knead'];
 const READ = { hints: HINTS };
 const fillTop = (g: Game) => { const top = g.view(0)!.shelves.find((x) => x.need !== null)!; g.s.households[0]!.house!.items[top.goods] = top.need!; };
 const inLoop = (loop: number, edit?: (g: Game) => void) => played(90, { until: (g) => g.view(0)?.loop === loop && g.view(0)!.loopTime > 60, edit });
@@ -217,7 +217,7 @@ test('One Trick: the sheet says that all cats follow, and a tap does what it pro
   await page.waitForTimeout(1000);
   const before = await income();
   if (phone(page)) await button(page, /Cats/).first().click();
-  await expect(page.getByTestId('one-posture').first()).toBeVisible();
+  await expect(page.getByTestId('one-posture').last()).toBeVisible();
   const rows = page.locator('.cat-row').filter({ has: page.locator('[aria-pressed="true"]', { hasText: 'Stare' }) });
   const cats = await rows.count();
   expect(cats).toBeGreaterThan(1);
@@ -400,4 +400,26 @@ test('the next house from the queue brings its own name to the head', async ({ p
   await button(page, 'Topple').click();
   await expect(page.locator('.house-head')).toContainText(names[1]!, { timeout: 6000 });
   await expect(page.locator('.house-head')).not.toContainText(names[0]!);
+});
+
+test('a lesson comes once, when it matters, and can be read again behind the ?', async ({ page }) => {
+  await openWith(page, inLoop(2), { hints: HINTS.filter((x) => x !== 'learn-zoom') });
+  const card = page.getByTestId('lesson');
+  await expect(card).toContainText('Zoomies charge by themselves');
+  await card.getByRole('button', { name: 'Got it' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('shelf-0')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await button(page, 'How it works').click();
+  const list = page.getByTestId('sheet-learn');
+  await expect(list).toContainText('Zoomies and the Sweep');
+  await expect(list).not.toContainText('Knead'); // nothing that has not been met
+});
+
+test('at the start of a loop the seats are judged with items on the shelves', async ({ page }) => {
+  await openWith(page, played(90, { until: (g) => g.view(0)?.loop === 2 }), READ);
+  if (phone(page)) await button(page, /Cats/).first().click();
+  await expect(page.getByTestId('bare').first()).toContainText('count with 10 items');
+  for (const text of await page.locator('.cat-row .seg-postures small').allTextContents()) expect(text).not.toMatch(/^\+0%$/);
 });
