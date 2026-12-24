@@ -25,6 +25,8 @@ export async function start(page: Page, state: GameState, awaySec = 0): Promise<
   complaints.set(page, list);
   page.on('pageerror', (e) => list.push(e.stack ?? String(e)));
   page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()); });
+  // a new street or house may bring a cat, and her card covers the page when it comes, sooner or later (arrival.spec.ts looks at the card itself)
+  await page.addLocatorHandler(page.getByTestId('arrival'), () => page.keyboard.press('Escape'));
   await openWith(page, state, { hints: false }, awaySec);
   await expect(page.locator('.head')).toBeVisible();
 }
