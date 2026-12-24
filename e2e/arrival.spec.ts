@@ -130,7 +130,7 @@ test('house 4 falls and house 5 is queued: Noodle has seated herself, so her car
     h.s.items[h.top] = h.spec.loops[h.s.loop]!.need;
     h.refresh();
     g.s.catsMet = Object.keys(g.s.cats) as CatId[];
-  }));
+  }), 0, { greet: false });
   await page.locator('.topple').click();
   await expect(page.getByTestId('arrival-name')).toHaveValue('Noodle', { timeout: 9000 });
   await expect(page.getByTestId('arrival-seat')).toHaveText(/^She has chosen a place already: \w+ on the .+\.$/);
