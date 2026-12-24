@@ -597,6 +597,8 @@ export interface MetaViews {
   /** "Without your kit: 3 h 10. You: 1 h 50." game seconds. Of the running house, else of the last finished one */
   /** The time of this house with the saved plan. fits = not far from good seats in every loop. suggested = one other plan that is faster by a tenth or more. null = no plan is saved. With `more` it counts only as long as that says yes, undefined = ask again */
   misfit(offer: Offer, more?: () => boolean): { sec: number; fits: boolean; suggested: { plan: Plan; sec: number } | null } | null | undefined;
+  /** The time of this house for somebody who never Sweeps. `more` as above */
+  withoutSweeps(offer: Offer, more?: () => boolean): number | undefined;
   /** null = nothing to compare. Two whole houses, up to a second: with `more` it counts only as long as that says yes, and undefined = ask again */
   strength(hh: HouseholdId, more?: () => boolean): { without: number; you: number } | null | undefined;
   /** Ask the Professor: the three best of about 24 legal plans */

@@ -12,6 +12,9 @@ import { restOf, shiftOf } from './cats.ts';
 
 /** The nominal player, buying once a second: within 5% of buying at once, and up to ten times faster to compute late in the game. */
 export const WHOLE_HOUSE: Policy = { ...LOOKAHEAD, stockEvery: 1 };
+const { packGain: _, ...plainly } = LOOKAHEAD;
+/** The same player without a single Sweep. */
+export const WITHOUT_SWEEPS: Policy = { ...plainly, sweep: false };
 /** game seconds; a house that takes longer is shown with this */
 const LIMIT = 400_000;
 interface Answer { sec: number; finished: boolean }
@@ -96,8 +99,8 @@ function* bestSeats(h: House, last: Plan | null = null): Generator<void, Plan> {
   return best ?? [];
 }
 
-function* whole(spec: HouseSpec, plan: Plan | null, habits: readonly HabitId[] | null, limit: number): Generator<void, number> {
-  return (yield* play(House.start(spec), plan, habits, limit, WHOLE_HOUSE)).sec;
+function* whole(spec: HouseSpec, plan: Plan | null, habits: readonly HabitId[] | null, limit: number, policy: Policy): Generator<void, number> {
+  return (yield* play(House.start(spec), plan, habits, limit, policy)).sec;
 }
 
 /** A whole house in one go: who seats what is the same as in the game, so also half the crew under Union Rules. */
@@ -108,16 +111,16 @@ export function estimateHouse(start: House, plan: Plan, policy: Policy = LOOKAHE
   return step.value;
 }
 
-/** The same in pieces, for the house as it is at this moment: every call counts one further. undefined = not there yet. */
-export function houseInPieces(house: House, plan: Plan, policy: Policy, limit: number): () => Answer | undefined {
-  const work = play(house.fork(), plan.map((p) => ({ ...p })), null, limit, policy);
+/** The same in pieces, for the house as it is at this moment: every call counts one further. undefined = not there yet. plan null = the best seats in every loop. */
+export function houseInPieces(house: House, plan: Plan | null, policy: Policy, limit: number): () => Answer | undefined {
+  const work = play(house.fork(), plan && plan.map((p) => ({ ...p })), null, limit, policy);
   return () => { const step = work.next(); return step.done ? step.value : undefined; };
 }
 
 /** The seats that end the running loop soonest, in pieces: every call counts one further, undefined = not there yet. The seats of now win a tie. */
-export function seatsInPieces(house: House): () => Plan | undefined {
+export function seatsInPieces(house: House, policy: Policy = LOOKAHEAD): () => Plan | undefined {
   const h = house.fork();
-  h.s.policy = LOOKAHEAD;
+  h.s.policy = policy;
   h.refresh();
   const work = bestSeats(h, h.s.plan.length ? h.s.plan.map((p) => ({ ...p })) : null);
   return () => { const step = work.next(); return step.done ? step.value : undefined; };
@@ -132,8 +135,8 @@ export class Estimate {
   private value: number | null = null;
   private work: Generator<void, number> | null;
 
-  constructor(spec: HouseSpec, plan: Plan | null, habits: readonly HabitId[] | null = null, limit = LIMIT) {
-    this.work = whole(spec, plan?.map((p) => ({ ...p })) ?? null, habits && [...habits], limit); // nothing runs before the first piece
+  constructor(spec: HouseSpec, plan: Plan | null, habits: readonly HabitId[] | null = null, limit = LIMIT, policy = WHOLE_HOUSE) {
+    this.work = whole(spec, plan?.map((p) => ({ ...p })) ?? null, habits && [...habits], limit, policy); // nothing runs before the first piece
   }
   get done(): boolean { return this.value !== null; }
   /** One piece further. */
@@ -216,6 +219,17 @@ export function countEstimates(g: Game, more: () => boolean, first: (o: Offer) =
     list.splice(list.indexOf(deal), 1);
   }
   return true;
+}
+
+// ---------------------------------------------------------------- a house without Sweeps
+const calmLooks = new WeakMap<Offer, { about: string; time: Estimate }>();
+/** The time of a card for somebody who never Sweeps, with the best seats for that. undefined = still counting. Not in the save, changes nothing. */
+export function withoutSweeps(offer: Offer, spec: HouseSpec, more: () => boolean): number | undefined {
+  const about = JSON.stringify(spec);
+  let x = calmLooks.get(offer);
+  if (x?.about !== about) calmLooks.set(offer, x = { about, time: new Estimate(spec, null, null, LIMIT, { ...WITHOUT_SWEEPS, stockEvery: WHOLE_HOUSE.stockEvery }) });
+  for (; !x.time.done; x.time.next()) if (!more()) return undefined;
+  return x.time.finish();
 }
 
 // ---------------------------------------------------------------- the saved plan in a house it was not made for

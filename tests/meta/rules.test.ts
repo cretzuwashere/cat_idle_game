@@ -248,7 +248,7 @@ describe('views', () => {
     switch (key) {
       case 'estimatePlan': return v.estimatePlan(0, []);
       case 'strength': case 'advice': case 'legalCats': case 'pendingDraft': return v[key](0);
-      case 'misfit': { const [card] = v.offers(); return card ? v.misfit(card.offer) : null; }
+      case 'misfit': case 'withoutSweeps': { const [card] = v.offers(); return card ? v[key](card.offer) : null; }
       case 'whyKit': return v.whyKit(v.kit(), null);
       case 'whyBuild': return v.whyBuild(0, { kind: 'tower' });
       case 'whyRun': return v.whyRun({ kind: 'finale' });

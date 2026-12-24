@@ -5,13 +5,13 @@ import type { CatId, HouseView, PostureId } from '../../engine/index.ts';
 import { fmt, fmtGain, fmtMul } from '../../format.ts';
 import { name, rule, t } from '../../text/index.ts';
 import { act, frame, house, shown } from '../bridge.ts';
-import { settings } from '../settings.ts';
 import { Icon } from '../shell/Icon.tsx';
-import { Switch } from '../shell/Settings.tsx';
 import { CatFace } from './art.tsx';
-import { BARE_ITEMS, bare, crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, seatsNow, unlocked, worthNow } from './model.ts';
+import { BARE_ITEMS, bare, crew, markCatsSeen, napGate, onePosture, POSTURES, previewSeat, running, seatsNow, unlocked, worthNow } from './model.ts';
 import { CatName } from './Arrival.tsx';
-import { byHand, canChoose, choosing, setChoosing } from './seating.ts';
+import { chooseHere, playOf } from './play.ts';
+import { PlayStyle } from './PlayStyle.tsx';
+import { byHand, canChoose, choosing, taken } from './seating.ts';
 import { shelfName } from './Shelf.tsx';
 
 const useCrew = () => useComputed(() => (house.value ? crew(house.value).join(' ') : ''));
@@ -120,7 +120,7 @@ export function CatsPanel() {
   return (
     <div class="cats">
       <p class="chip num">{posts}</p>
-      <AutoSeats />
+      <HowHere />
       {onePosture.value && <p data-testid="one-posture">{t('onePosture')}</p>}
       {bare.value && <p class="note" data-testid="bare">{t('bareNote', { n: BARE_ITEMS })}</p>}
       {napGate.value && <p class="num" data-testid="nap-gate">{napGate}</p>}
@@ -130,16 +130,10 @@ export function CatsPanel() {
   );
 }
 
-/** From the second house on: the cats choose, unless somebody else does. */
-function AutoSeats() {
-  const on = choosing.value;
-  if (!useComputed(() => { frame.value; return canChoose(); }).value) return null;
-  return (
-    <div class="row auto-seats" data-testid="auto-seats">
-      <div><b>{t('autoSeats')}</b><p class="note">{t(on ? 'autoSeats.on' : settings.value.autoSeats ? 'autoSeats.here' : 'autoSeats.off')}</p></div>
-      <Switch label={t('autoSeats')} on={on} onChange={setChoosing} />
-    </div>
-  );
+/** From the second house on: how this house is played, unless a rule or a saved plan seats the cats. */
+function HowHere() {
+  const at = useComputed(() => { frame.value; const h = running(); return h && canChoose() && !taken() ? playOf(h.spec.seed) : ''; });
+  return at.value ? <PlayStyle at={at.value} title="play.here" onChange={chooseHere} /> : null;
 }
 
 function CatRow({ cat }: { cat: CatId }) {

@@ -1,11 +1,20 @@
 // Advice of the outer screens: which Keys first, what the third star asks, and the words for both.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BRANCH_PAIRS, KEYS, TRAITS } from '../../src/content/index.ts';
 import { finishHouseNow, Game, metaViews, type KeyId } from '../../src/engine/index.ts';
 import { starRule } from '../../src/text/content.ts';
 import { t } from '../../src/text/index.ts';
 import { thirdStar } from '../../src/ui/meta/build.tsx';
 import { type Ring, suggest } from '../../src/ui/meta/suggest.ts';
+
+// the page modules look at the browser while they load; nothing is drawn here
+vi.hoisted(() => {
+  const nothing = () => undefined;
+  Object.assign(globalThis, {
+    addEventListener: nothing, matchMedia: () => ({ matches: false, addEventListener: nothing }),
+    document: { hidden: false, addEventListener: nothing, documentElement: { dataset: {}, style: { setProperty: nothing }, getAnimations: () => [] } },
+  });
+});
 
 const ring = (r: Partial<Ring>): Ring => ({ left: 0, owned: [], why: () => null, autos: [], bagFull: false, ...r });
 

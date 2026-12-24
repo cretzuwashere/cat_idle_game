@@ -2,6 +2,12 @@
 
 Small versions, each one playable on the public page. Saves of older versions keep working.
 
+## 0.8.0 (2026-12-24)
+- At the door: "How will you play it?" With Sweeps, without them, or with every cat seated by you. The cats take seats for that, and the times on the doors follow.
+- The same choice is in the Cats panel for the house that stands. It takes the place of the switch.
+- The clock of a house counts with your answer: without Sweeps it no longer promises a time that only Sweeps can reach.
+- Once something Sweeps by itself (Reflex), the door asks nothing: it is as fast as Sweeps by hand.
+
 ## 0.7.0 (2026-12-24)
 - A new cat introduces herself: a card with her picture, her character and what she is good at. In the first house it offers two first jobs.
 - Every cat can be given a name of your own, on that card or later in the Cats panel.

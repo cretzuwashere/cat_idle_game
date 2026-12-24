@@ -36,6 +36,21 @@ describe('the saved plan in the house on a card', () => {
     expect(g.dispatch({ type: 'build', hh: 0, order: { kind: 'lot', offer }, plan: whole.suggested!.plan })).toEqual({ ok: true });
     expect(g.houses[0]!.s.posts.map((p) => p.cat).sort()).toEqual(whole.suggested!.plan.map((p) => p.cat).sort());
   });
+  it('says how long it takes without a single Sweep: never faster, the same in pieces, and looking changes nothing', async () => {
+    const g = await at('litter-1');
+    const { offer } = metaViews(g).offers()[0]!;
+    void offer.estimate;
+    const again = Game.load(JSON.parse(JSON.stringify(g.s)) as typeof g.s);
+    const before = JSON.stringify(g.s);
+    const whole = metaViews(g).withoutSweeps(offer)!;
+    expect(whole).toBeGreaterThan(1.1 * offer.estimate); // Zoomies are worth something
+    let calls = 1;
+    let found = metaViews(again).withoutSweeps(offer, () => false);
+    for (; found === undefined; calls++) { let one = true; found = metaViews(again).withoutSweeps(offer, () => one && !(one = false)); }
+    expect(calls).toBeGreaterThan(10);
+    expect(found).toBe(whole);
+    expect(JSON.stringify(g.s)).toBe(before);
+  });
   it('always has its own time; a second one only when that is faster by a tenth or more', async () => {
     const kinds = new Set<string>();
     for (const id of ['first-keys', 'litter-1', 'first-tower', 'tour-1']) {

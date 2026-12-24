@@ -1,6 +1,6 @@
 // "How long until...": the only place that answers it, for the head, the goal note, the household tabs, "What next" and the lists.
 // The engine plays the house to its end on a copy. Today's income says nothing: it grows by orders of magnitude in every loop.
-import { houseInPieces, LOOKAHEAD, type Game, type House, type HouseholdId } from '../engine/index.ts';
+import { houseInPieces, LOOKAHEAD, type Game, type House, type HouseholdId, type Policy } from '../engine/index.ts';
 import { RANK, spare } from '../app/spare.ts';
 import { fmtTime } from '../format.ts';
 
@@ -50,8 +50,14 @@ function clockOf(g: Game, hh: HouseholdId): (sec: number) => number {
 function known(g: Game, hh: HouseholdId): string {
   if (of !== g) { of = g; loops = new Map(); rests = new Map(); asked = new Map(); halves = new Map(); }
   const { spec } = g.houses[hh]!;
-  return `${spec.seed} ${spec.address} ${g.s.households[hh]!.clock.rate}`;
+  return `${spec.seed} ${spec.address} ${g.s.households[hh]!.clock.rate} ${player(g, hh).policy.sweep}`;
 }
+
+/** Who plays: somebody who never Sweeps needs longer. reseats = the cats take the best seats in every loop, else they keep those of now. */
+interface Player { policy: Policy; reseats: boolean }
+let player: (g: Game, hh: HouseholdId) => Player = () => ({ policy: LOOKAHEAD, reseats: false });
+/** The page tells (house/seating.ts); without a page it is the reference player. */
+export const playAs = (who: typeof player): void => { player = who; };
 
 const sweepsOf = (h: House): number => h.s.sweptTimes.reduce((a, b) => a + b, 0);
 const itemsOf = (h: House): number => h.s.items.reduce((a, b) => a + b, 0);
@@ -64,7 +70,7 @@ function count(g: Game, hh: HouseholdId, h: House, now: number): number | null {
   // as estimateLoop plays it, but a Habit that comes in the middle of a loop is taken, as in the time to the end of the house
   const copy = h.fork();
   copy.settle(now);
-  copy.s.policy = LOOKAHEAD;
+  copy.s.policy = player(g, hh).policy;
   copy.refresh();
   const { loop } = copy.s;
   const end = now + LIMIT / h.spec.pace;
@@ -173,7 +179,8 @@ export function houseTime(g: Game, hh: HouseholdId): number | null {
   if (s.loop === spec.loops.length - 1) return loop;
   const { t } = g.s;
   // The seats of this house, not of the household: a Dare, a replay or the Old Address is played with its own, the street keeps its plan.
-  const { plan } = s;
+  const { policy, reseats } = player(g, hh);
+  const plan = reseats ? null : s.plan;
   const now = g.houseNow(hh);
   const key = `${known(g, hh)} ${JSON.stringify(plan)}`;
   let k = rests.get(hh);
@@ -189,7 +196,7 @@ export function houseTime(g: Game, hh: HouseholdId): number | null {
       const asked = { key, at: t, habits: s.habits.length, loop: s.loop };
       const clock = clockOf(g, hh);
       halves.set(hh, {
-        key, loop: s.loop, next: houseInPieces(house, plan, LOOKAHEAD, LIMIT),
+        key, loop: s.loop, next: houseInPieces(house, plan, policy, LIMIT),
         keep: (sec) => rests.set(hh, { ...asked, rest: sec === null ? null : Math.max(0, clock(sec - now * spec.pace) - loop) }),
       });
       spare(work, RANK.clock);

@@ -25,7 +25,7 @@ import {
 import { doneLots, lastLot, nextSlot, phaseCards, queueSize, resultOf, ropesNeeded, whyBuild } from './lots.ts';
 import { clash, seenMajors } from './mix.ts';
 import { kitFrame, kitFrameNow, lampsNeeded, nextKind, uniformPlot, whyCustom, whyPlot, whyRun, whyStart } from './runs.ts';
-import { Estimate, isCounted, isTimed, misfitOf, slowestOf } from './estimates.ts';
+import { Estimate, isCounted, isTimed, misfitOf, slowestOf, withoutSweeps } from './estimates.ts';
 import { nextNo, offerRecipe, specOf, withoutKit } from './spec.ts';
 import { count, nextUnlock } from './unlocks.ts';
 
@@ -312,6 +312,10 @@ export function metaViews(g: Game): MetaViews {
       if (!house) return null;
       const { sec, finished } = estimateLoop(house, plan, house.s.at, undefined, 100_000 * house.spec.pace);
       return finished ? sec : null;
+    },
+    withoutSweeps(offer, more = () => true) {
+      const card = g.s.run.slots[offer.lot]?.offers.find((o) => o.seed === offer.seed);
+      return card ? withoutSweeps(card, specOf(g, 0, { kind: 'lot', offer: card })!, more) : undefined;
     },
     misfit(offer, more = () => true) {
       const card = g.s.run.slots[offer.lot]?.offers.find((o) => o.seed === offer.seed);

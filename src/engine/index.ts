@@ -9,7 +9,7 @@ export { BASE_META } from './meta/base.ts';
 export { hash, rng } from './rng.ts';
 export { firstHouse, loopList, catSheets, withoutKit, specOf } from './meta/spec.ts';
 export { easeOf } from './meta/ease.ts';
-export { countEstimates, estimateHouse, houseInPieces, isCounted, isCounting, isTimed, seatsInPieces } from './meta/estimates.ts';
+export { countEstimates, estimateHouse, houseInPieces, isCounted, isCounting, isTimed, seatsInPieces, WITHOUT_SWEEPS } from './meta/estimates.ts';
 export { isAway, metaStats } from './meta/kit.ts';
 export { canQueue } from './meta/lots.ts';
 export { askable, metaViews } from './meta/views.ts';

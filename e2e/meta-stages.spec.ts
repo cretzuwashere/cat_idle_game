@@ -119,6 +119,8 @@ test('an offer card: one time and one button, with the faster seats; the own sea
   await tab(page, 'Street');
   const cards = page.getByTestId('street').getByTestId('offer');
   await expect(cards).toHaveCount(3);
+  await expect(page.getByTestId('street').getByTestId('seats-known')).toHaveCount(0); // the cats seat themselves: nothing to say about own seats
+  await page.getByTestId('play-own').click();
   await expect(page.getByTestId('street').getByTestId('seats-known')).toHaveCount(3, { timeout: 60_000 });
   const minutes = (x: string) => { const [, h, m] = /(?:(\d+) h )?(\d+)(?: min)?/.exec(x)!; return Number(h ?? 0) * 60 + Number(m); };
   let slower = 0;

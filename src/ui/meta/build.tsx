@@ -8,6 +8,8 @@ import { houseName, ruleAt, starRule } from '../../text/content.ts';
 import { entry, name, t } from '../../text/index.ts';
 import { RANK, spare } from '../../app/spare.ts';
 import { game, session } from '../bridge.ts';
+import { atDoor, chooseAtDoor, promise, sweepsItself } from '../house/play.ts';
+import { PlayStyle } from '../house/PlayStyle.tsx';
 import { tab } from '../registry.ts';
 import { Icon } from '../shell/Icon.tsx';
 import { toast } from '../toasts.ts';
@@ -57,6 +59,7 @@ export function wayFor(o: HouseOrder, only: HouseholdId | null = null): Way {
 export function send(o: QueuedOrder, way: Way): boolean {
   const { hh } = way;
   const { plan, ...order } = o as HouseOrder & { plan?: Plan };
+  if (o.kind === 'lot') promise(o.offer.seed);
   const r = way.how === 'queue'
     ? go({ type: 'queue', hh, orders: [...game().s.households[hh]!.queue, o] })
     : go({ type: 'build', hh, order: order as HouseOrder, ...(plan ? { plan } : {}) });
@@ -124,6 +127,7 @@ export function Offers() {
     <Section id="offers" testid="offers" title={corner ? t(`offers.${list[0]!.offer.kind}`) : t('offers', { n: number })}
       note={[t(corner ? 'offers.cornerNote' : 'offers.note'), way.queue && t('offers.forQueue')].filter(Boolean).join(' ')} end={<More lot={list[0]!} rerolls={rerolls} />}>
       <Hands order={{ kind: 'lot', offer: list[0]!.offer }} />
+      {!sweepsItself() && <PlayStyle at={atDoor()} title="play.door" onChange={chooseAtDoor} />}
       <div class="offer-list">{list.map((x) => <OfferCard key={x.offer.seed} x={x} />)}</div>
       <p class="note" data-testid="offers-away">{t('offers.away')}{way.queue && ` ${t('offers.queue')}`}</p>
     </Section>
@@ -159,18 +163,33 @@ function useSeats(offer: OfferView['offer'], timed: boolean, plan: string): Seat
   return found.value;
 }
 
+/** The time without Sweeps, counted when it is asked for. */
+function useCalm(offer: OfferView['offer'], wanted: boolean): number | undefined {
+  const found = useSignal<number | undefined>(undefined);
+  useEffect(() => {
+    found.value = undefined;
+    if (!wanted) return undefined;
+    return spare((more) => { found.value = views().withoutSweeps(offer, more); return found.value !== undefined; }, () => (visible.has(offer.seed) ? RANK.shown : RANK.seats));
+  }, [offer.seed, wanted]);
+  return found.value;
+}
+
 /** "55 min": nobody plans a house by the second. */
 export const aboutTime = (sec: number): string => (sec < 3570 ? t('minutes', { n: Math.max(1, Math.round(sec / 60)) }) : fmtTime(sec));
 /** What a card said when its house was queued: the same number stands in the queue. After a reload it is the time with good seats. */
 const told = new Map<number, number>();
 export const timeOf = (o: OfferView['offer']): number | null => told.get(o.seed) ?? (isTimed(o) && o.estimate > 0 ? o.estimate : null);
 
-/** One time and one button: with the seats that suit the house when they are faster, else with your own. */
+/** One time and one button. The time belongs to the way the house will be played: the best seats in every loop, with or without Sweeps, or for
+ * who seats by hand one set of seats, his own or, when they are faster, those that suit the house. */
 function MoveIn({ x, v, plan }: { x: OfferView; v: Seats; plan: string }) {
   const { offer, timed } = x;
   const better = plan !== '[]' && v?.suggested;
   const order: HouseOrder = { kind: 'lot', offer };
-  const sec = !timed || (plan !== '[]' && v === undefined) ? null : better ? better.sec : v ? v.sec : offer.estimate;
+  const play = atDoor();
+  const calm = useCalm(offer, play === 'alone' && timed);
+  const byHand = !timed || (plan !== '[]' && v === undefined) ? null : better ? better.sec : v ? v.sec : offer.estimate;
+  const sec = play === 'own' ? byHand : play === 'alone' ? calm ?? null : timed ? offer.estimate : null;
   if (sec !== null) told.set(offer.seed, sec);
   return (
     <>
@@ -181,7 +200,7 @@ function MoveIn({ x, v, plan }: { x: OfferView; v: Seats; plan: string }) {
 }
 /** In the fold: how the cats sit there, and the way in with your own seats when those are the slower ones. */
 function OwnSeats({ x, v }: { x: OfferView; v: Seats }) {
-  if (!v) return null;
+  if (!v || atDoor() !== 'own') return null;
   if (!v.suggested) return <p data-testid="seats-known">{t(v.fits ? 'offers.fits' : 'offers.reseat')}</p>;
   return (
     <div class="offer-own" data-testid="seats-known">
